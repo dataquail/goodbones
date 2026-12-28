@@ -37,6 +37,10 @@ campaigns:
 - **`match`**: match the sector in every shape, old and new, or it vanishes once migrated. At
   least one `fires` probe must be a finished sector (no objective fires on it), or the policy
   refuses to load.
+- **`glob`**: the text the glob matches is the sector's name, so it ends where a name does: at the end
+  of a folder's, and at an extension of a file's. `src/billing` takes nothing of `src/billing-legacy/`, and
+  `src/pages/*.page` makes `home.page.ts` and `home.page.css.ts` one sector. With a `/` at its end,
+  the glob is about folders alone.
 - **`file`**: dropping the extension keeps `a.js` and `a.ts` one sector.
 
 ## The scope sector and legacy

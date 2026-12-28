@@ -17,7 +17,7 @@ pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
     capture_named, captures_in, excepting, glob_to_regex_source, names_a_filter, no_filter_here,
-    no_stray_brace, prefixed, referring_source, tokens,
+    no_stray_brace, prefixed, referring_source, tokens, whole,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
@@ -729,7 +729,7 @@ impl Lowering<'_> {
     }
 
     fn as_pattern(&self, glob: &str) -> Result<String, Thrown> {
-        Ok(prefixed(
+        Ok(whole(
             &glob_to_regex_source(
                 &expand_aliases(glob, self.aliases),
                 &CaptureIndex::new(),
@@ -1063,7 +1063,7 @@ impl Lowering<'_> {
             });
         };
         let compile_allow = |glob: &str| -> Result<String, Thrown> {
-            Ok(prefixed(&referring_source(
+            Ok(whole(&referring_source(
                 &expand_aliases(glob, self.aliases),
                 captures,
                 self.filters,
@@ -1754,7 +1754,7 @@ impl Lowering<'_> {
                 }
             }
             let as_target = |glob: &str| -> Result<String, Thrown> {
-                Ok(prefixed(&referring_source(
+                Ok(whole(&referring_source(
                     &expand_aliases(glob, self.aliases),
                     &compiled_captures,
                     self.filters,

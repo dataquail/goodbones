@@ -24,8 +24,6 @@ const judge = (repo: Repo, manifest: Readonly<Record<string, unknown>>): Outcome
 // The pattern a refusal says to write.
 const advised = (refusal: string): string => /write "([^"]+)"/.exec(refusal)?.[1] ?? "none";
 
-const BRACED = ["src/{-$locale}", "src/{{slug.name}}"];
-
 // Each folder is written as its own name, and as the class that a refusal gives.
 const ESCAPED: Readonly<Record<string, string>> = {
   "src/{-$locale}": "src/[{]-$locale[}]",
@@ -182,14 +180,20 @@ describe.each(Object.entries(ESCAPED))("the folder %s", (folder, escaped) => {
     expect(refusal).toBe("");
     expect(files).toEqual(reports.map((one) => one.replace("@", folder)).sort());
   });
-
-  it.runIf(BRACED.includes(folder)).each(CASES)(
-    "is refused in $key as its name, with the escape to paste",
-    ({ of }) => {
-      expect(advised(judge(repo, of(folder)).refusal).replace(/\/(\*\*)?$/, "")).toBe(escaped);
-    },
-  );
 });
+
+describe.each(Object.entries(ESCAPED).filter(([folder]) => folder.includes("{")))(
+  "the folder %s, written as its name",
+  (folder, escaped) => {
+    const repo = createRepo({ files: { [`${folder}/a.ts`]: exports("BadX") } });
+
+    afterAll(repo.dispose);
+
+    it.each(CASES)("is refused in $key, with the escape to paste", ({ of }) => {
+      expect(advised(judge(repo, of(folder)).refusal).replace(/\/(\*\*)?$/, "")).toBe(escaped);
+    });
+  },
+);
 
 describe("an alias with a brace in its name", () => {
   const repo = createRepo({ files: { "src/a/x.ts": exports("BadX") } });

@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "campaign": "pages",
+  "objective": "off",
+  "created": "2026-09-01T00:00:00.000Z",
+  "sectors": {
+    "src/pages/about.page": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 1,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": [
+        "src/pages/about.page.ts"
+      ]
+    }
+  },
+  "concessions": []
+}

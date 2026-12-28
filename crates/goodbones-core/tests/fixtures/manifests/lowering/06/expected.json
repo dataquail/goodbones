@@ -60,14 +60,14 @@
         },
         "from": "^pkg/src/modules/([^/]+)/commands/",
         "toNot": [
-          "^pkg/src/modules/$1/domain(/.*)?"
+          "^pkg/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "modules-module/commands",
             "kind": "allow",
             "entry": "pkg/src/modules/{module}/domain/**",
-            "pattern": "^pkg/src/modules/$1/domain(/.*)?"
+            "pattern": "^pkg/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -83,14 +83,14 @@
           "^pkg/src/modules/([^/]+)/commands/"
         ],
         "toNot": [
-          "^pkg/src/modules/$1(/.*)?"
+          "^pkg/src/modules/$1(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "modules-module",
             "kind": "allow",
             "entry": "pkg/src/modules/{module}/**",
-            "pattern": "^pkg/src/modules/$1(/.*)?"
+            "pattern": "^pkg/src/modules/$1(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -102,7 +102,7 @@
           "to": "deep/zz.test.ts"
         },
         "from": "^pkg/src/modules/([^/]+)/",
-        "to": "^.*/[^/]*\\.test\\.ts"
+        "to": "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
       }
     ],
     "exports": [],

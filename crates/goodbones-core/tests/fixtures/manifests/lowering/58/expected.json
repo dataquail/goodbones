@@ -158,11 +158,11 @@
         },
         "from": "",
         "fromNot": [
-          "^src/main\\.ts(?:/.*)?$",
+          "^src/main\\.ts(?:/.*|\\.[^/]*)?$",
           "^src/gen/.*$",
-          "^src/old(/.*)?$"
+          "^src/old(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^lib(/.*)?"
+        "to": "^lib(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "src/{module}/deny-0",
@@ -173,11 +173,11 @@
         },
         "from": "^src/([^/]+)/",
         "fromNot": [
-          "^src/$1/${1|pascal}\\.ts(?:/.*)?$"
+          "^src/$1/${1|pascal}\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^schemas/${1|role=platform,a%2cb=x%3dy}/${1|kebab}(/.*)?",
+        "to": "^schemas/${1|role=platform,a%2cb=x%3dy}/${1|kebab}(?:/.*|\\.[^/]*)?$",
         "toNot": [
-          "^schemas/${1|upper}(/.*)?"
+          "^schemas/${1|upper}(?:/.*|\\.[^/]*)?$"
         ]
       },
       {
@@ -189,7 +189,7 @@
         },
         "from": "",
         "fromNot": [
-          "^src/main\\.ts"
+          "^src/main\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^src/([^/]+)/",
         "toNot": [
@@ -210,10 +210,10 @@
         },
         "from": "",
         "fromNot": [
-          "^src/main\\.ts(?:/.*)?$"
+          "^src/main\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": [
-          "^lib(/.*)?"
+          "^lib(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "x"
@@ -332,8 +332,8 @@
         },
         "from": "^src/([^/]+)/([^/]+)/",
         "fromNot": [
-          "^src/$1/$2/$2_[^/]*\\.ts(?:/.*)?$",
-          "^src/legacy(?:/.*)?$"
+          "^src/$1/$2/$2_[^/]*\\.ts(?:/.*|\\.[^/]*)?$",
+          "^src/legacy(?:/.*|\\.[^/]*)?$"
         ],
         "convention": "^(?:$1)(_[a-z]{2,3})*_(?:${2|lower})[{x}]?\\{y\\}$"
       }
@@ -418,7 +418,7 @@
             "^src/([^/]+)/([^/]+)/([^/]+)-([^/]+)\\.ts$"
           ],
           "fileNot": [
-            "^src/$1/$2/${4|snake}_$3\\.ts(?:/.*)?$"
+            "^src/$1/$2/${4|snake}_$3\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "requires": [
             "docs/{module|role=platform,a%2cb=x%3dy}/{a|kebab}.md"

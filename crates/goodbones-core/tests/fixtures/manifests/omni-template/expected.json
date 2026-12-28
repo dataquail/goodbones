@@ -1763,7 +1763,7 @@
           "to": "deep/zz.test.ts"
         },
         "from": "",
-        "to": "^.*/[^/]*\\.test\\.ts"
+        "to": "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-1",
@@ -1773,7 +1773,7 @@
           "to": "deep/node_modules/@effect/sql-pg/deep"
         },
         "from": "",
-        "to": "^.*/node_modules/@effect/sql-pg(/.*)?"
+        "to": "^.*/node_modules/@effect/sql-pg(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-2",
@@ -1783,7 +1783,7 @@
           "to": "deep/node_modules/effect/dist/rpc/deep"
         },
         "from": "",
-        "to": "^.*/node_modules/effect/dist/rpc(/.*)?"
+        "to": "^.*/node_modules/effect/dist/rpc(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-3",
@@ -1794,9 +1794,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/infra(/.*)?$"
+          "^packages/infra(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/alchemy(/.*)?"
+        "to": "^.*/node_modules/alchemy(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-4",
@@ -1807,9 +1807,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/infra(/.*)?$"
+          "^packages/infra(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/@alchemy\\.run(/.*)?"
+        "to": "^.*/node_modules/@alchemy\\.run(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-5",
@@ -1820,9 +1820,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?$"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/better-auth(/.*)?"
+        "to": "^.*/node_modules/better-auth(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-6",
@@ -1833,9 +1833,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?$"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/@better-auth(/.*)?"
+        "to": "^.*/node_modules/@better-auth(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-7",
@@ -1846,9 +1846,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?$"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/bits-ui(/.*)?"
+        "to": "^.*/node_modules/bits-ui(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-8",
@@ -1859,9 +1859,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?$"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/@lucide/svelte(/.*)?"
+        "to": "^.*/node_modules/@lucide/svelte(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-9",
@@ -1872,9 +1872,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?$"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/svelte-sonner(/.*)?"
+        "to": "^.*/node_modules/svelte-sonner(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "repo/deny-10",
@@ -1885,9 +1885,9 @@
         },
         "from": "",
         "fromNot": [
-          "^.*/platform/worker(/.*)?$"
+          "^.*/platform/worker(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^.*/node_modules/@cloudflare/workers-types(/.*)?"
+        "to": "^.*/node_modules/@cloudflare/workers-types(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "contracts/imports",
@@ -1899,8 +1899,8 @@
         "from": "^packages/contracts/",
         "toNot": [
           "^node:.*",
-          "^packages/contracts(/.*)?",
-          "^vitest\\.shared\\.ts"
+          "^packages/contracts(?:/.*|\\.[^/]*)?$",
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1918,13 +1918,13 @@
             "node": "contracts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "contracts",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "contracts",
@@ -1952,7 +1952,7 @@
         },
         "from": "^packages/infra/vitest\\.config\\.ts$",
         "toNot": [
-          "^vitest\\.shared\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "vitest"
@@ -1962,7 +1962,7 @@
             "node": "infra/vitest.config.ts",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "infra/vitest.config.ts",
@@ -1980,7 +1980,7 @@
         },
         "from": "^packages/infra/src/(?!(?:stage\\.ts|edge-rules\\.ts|stack)(?:/|$))[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/infra/src(/.*)?"
+          "^packages/infra/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1991,7 +1991,7 @@
             "node": "infra/src/*.test.ts",
             "kind": "allow",
             "entry": "packages/infra/src/**",
-            "pattern": "^packages/infra/src(/.*)?"
+            "pattern": "^packages/infra/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "infra/src/*.test.ts",
@@ -2014,7 +2014,7 @@
         },
         "from": "^packages/infra/smoke/[^/]*\\.smoke\\.test\\.ts$",
         "toNot": [
-          "^packages/infra(/.*)?"
+          "^packages/infra(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "@alchemy.run/test",
@@ -2026,7 +2026,7 @@
             "node": "infra/smoke/*.smoke.test.ts",
             "kind": "allow",
             "entry": "packages/infra/**",
-            "pattern": "^packages/infra(/.*)?"
+            "pattern": "^packages/infra(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "infra/smoke/*.smoke.test.ts",
@@ -2059,7 +2059,7 @@
           "^packages/infra/smoke/[^/]*\\.smoke\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/infra(/.*)?"
+          "^packages/infra(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "alchemy",
@@ -2072,7 +2072,7 @@
             "node": "infra",
             "kind": "allow",
             "entry": "packages/infra/**",
-            "pattern": "^packages/infra(/.*)?"
+            "pattern": "^packages/infra(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "infra",
@@ -2105,7 +2105,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/infra(/.*)?"
+          "^packages/infra(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/infra/"
       },
@@ -2118,8 +2118,8 @@
         },
         "from": "^packages/identity/vitest\\.config\\.ts$",
         "toNot": [
-          "^vitest\\.shared\\.ts",
-          "^node:path"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^node:path(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "vitest"
@@ -2129,13 +2129,13 @@
             "node": "identity/vitest.config.ts",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity/vitest.config.ts",
             "kind": "allow",
             "entry": "node:path",
-            "pattern": "^node:path"
+            "pattern": "^node:path(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity/vitest.config.ts",
@@ -2153,7 +2153,7 @@
         },
         "from": "^packages/identity/src/auth/(?!(?:identity-auth\\.ts|identity-auth-port\\.ts|identity-migrations\\.ts|id-token-claims\\.ts|id-token-claims\\.test\\.ts)(?:/|$))[^/]*\\.integration\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2167,7 +2167,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2206,7 +2206,7 @@
         },
         "from": "^packages/identity/src/auth/id-token-claims\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2220,7 +2220,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2263,7 +2263,7 @@
           "^packages/identity/src/auth/id-token-claims\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2276,7 +2276,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2309,7 +2309,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/auth/"
       },
@@ -2322,7 +2322,7 @@
         },
         "from": "^packages/identity/src/http/(?!(?:identity-router\\.ts)(?:/|$))[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2333,7 +2333,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2357,7 +2357,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/http/"
       },
@@ -2370,7 +2370,7 @@
         },
         "from": "^packages/identity/src/mail/(?!(?:identity-mailer\\.ts|identity-emails\\.ts|mailpit-mailer\\.ts|email-binding-mailer\\.ts|daily-capped-mailer\\.ts)(?:/|$))[^/]*\\.integration\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2381,7 +2381,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2408,7 +2408,7 @@
           "^packages/identity/src/mail/[^/]*\\.integration\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2419,7 +2419,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2443,7 +2443,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/mail/"
       },
@@ -2456,7 +2456,7 @@
         },
         "from": "^packages/identity/src/pages/(?!(?:html\\.ts|identity-pages\\.ts)(?:/|$))[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2467,7 +2467,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2491,7 +2491,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/pages/"
       },
@@ -2504,7 +2504,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/seed/identity-seed\\.ts$"
       },
@@ -2517,9 +2517,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?",
-          "^packages/acceptance/test-utils(/.*)?",
-          "^packages/acceptance/global-setup\\.ts"
+          "^packages/identity(?:/.*|\\.[^/]*)?$",
+          "^packages/acceptance/test-utils(?:/.*|\\.[^/]*)?$",
+          "^packages/acceptance/global-setup\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/seed/seed-client\\.ts$"
       },
@@ -2532,7 +2532,7 @@
         },
         "from": "^packages/identity/src/seed/(?!(?:identity-seed\\.ts|seed-client\\.ts|identity-seed\\.test\\.ts|seed-client\\.test\\.ts)(?:/|$))[^/]*\\.integration\\.test\\.ts$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2543,7 +2543,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2567,7 +2567,7 @@
         },
         "from": "^packages/identity/src/seed/(?:identity-seed\\.test\\.ts|seed-client\\.test\\.ts)$",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2578,7 +2578,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2602,7 +2602,7 @@
         },
         "from": "^packages/identity/src/scripts/",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2615,7 +2615,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2648,7 +2648,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/scripts/"
       },
@@ -2661,7 +2661,7 @@
         },
         "from": "^packages/identity/src/test-utils/",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2672,7 +2672,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2695,7 +2695,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/test-utils/"
       },
@@ -2708,7 +2708,7 @@
         },
         "from": "^packages/identity/src/platform/worker/",
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2720,7 +2720,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2748,7 +2748,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/identity/src/platform/"
       },
@@ -2775,7 +2775,7 @@
           "^packages/identity/src/platform/worker/"
         ],
         "toNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -2785,7 +2785,7 @@
             "node": "identity",
             "kind": "allow",
             "entry": "packages/identity/**",
-            "pattern": "^packages/identity(/.*)?"
+            "pattern": "^packages/identity(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "identity",
@@ -2803,7 +2803,7 @@
         },
         "from": "^packages/components/(?:vite\\.config\\.ts|vitest\\.config\\.ts)$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2818,7 +2818,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -2861,7 +2861,7 @@
         },
         "from": "^packages/components/primitives/[^/]*\\.stories\\.svelte$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2876,7 +2876,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -2920,7 +2920,7 @@
         },
         "from": "^packages/components/primitives/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2937,7 +2937,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -2990,7 +2990,7 @@
         },
         "from": "^packages/components/primitives/[^/]*/[^/]*\\.stories\\.svelte$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3005,7 +3005,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3049,7 +3049,7 @@
         },
         "from": "^packages/components/primitives/[^/]*/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3065,7 +3065,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3121,7 +3121,7 @@
           "^packages/components/primitives/[^/]*/[^/]*\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3135,7 +3135,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3173,8 +3173,8 @@
         },
         "from": "^packages/components/patterns/[^/]*\\.stories\\.svelte$",
         "toNot": [
-          "^packages/components/primitives(/.*)?",
-          "^packages/components/patterns(/.*)?"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$",
+          "^packages/components/patterns(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "svelte",
@@ -3185,13 +3185,13 @@
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/primitives/**",
-            "pattern": "^packages/components/primitives(/.*)?"
+            "pattern": "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/patterns/**",
-            "pattern": "^packages/components/patterns(/.*)?"
+            "pattern": "^packages/components/patterns(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
@@ -3215,9 +3215,9 @@
         },
         "from": "^packages/components/patterns/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/components/primitives(/.*)?",
-          "^packages/components/patterns(/.*)?",
-          "^packages/components/test(/.*)?"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$",
+          "^packages/components/patterns(?:/.*|\\.[^/]*)?$",
+          "^packages/components/test(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "svelte",
@@ -3230,13 +3230,13 @@
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/primitives/**",
-            "pattern": "^packages/components/primitives(/.*)?"
+            "pattern": "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/patterns/**",
-            "pattern": "^packages/components/patterns(/.*)?"
+            "pattern": "^packages/components/patterns(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
@@ -3247,7 +3247,7 @@
             "node": "components/patterns/*.test.ts",
             "kind": "allow",
             "entry": "packages/components/test/**",
-            "pattern": "^packages/components/test(/.*)?"
+            "pattern": "^packages/components/test(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns/*.test.ts",
@@ -3279,8 +3279,8 @@
           "^packages/components/patterns/[^/]*\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/components/primitives(/.*)?",
-          "^packages/components/patterns(/.*)?"
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$",
+          "^packages/components/patterns(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "svelte"
@@ -3290,13 +3290,13 @@
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/primitives/**",
-            "pattern": "^packages/components/primitives(/.*)?"
+            "pattern": "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
             "kind": "allow",
             "entry": "packages/components/patterns/**",
-            "pattern": "^packages/components/patterns(/.*)?"
+            "pattern": "^packages/components/patterns(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components/patterns",
@@ -3314,7 +3314,7 @@
         },
         "from": "^packages/components/providers/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3327,7 +3327,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3362,7 +3362,7 @@
         },
         "from": "^packages/components/test/",
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3375,7 +3375,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3408,7 +3408,7 @@
         },
         "from": "^packages/components/\\.storybook/",
         "toNot": [
-          "^packages/components(/.*)?",
+          "^packages/components(?:/.*|\\.[^/]*)?$",
           "^node:.*"
         ],
         "externals": [
@@ -3422,7 +3422,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3470,7 +3470,7 @@
           "^packages/components/\\.storybook/"
         ],
         "toNot": [
-          "^packages/components(/.*)?"
+          "^packages/components(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3481,7 +3481,7 @@
             "node": "components",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "components",
@@ -3504,46 +3504,46 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
         "toNot": [
-          "^packages/web/features/$1(/.*)?",
-          "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts",
-          "^packages/web/services/bridge/atom-result\\.svelte",
-          "^packages/components(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web/features/$1(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/bridge/atom-result\\.svelte(?:/.*|\\.[^/]*)?$",
+          "^packages/components(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "web/features/{feature}/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/features/{feature}/**",
-            "pattern": "^packages/web/features/$1(/.*)?",
+            "pattern": "^packages/web/features/$1(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/services/bridge/atom-bridge.svelte.ts",
-            "pattern": "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts",
+            "pattern": "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/services/bridge/atom-result.svelte",
-            "pattern": "^packages/web/services/bridge/atom-result\\.svelte",
+            "pattern": "^packages/web/services/bridge/atom-result\\.svelte(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/*.view.svelte",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?",
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/*.view.svelte",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           }
         ]
@@ -3556,7 +3556,7 @@
           "to": "deep/effect/deep/Effect.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Effect\\.js"
+        "to": "^.*/effect/.*/Effect\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-1",
@@ -3566,7 +3566,7 @@
           "to": "deep/effect/deep/Stream.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Stream\\.js"
+        "to": "^.*/effect/.*/Stream\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-2",
@@ -3576,7 +3576,7 @@
           "to": "deep/effect/deep/Fiber.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Fiber\\.js"
+        "to": "^.*/effect/.*/Fiber\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-3",
@@ -3586,7 +3586,7 @@
           "to": "deep/effect/deep/Ref.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Ref\\.js"
+        "to": "^.*/effect/.*/Ref\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-4",
@@ -3596,7 +3596,7 @@
           "to": "deep/effect/deep/SubscriptionRef.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/SubscriptionRef\\.js"
+        "to": "^.*/effect/.*/SubscriptionRef\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-5",
@@ -3606,7 +3606,7 @@
           "to": "deep/effect/deep/Layer.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Layer\\.js"
+        "to": "^.*/effect/.*/Layer\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-6",
@@ -3616,7 +3616,7 @@
           "to": "deep/effect/deep/Scope.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Scope\\.js"
+        "to": "^.*/effect/.*/Scope\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-7",
@@ -3626,7 +3626,7 @@
           "to": "deep/effect/deep/Runtime.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Runtime\\.js"
+        "to": "^.*/effect/.*/Runtime\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-8",
@@ -3636,7 +3636,7 @@
           "to": "deep/effect/deep/ManagedRuntime.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/ManagedRuntime\\.js"
+        "to": "^.*/effect/.*/ManagedRuntime\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-9",
@@ -3646,7 +3646,7 @@
           "to": "deep/effect/deep/Cause.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Cause\\.js"
+        "to": "^.*/effect/.*/Cause\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-10",
@@ -3656,7 +3656,7 @@
           "to": "deep/effect/deep/Exit.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Exit\\.js"
+        "to": "^.*/effect/.*/Exit\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view.svelte/deny-11",
@@ -3666,7 +3666,7 @@
           "to": "deep/effect/deep/Match.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Match\\.js"
+        "to": "^.*/effect/.*/Match\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/*.view-model.ts/imports",
@@ -3677,10 +3677,10 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view-model\\.ts$",
         "toNot": [
-          "^packages/web/services/atom(/.*)?",
-          "^packages/web/services/data-access(/.*)?",
-          "^packages/web/services/format(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web/services/atom(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/data-access(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/format(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3690,28 +3690,28 @@
             "node": "web/features/{feature}/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/atom/**",
-            "pattern": "^packages/web/services/atom(/.*)?",
+            "pattern": "^packages/web/services/atom(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/data-access/**",
-            "pattern": "^packages/web/services/data-access(/.*)?",
+            "pattern": "^packages/web/services/data-access(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/format/**",
-            "pattern": "^packages/web/services/format(/.*)?",
+            "pattern": "^packages/web/services/format(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
@@ -3731,8 +3731,8 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view-model\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3744,14 +3744,14 @@
             "node": "web/features/{feature}/*.view-model.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/features/{feature}/*.view-model.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -3783,8 +3783,8 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$))[^/]*\\.view\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3797,14 +3797,14 @@
             "node": "web/features/{feature}/*.view.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
             "node": "web/features/{feature}/*.view.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
@@ -3842,9 +3842,9 @@
         },
         "from": "^packages/web/features/([^/]+)/__tests__/[^/]*\\.integration\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?",
-          "^packages/test-drivers(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$",
+          "^packages/test-drivers(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "vitest",
@@ -3856,21 +3856,21 @@
             "node": "web/features/{feature}/__tests__/*.integration.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-integration-test-file"
           },
           {
             "node": "web/features/{feature}/__tests__/*.integration.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-integration-test-file"
           },
           {
             "node": "web/features/{feature}/__tests__/*.integration.test.ts",
             "kind": "allow",
             "entry": "packages/test-drivers/**",
-            "pattern": "^packages/test-drivers(/.*)?",
+            "pattern": "^packages/test-drivers(?:/.*|\\.[^/]*)?$",
             "fragment": "web-integration-test-file"
           },
           {
@@ -3902,28 +3902,28 @@
         },
         "from": "^packages/web/features/([^/]+)/__tests__/test-[^/]*-page\\.svelte$",
         "toNot": [
-          "^packages/web/features/.*/[^/]*\\.view\\.svelte",
-          "^packages/web/services/bridge/hydration-boundary\\.svelte",
-          "^packages/web/test/fixtures(/.*)?"
+          "^packages/web/features/.*/[^/]*\\.view\\.svelte(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/bridge/hydration-boundary\\.svelte(?:/.*|\\.[^/]*)?$",
+          "^packages/web/test/fixtures(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "web/features/{feature}/__tests__/test-*-page.svelte",
             "kind": "allow",
             "entry": "packages/web/features/**/*.view.svelte",
-            "pattern": "^packages/web/features/.*/[^/]*\\.view\\.svelte"
+            "pattern": "^packages/web/features/.*/[^/]*\\.view\\.svelte(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/features/{feature}/__tests__/test-*-page.svelte",
             "kind": "allow",
             "entry": "packages/web/services/bridge/hydration-boundary.svelte",
-            "pattern": "^packages/web/services/bridge/hydration-boundary\\.svelte"
+            "pattern": "^packages/web/services/bridge/hydration-boundary\\.svelte(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/features/{feature}/__tests__/test-*-page.svelte",
             "kind": "allow",
             "entry": "packages/web/test/fixtures/**",
-            "pattern": "^packages/web/test/fixtures(/.*)?"
+            "pattern": "^packages/web/test/fixtures(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3936,46 +3936,46 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
         "toNot": [
-          "^packages/web/features/$1(/.*)?",
-          "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts",
-          "^packages/web/services/bridge/atom-result\\.svelte",
-          "^packages/components(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web/features/$1(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/bridge/atom-result\\.svelte(?:/.*|\\.[^/]*)?$",
+          "^packages/components(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "web/features/{feature}/**/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/features/{feature}/**",
-            "pattern": "^packages/web/features/$1(/.*)?",
+            "pattern": "^packages/web/features/$1(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/**/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/services/bridge/atom-bridge.svelte.ts",
-            "pattern": "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts",
+            "pattern": "^packages/web/services/bridge/atom-bridge\\.svelte\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/**/*.view.svelte",
             "kind": "allow",
             "entry": "packages/web/services/bridge/atom-result.svelte",
-            "pattern": "^packages/web/services/bridge/atom-result\\.svelte",
+            "pattern": "^packages/web/services/bridge/atom-result\\.svelte(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/**/*.view.svelte",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?",
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           },
           {
             "node": "web/features/{feature}/**/*.view.svelte",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-file"
           }
         ]
@@ -3988,7 +3988,7 @@
           "to": "deep/effect/deep/Effect.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Effect\\.js"
+        "to": "^.*/effect/.*/Effect\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-1",
@@ -3998,7 +3998,7 @@
           "to": "deep/effect/deep/Stream.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Stream\\.js"
+        "to": "^.*/effect/.*/Stream\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-2",
@@ -4008,7 +4008,7 @@
           "to": "deep/effect/deep/Fiber.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Fiber\\.js"
+        "to": "^.*/effect/.*/Fiber\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-3",
@@ -4018,7 +4018,7 @@
           "to": "deep/effect/deep/Ref.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Ref\\.js"
+        "to": "^.*/effect/.*/Ref\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-4",
@@ -4028,7 +4028,7 @@
           "to": "deep/effect/deep/SubscriptionRef.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/SubscriptionRef\\.js"
+        "to": "^.*/effect/.*/SubscriptionRef\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-5",
@@ -4038,7 +4038,7 @@
           "to": "deep/effect/deep/Layer.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Layer\\.js"
+        "to": "^.*/effect/.*/Layer\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-6",
@@ -4048,7 +4048,7 @@
           "to": "deep/effect/deep/Scope.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Scope\\.js"
+        "to": "^.*/effect/.*/Scope\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-7",
@@ -4058,7 +4058,7 @@
           "to": "deep/effect/deep/Runtime.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Runtime\\.js"
+        "to": "^.*/effect/.*/Runtime\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-8",
@@ -4068,7 +4068,7 @@
           "to": "deep/effect/deep/ManagedRuntime.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/ManagedRuntime\\.js"
+        "to": "^.*/effect/.*/ManagedRuntime\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-9",
@@ -4078,7 +4078,7 @@
           "to": "deep/effect/deep/Cause.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Cause\\.js"
+        "to": "^.*/effect/.*/Cause\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-10",
@@ -4088,7 +4088,7 @@
           "to": "deep/effect/deep/Exit.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Exit\\.js"
+        "to": "^.*/effect/.*/Exit\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view.svelte/deny-11",
@@ -4098,7 +4098,7 @@
           "to": "deep/effect/deep/Match.js"
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.svelte$",
-        "to": "^.*/effect/.*/Match\\.js"
+        "to": "^.*/effect/.*/Match\\.js(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "web/features/{feature}/**/*.view-model.ts/imports",
@@ -4109,10 +4109,10 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view-model\\.ts$",
         "toNot": [
-          "^packages/web/services/atom(/.*)?",
-          "^packages/web/services/data-access(/.*)?",
-          "^packages/web/services/format(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web/services/atom(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/data-access(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services/format(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -4122,28 +4122,28 @@
             "node": "web/features/{feature}/**/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/atom/**",
-            "pattern": "^packages/web/services/atom(/.*)?",
+            "pattern": "^packages/web/services/atom(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/**/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/data-access/**",
-            "pattern": "^packages/web/services/data-access(/.*)?",
+            "pattern": "^packages/web/services/data-access(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/**/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/web/services/format/**",
-            "pattern": "^packages/web/services/format(/.*)?",
+            "pattern": "^packages/web/services/format(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
             "node": "web/features/{feature}/**/*.view-model.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-view-model-file"
           },
           {
@@ -4163,8 +4163,8 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view-model\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4176,14 +4176,14 @@
             "node": "web/features/{feature}/**/*.view-model.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/features/{feature}/**/*.view-model.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -4215,8 +4215,8 @@
         },
         "from": "^packages/web/features/([^/]+)/(?!(?:__tests__)(?:/|$)).*/[^/]*\\.view\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4229,14 +4229,14 @@
             "node": "web/features/{feature}/**/*.view.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
             "node": "web/features/{feature}/**/*.view.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
@@ -4274,7 +4274,7 @@
         },
         "from": "^packages/web/(?:vite\\.config\\.ts|vitest\\.config\\.ts)$",
         "toNot": [
-          "^packages/web/aliases\\.ts"
+          "^packages/web/aliases\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "vite",
@@ -4289,7 +4289,7 @@
             "node": "web/vite.config.ts",
             "kind": "allow",
             "entry": "packages/web/aliases.ts",
-            "pattern": "^packages/web/aliases\\.ts"
+            "pattern": "^packages/web/aliases\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/vite.config.ts",
@@ -4332,8 +4332,8 @@
         },
         "from": "^packages/web/src/hooks\\.server\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4345,14 +4345,14 @@
             "node": "web/src/hooks.server.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/src/hooks.server.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -4387,9 +4387,9 @@
           "^packages/web/src/hooks\\.server\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/components(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/components(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "svelte",
@@ -4401,19 +4401,19 @@
             "node": "web",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?"
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
@@ -4441,8 +4441,8 @@
         },
         "from": "^packages/web/services/atom/(?!(?:reactivity-keys\\.ts|form-validation\\.ts|atom-provider\\.svelte|tracing\\.client\\.ts|form-validation\\.test\\.ts)(?:/|$))[^/]*-bridge\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4455,14 +4455,14 @@
             "node": "web/services/atom/*-bridge.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
             "node": "web/services/atom/*-bridge.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-component-test-file"
           },
           {
@@ -4500,8 +4500,8 @@
         },
         "from": "^packages/web/services/atom/(?!(?:reactivity-keys\\.ts|form-validation\\.ts|atom-provider\\.svelte|tracing\\.client\\.ts)(?:/|$))(?:[^/]*\\.shared\\.test\\.ts|form-validation\\.test\\.ts|[^/]*\\.server\\.test\\.ts)$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4513,14 +4513,14 @@
             "node": "web/services/atom/*.shared.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/services/atom/*.shared.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -4552,8 +4552,8 @@
         },
         "from": "^packages/web/services/data-access/[^/]*\\.server\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4565,14 +4565,14 @@
             "node": "web/services/data-access/*.server.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/services/data-access/*.server.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -4604,7 +4604,7 @@
         },
         "from": "^packages/web/services/bridge/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/web/test/bridge(/.*)?"
+          "^packages/web/test/bridge(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4618,7 +4618,7 @@
             "node": "web/services/bridge/*.test.ts",
             "kind": "allow",
             "entry": "packages/web/test/bridge/**",
-            "pattern": "^packages/web/test/bridge(/.*)?"
+            "pattern": "^packages/web/test/bridge(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/services/bridge/*.test.ts",
@@ -4664,9 +4664,9 @@
           "^packages/web/services/bridge/[^/]*\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/web/services(/.*)?",
-          "^packages/components/primitives(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web/services(?:/.*|\\.[^/]*)?$",
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4678,19 +4678,19 @@
             "node": "web/services",
             "kind": "allow",
             "entry": "packages/web/services/**",
-            "pattern": "^packages/web/services(/.*)?"
+            "pattern": "^packages/web/services(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/services",
             "kind": "allow",
             "entry": "packages/components/primitives/**",
-            "pattern": "^packages/components/primitives(/.*)?"
+            "pattern": "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/services",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/services",
@@ -4718,8 +4718,8 @@
         },
         "from": "^packages/web/test/typed-handler\\.test\\.ts$",
         "toNot": [
-          "^packages/web/test/typed-handler\\.ts",
-          "^packages/contracts(/.*)?"
+          "^packages/web/test/typed-handler\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4731,13 +4731,13 @@
             "node": "web/test/typed-handler.test.ts",
             "kind": "allow",
             "entry": "packages/web/test/typed-handler.ts",
-            "pattern": "^packages/web/test/typed-handler\\.ts"
+            "pattern": "^packages/web/test/typed-handler\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test/typed-handler.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test/typed-handler.test.ts",
@@ -4765,8 +4765,8 @@
         },
         "from": "^packages/web/test/fixtures/[^/]*\\.test\\.ts$",
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4778,14 +4778,14 @@
             "node": "web/test/fixtures/*.test.ts",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?",
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
             "node": "web/test/fixtures/*.test.ts",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?",
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$",
             "fragment": "web-unit-test-file"
           },
           {
@@ -4821,12 +4821,12 @@
           "^packages/web/test/fixtures/[^/]*\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/components/test/setup\\.ts",
-          "^packages/components/primitives(/.*)?",
-          "^packages/components/providers(/.*)?",
-          "^packages/web/services(/.*)?",
-          "^packages/web/test(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/components/test/setup\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/components/primitives(?:/.*|\\.[^/]*)?$",
+          "^packages/components/providers(?:/.*|\\.[^/]*)?$",
+          "^packages/web/services(?:/.*|\\.[^/]*)?$",
+          "^packages/web/test(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4840,37 +4840,37 @@
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/components/test/setup.ts",
-            "pattern": "^packages/components/test/setup\\.ts"
+            "pattern": "^packages/components/test/setup\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/components/primitives/**",
-            "pattern": "^packages/components/primitives(/.*)?"
+            "pattern": "^packages/components/primitives(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/components/providers/**",
-            "pattern": "^packages/components/providers(/.*)?"
+            "pattern": "^packages/components/providers(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/web/services/**",
-            "pattern": "^packages/web/services(/.*)?"
+            "pattern": "^packages/web/services(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/web/test/**",
-            "pattern": "^packages/web/test(/.*)?"
+            "pattern": "^packages/web/test(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web/test",
@@ -4925,9 +4925,9 @@
           "^packages/web/test/"
         ],
         "toNot": [
-          "^packages/web(/.*)?",
-          "^packages/components(/.*)?",
-          "^packages/contracts(/.*)?"
+          "^packages/web(?:/.*|\\.[^/]*)?$",
+          "^packages/components(?:/.*|\\.[^/]*)?$",
+          "^packages/contracts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "svelte",
@@ -4938,19 +4938,19 @@
             "node": "web",
             "kind": "allow",
             "entry": "packages/web/**",
-            "pattern": "^packages/web(/.*)?"
+            "pattern": "^packages/web(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
             "kind": "allow",
             "entry": "packages/components/**",
-            "pattern": "^packages/components(/.*)?"
+            "pattern": "^packages/components(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
             "kind": "allow",
             "entry": "packages/contracts/**",
-            "pattern": "^packages/contracts(/.*)?"
+            "pattern": "^packages/contracts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "web",
@@ -4978,12 +4978,12 @@
         },
         "from": "",
         "to": [
-          "^.*/node_modules/effect/dist/index\\.js",
-          "^.*/node_modules/@effect/platform/dist/index\\.js",
-          "^.*/node_modules/@effect/rpc/dist/index\\.js",
-          "^.*/node_modules/@effect/sql/dist/index\\.js",
-          "^.*/node_modules/@effect/platform-browser/dist/index\\.js",
-          "^.*/node_modules/@effect/platform-node/dist/index\\.js"
+          "^.*/node_modules/effect/dist/index\\.js(?:/.*|\\.[^/]*)?$",
+          "^.*/node_modules/@effect/platform/dist/index\\.js(?:/.*|\\.[^/]*)?$",
+          "^.*/node_modules/@effect/rpc/dist/index\\.js(?:/.*|\\.[^/]*)?$",
+          "^.*/node_modules/@effect/sql/dist/index\\.js(?:/.*|\\.[^/]*)?$",
+          "^.*/node_modules/@effect/platform-browser/dist/index\\.js(?:/.*|\\.[^/]*)?$",
+          "^.*/node_modules/@effect/platform-node/dist/index\\.js(?:/.*|\\.[^/]*)?$"
         ],
         "fix": "subpath-namespace-import"
       }
@@ -5206,7 +5206,7 @@
         },
         "from": "^packages/contracts/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts(?:/.*)?$"
+          "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5302,8 +5302,8 @@
         },
         "from": "^packages/infra/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts(?:/.*)?$",
-          "^packages/infra/alchemy\\.run\\.ts(?:/.*)?$"
+          "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/infra/alchemy\\.run\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5522,9 +5522,9 @@
         },
         "from": "^packages/identity/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts(?:/.*)?$",
-          "^packages/identity/src/platform/worker/[^/]*\\.ts(?:/.*)?$",
-          "^packages/identity/src/test-utils/global-setup\\.ts(?:/.*)?$"
+          "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/identity/src/platform/worker/[^/]*\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/identity/src/test-utils/global-setup\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5646,9 +5646,9 @@
         },
         "from": "^packages/components/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts(?:/.*)?$",
-          "^packages/components/vite\\.config\\.ts(?:/.*)?$",
-          "^packages/components/\\.storybook(/.*)?$"
+          "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/components/vite\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/components/\\.storybook(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5889,7 +5889,7 @@
         },
         "from": "^packages/web/test/fixtures/",
         "fromNot": [
-          "^packages/web/test/fixtures/index\\.ts(?:/.*)?$"
+          "^packages/web/test/fixtures/index\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "namespace"
@@ -5909,8 +5909,8 @@
         },
         "from": "^packages/web/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts(?:/.*)?$",
-          "^packages/web/vite\\.config\\.ts(?:/.*)?$"
+          "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/web/vite\\.config\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5935,7 +5935,7 @@
             ]
           },
           "within": [
-            "^packages(/.*)?"
+            "^packages(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -5950,33 +5950,33 @@
             ]
           },
           "within": [
-            "^packages(/.*)?"
+            "^packages(?:/.*|\\.[^/]*)?$"
           ],
           "withinNot": [
-            "^.*/[^/]*-fake\\.ts"
+            "^.*/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "entry": [
-            "^.*/[^/]*\\.test\\.ts",
-            "^.*/[^/]*\\.spec\\.ts",
-            "^.*/[^/]*\\.setup\\.ts",
-            "^.*/[^/]*\\.stories\\.svelte",
-            "^.*/vitest\\.config\\.ts",
-            "^.*/global-setup\\.ts",
-            "^packages/components/test/setup\\.ts",
-            "^packages/web/test/setup\\.ts",
-            "^packages/web/test/kit(/.*)?",
-            "^packages/acceptance/playwright\\.config\\.ts",
-            "^packages/contracts/src/CliApi\\.ts",
-            "^packages/infra/alchemy\\.run\\.ts",
-            "^packages/identity/src/platform/worker/identity-worker\\.ts",
-            "^packages/identity/src/scripts(/.*)?",
-            "^packages/components/\\.storybook(/.*)?",
-            "^packages/components/vite\\.config\\.ts",
-            "^packages/web/vite\\.config\\.ts",
-            "^packages/web/src/routes(/.*)?",
-            "^packages/web/src/app\\.d\\.ts",
-            "^packages/web/src/hooks\\.server\\.ts",
-            "^packages/web/src/hooks\\.client\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+            "^.*/[^/]*\\.spec\\.ts(?:/.*|\\.[^/]*)?$",
+            "^.*/[^/]*\\.setup\\.ts(?:/.*|\\.[^/]*)?$",
+            "^.*/[^/]*\\.stories\\.svelte(?:/.*|\\.[^/]*)?$",
+            "^.*/vitest\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+            "^.*/global-setup\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/components/test/setup\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/test/setup\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/test/kit(?:/.*|\\.[^/]*)?$",
+            "^packages/acceptance/playwright\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/contracts/src/CliApi\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/infra/alchemy\\.run\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/identity/src/platform/worker/identity-worker\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/identity/src/scripts(?:/.*|\\.[^/]*)?$",
+            "^packages/components/\\.storybook(?:/.*|\\.[^/]*)?$",
+            "^packages/components/vite\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/vite\\.config\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/src/routes(?:/.*|\\.[^/]*)?$",
+            "^packages/web/src/app\\.d\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/src/hooks\\.server\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/web/src/hooks\\.client\\.ts(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -5993,13 +5993,13 @@
             ]
           },
           "from": [
-            "^packages/contracts(/.*)?"
+            "^packages/contracts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/components(/.*)?",
-            "^packages/identity(/.*)?",
-            "^packages/infra(/.*)?",
-            "^packages/web(/.*)?"
+            "^packages/components(?:/.*|\\.[^/]*)?$",
+            "^packages/identity(?:/.*|\\.[^/]*)?$",
+            "^packages/infra(?:/.*|\\.[^/]*)?$",
+            "^packages/web(?:/.*|\\.[^/]*)?$"
           ]
         }
       ]

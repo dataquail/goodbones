@@ -1707,8 +1707,8 @@
         "from": "^packages/core/src/domain/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1728,7 +1728,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -1755,7 +1755,7 @@
             "node": "core/src/domain",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -1769,9 +1769,9 @@
         "from": "^packages/core/src/ports/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?",
-          "^packages/core/src/ports(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/ports(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1791,7 +1791,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -1818,13 +1818,13 @@
             "node": "core/src/ports",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/ports",
             "kind": "allow",
             "entry": "packages/core/src/ports/**",
-            "pattern": "^packages/core/src/ports(/.*)?"
+            "pattern": "^packages/core/src/ports(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -1838,11 +1838,11 @@
         "from": "^packages/core/src/core/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?",
-          "^packages/core/src/ports(/.*)?",
-          "^packages/core/src/core(/.*)?",
-          "^packages/core/src/infrastructure/[^/]*-fake\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1862,7 +1862,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -1889,25 +1889,25 @@
             "node": "core/src/core",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/core",
             "kind": "allow",
             "entry": "packages/core/src/ports/**",
-            "pattern": "^packages/core/src/ports(/.*)?"
+            "pattern": "^packages/core/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/core",
             "kind": "allow",
             "entry": "packages/core/src/core/**",
-            "pattern": "^packages/core/src/core(/.*)?"
+            "pattern": "^packages/core/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/core",
             "kind": "allow",
             "entry": "packages/core/src/infrastructure/*-fake.ts",
-            "pattern": "^packages/core/src/infrastructure/[^/]*-fake\\.ts"
+            "pattern": "^packages/core/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -1921,9 +1921,9 @@
         "from": "^packages/core/src/manifest/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?",
-          "^packages/core/src/manifest(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/manifest(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -1943,7 +1943,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -1970,13 +1970,13 @@
             "node": "core/src/manifest",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/manifest",
             "kind": "allow",
             "entry": "packages/core/src/manifest/**",
-            "pattern": "^packages/core/src/manifest(/.*)?"
+            "pattern": "^packages/core/src/manifest(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -1990,13 +1990,13 @@
         "from": "^packages/core/src/load/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?",
-          "^packages/core/src/ports(/.*)?",
-          "^packages/core/src/core(/.*)?",
-          "^packages/core/src/manifest(/.*)?",
-          "^packages/core/src/load(/.*)?",
-          "^packages/core/src/infrastructure/[^/]*-fake\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/manifest(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2016,7 +2016,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -2043,37 +2043,37 @@
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/ports/**",
-            "pattern": "^packages/core/src/ports(/.*)?"
+            "pattern": "^packages/core/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/core/**",
-            "pattern": "^packages/core/src/core(/.*)?"
+            "pattern": "^packages/core/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/manifest/**",
-            "pattern": "^packages/core/src/manifest(/.*)?"
+            "pattern": "^packages/core/src/manifest(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/load/**",
-            "pattern": "^packages/core/src/load(/.*)?"
+            "pattern": "^packages/core/src/load(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/load",
             "kind": "allow",
             "entry": "packages/core/src/infrastructure/*-fake.ts",
-            "pattern": "^packages/core/src/infrastructure/[^/]*-fake\\.ts"
+            "pattern": "^packages/core/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2087,10 +2087,10 @@
         "from": "^packages/core/src/infrastructure/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/domain(/.*)?",
-          "^packages/core/src/ports(/.*)?",
-          "^packages/core/src/infrastructure(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2110,7 +2110,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -2137,19 +2137,19 @@
             "node": "core/src/infrastructure",
             "kind": "allow",
             "entry": "packages/core/src/domain/**",
-            "pattern": "^packages/core/src/domain(/.*)?"
+            "pattern": "^packages/core/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/infrastructure",
             "kind": "allow",
             "entry": "packages/core/src/ports/**",
-            "pattern": "^packages/core/src/ports(/.*)?"
+            "pattern": "^packages/core/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "core/src/infrastructure",
             "kind": "allow",
             "entry": "packages/core/src/infrastructure/**",
-            "pattern": "^packages/core/src/infrastructure(/.*)?"
+            "pattern": "^packages/core/src/infrastructure(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2163,8 +2163,8 @@
         "from": "^packages/core/src/(?!(?:domain|ports|core|manifest|load|infrastructure)(?:/|$))[^/]*\\.ts$",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2184,7 +2184,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -2211,7 +2211,7 @@
             "node": "core/src/*.ts",
             "kind": "allow",
             "entry": "packages/core/src/**",
-            "pattern": "^packages/core/src(/.*)?"
+            "pattern": "^packages/core/src(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2234,7 +2234,7 @@
         ],
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2254,7 +2254,7 @@
             "node": "core",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts",
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
             "fragment": "package-floor"
           },
           {
@@ -2289,10 +2289,10 @@
         "from": "^packages/typescript/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2311,25 +2311,25 @@
             "node": "typescript",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "typescript",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "typescript",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "typescript",
             "kind": "allow",
             "entry": "packages/typescript/src/**",
-            "pattern": "^packages/typescript/src(/.*)?"
+            "pattern": "^packages/typescript/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "typescript",
@@ -2363,10 +2363,10 @@
         "from": "^packages/ast-grep/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/ast-grep/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2384,25 +2384,25 @@
             "node": "ast-grep",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "ast-grep",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "ast-grep",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "ast-grep",
             "kind": "allow",
             "entry": "packages/ast-grep/src/**",
-            "pattern": "^packages/ast-grep/src(/.*)?"
+            "pattern": "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "ast-grep",
@@ -2431,12 +2431,12 @@
         "from": "^packages/campaigns/src/domain/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2455,25 +2455,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -2499,13 +2499,13 @@
             "node": "campaigns/src/domain",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/domain",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2519,12 +2519,12 @@
         "from": "^packages/campaigns/src/ports/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2543,25 +2543,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -2587,13 +2587,13 @@
             "node": "campaigns/src/ports",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/ports",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2607,16 +2607,16 @@
         "from": "^packages/campaigns/src/core/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/ports(/.*)?",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/infrastructure/[^/]*-fake\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2635,25 +2635,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -2679,37 +2679,37 @@
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/campaigns/src/ports/**",
-            "pattern": "^packages/campaigns/src/ports(/.*)?"
+            "pattern": "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/core",
             "kind": "allow",
             "entry": "packages/campaigns/src/infrastructure/*-fake.ts",
-            "pattern": "^packages/campaigns/src/infrastructure/[^/]*-fake\\.ts"
+            "pattern": "^packages/campaigns/src/infrastructure/[^/]*-fake\\.ts(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2723,13 +2723,13 @@
         "from": "^packages/campaigns/src/manifest/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/manifest(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2748,25 +2748,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -2792,19 +2792,19 @@
             "node": "campaigns/src/manifest",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/manifest",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/manifest",
             "kind": "allow",
             "entry": "packages/campaigns/src/manifest/**",
-            "pattern": "^packages/campaigns/src/manifest(/.*)?"
+            "pattern": "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2818,20 +2818,20 @@
         "from": "^packages/campaigns/src/load/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src/ports(/.*)?",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/manifest(/.*)?",
-          "^packages/campaigns/src/load(/.*)?",
-          "^packages/campaigns/src/modules/ledgers/domain(/.*)?",
-          "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/[^/]*-live\\.ts",
-          "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger\\.mapper\\.ts",
-          "^packages/campaigns/src/modules/ledgers/infrastructure/clients/[^/]*-live\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/ledgers/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/[^/]*-live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger\\.mapper\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/ledgers/infrastructure/clients/[^/]*-live\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2850,25 +2850,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -2894,61 +2894,61 @@
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/ports/**",
-            "pattern": "^packages/campaigns/src/ports(/.*)?"
+            "pattern": "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/manifest/**",
-            "pattern": "^packages/campaigns/src/manifest(/.*)?"
+            "pattern": "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/**",
-            "pattern": "^packages/campaigns/src/load(/.*)?"
+            "pattern": "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/ledgers/domain/**",
-            "pattern": "^packages/campaigns/src/modules/ledgers/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/ledgers/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/ledgers/infrastructure/repositories/*-live.ts",
-            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/[^/]*-live\\.ts"
+            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/[^/]*-live\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger.mapper.ts",
-            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger\\.mapper\\.ts"
+            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger\\.mapper\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/load",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/ledgers/infrastructure/clients/*-live.ts",
-            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/clients/[^/]*-live\\.ts"
+            "pattern": "^packages/campaigns/src/modules/ledgers/infrastructure/clients/[^/]*-live\\.ts(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -2962,14 +2962,14 @@
         "from": "^packages/campaigns/src/infrastructure/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/ports(/.*)?",
-          "^packages/campaigns/src/infrastructure(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -2988,25 +2988,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -3032,25 +3032,25 @@
             "node": "campaigns/src/infrastructure",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/infrastructure",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/infrastructure",
             "kind": "allow",
             "entry": "packages/campaigns/src/ports/**",
-            "pattern": "^packages/campaigns/src/ports(/.*)?"
+            "pattern": "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/infrastructure",
             "kind": "allow",
             "entry": "packages/campaigns/src/infrastructure/**",
-            "pattern": "^packages/campaigns/src/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/infrastructure(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3063,42 +3063,42 @@
         },
         "from": "^packages/campaigns/src/presentation/",
         "toNot": [
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/domain(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/use-cases/[^/]*\\.result\\.ts",
-          "^packages/campaigns/src/presentation(/.*)?"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/presentation(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "campaigns/src/presentation",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/presentation",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/presentation",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/*/domain/**",
-            "pattern": "^packages/campaigns/src/modules/[^/]*/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/presentation",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/*/use-cases/*.result.ts",
-            "pattern": "^packages/campaigns/src/modules/[^/]*/use-cases/[^/]*\\.result\\.ts"
+            "pattern": "^packages/campaigns/src/modules/[^/]*/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/presentation",
             "kind": "allow",
             "entry": "packages/campaigns/src/presentation/**",
-            "pattern": "^packages/campaigns/src/presentation(/.*)?"
+            "pattern": "^packages/campaigns/src/presentation(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3111,13 +3111,13 @@
         },
         "from": "^packages/campaigns/src/compat/",
         "toNot": [
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/compat(/.*)?",
-          "^packages/campaigns/src/load/campaign-policy\\.ts",
-          "^packages/campaigns/src/modules/[^/]*/domain(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?",
-          "^packages/campaigns/src/presentation(/.*)?"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/compat(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/presentation(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3128,43 +3128,43 @@
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/compat/**",
-            "pattern": "^packages/campaigns/src/compat(/.*)?"
+            "pattern": "^packages/campaigns/src/compat(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/campaign-policy.ts",
-            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts"
+            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/*/domain/**",
-            "pattern": "^packages/campaigns/src/modules/[^/]*/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/*/use-cases/**",
-            "pattern": "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
             "kind": "allow",
             "entry": "packages/campaigns/src/presentation/**",
-            "pattern": "^packages/campaigns/src/presentation(/.*)?"
+            "pattern": "^packages/campaigns/src/presentation(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/compat",
@@ -3187,13 +3187,13 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/campaigns/src/modules/[^/]*/domain(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/infrastructure(/.*)?",
-          "^packages/campaigns/src/load(/.*)?",
-          "^packages/campaigns/src/index\\.ts",
-          "^.*/[^/]*\\.test\\.ts",
-          "^e2e(/.*)?"
+          "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/infrastructure(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+          "^e2e(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/ports/repositories/[^/]*\\.repository\\.ts$"
       },
@@ -3206,7 +3206,7 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/ports/repositories/",
         "toNot": [
-          "^packages/campaigns/src/modules/$1/domain(/.*)?"
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3216,7 +3216,7 @@
             "node": "campaigns/src/modules/{module}/domain/ports/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/ports/repositories",
@@ -3234,13 +3234,13 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/campaigns/src/modules/[^/]*/domain(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/infrastructure(/.*)?",
-          "^packages/campaigns/src/load(/.*)?",
-          "^packages/campaigns/src/index\\.ts",
-          "^.*/[^/]*\\.test\\.ts",
-          "^e2e(/.*)?"
+          "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/infrastructure(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+          "^e2e(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/ports/clients/[^/]*\\.client\\.ts$"
       },
@@ -3253,21 +3253,21 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/ports/clients/",
         "toNot": [
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "campaigns/src/modules/{module}/domain/ports/clients",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/ports/clients",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3280,13 +3280,13 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/services/",
         "toNot": [
-          "^node:path",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/manifest(/.*)?",
-          "^packages/campaigns/src/ports(/.*)?",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?"
+          "^node:path(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3296,43 +3296,43 @@
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "node:path",
-            "pattern": "^node:path"
+            "pattern": "^node:path(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/campaigns/src/manifest/**",
-            "pattern": "^packages/campaigns/src/manifest(/.*)?"
+            "pattern": "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/campaigns/src/ports/**",
-            "pattern": "^packages/campaigns/src/ports(/.*)?"
+            "pattern": "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/services",
@@ -3349,7 +3349,7 @@
           "to": "packages/campaigns/src/modules/alpha/domain/ports/deep"
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/services/",
-        "to": "^packages/campaigns/src/modules/$1/domain/ports(/.*)?"
+        "to": "^packages/campaigns/src/modules/$1/domain/ports(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/imported-by",
@@ -3360,12 +3360,12 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/campaigns/src/modules/[^/]*/domain(/.*)?",
-          "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?",
-          "^.*/[^/]*\\.repository-fake\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^.*/[^/]*\\.test\\.ts",
-          "^e2e(/.*)?"
+          "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.repository-fake\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+          "^e2e(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/(?!(?:ports|services)(?:/|$))([^/]+)/[^/]*\\.root-ops\\.ts$"
       },
@@ -3378,10 +3378,10 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/(?!(?:ports|services)(?:/|$))([^/]+)/[^/]*\\.root-ops\\.test\\.ts$",
         "toNot": [
-          "^packages/campaigns/src/modules/$1/domain/$2(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/core(/.*)?"
+          "^packages/campaigns/src/modules/$1/domain/$2(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3392,25 +3392,25 @@
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/{aggregate}/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain/$2(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain/$2(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
@@ -3436,10 +3436,10 @@
           "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/domain/(?!(?:ports|services)(?:/|$))([^/]+)/[^/]*\\.root-ops\\.test\\.ts$"
         ],
         "toNot": [
-          "^packages/campaigns/src/modules/$1/domain/$2(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/core(/.*)?"
+          "^packages/campaigns/src/modules/$1/domain/$2(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3449,25 +3449,25 @@
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/{aggregate}/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain/$2(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain/$2(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/domain/{aggregate}",
@@ -3485,18 +3485,18 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/use-cases/[^/]*\\.use-case\\.test\\.ts$",
         "toNot": [
-          "^node:path",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/load/campaign-policy\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts",
-          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src/load(/.*)?",
-          "^packages/campaigns/src/modules/$1/use-cases(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+          "^node:path(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/use-cases(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3507,49 +3507,49 @@
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "node:path",
-            "pattern": "^node:path"
+            "pattern": "^node:path(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/campaign-policy.ts",
-            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts"
+            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/use-cases/*.result.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/repositories/*.mapper.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
@@ -3560,25 +3560,25 @@
             "node": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/**",
-            "pattern": "^packages/campaigns/src/load(/.*)?"
+            "pattern": "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/use-cases/**",
-            "pattern": "^packages/campaigns/src/modules/$1/use-cases(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/use-cases(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts",
@@ -3596,18 +3596,18 @@
         },
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/use-cases/[^/]*\\.test-helper\\.ts$",
         "toNot": [
-          "^node:path",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/load/campaign-policy\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts",
-          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src/load(/.*)?",
-          "^packages/campaigns/src/modules/$1/use-cases(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+          "^node:path(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/use-cases(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3617,49 +3617,49 @@
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "node:path",
-            "pattern": "^node:path"
+            "pattern": "^node:path(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/campaign-policy.ts",
-            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts"
+            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/use-cases/*.result.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/repositories/*.mapper.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
@@ -3670,25 +3670,25 @@
             "node": "campaigns/src/modules/{module}/use-cases/*.test-helper.ts",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.test-helper.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/**",
-            "pattern": "^packages/campaigns/src/load(/.*)?"
+            "pattern": "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.test-helper.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/use-cases/**",
-            "pattern": "^packages/campaigns/src/modules/$1/use-cases(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/use-cases(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases/*.test-helper.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3705,14 +3705,14 @@
           "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/use-cases/[^/]*\\.test-helper\\.ts$"
         ],
         "toNot": [
-          "^node:path",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/core(/.*)?",
-          "^packages/campaigns/src/domain(/.*)?",
-          "^packages/campaigns/src/load/campaign-policy\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts",
-          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts"
+          "^node:path(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3722,49 +3722,49 @@
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "node:path",
-            "pattern": "^node:path"
+            "pattern": "^node:path(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/**",
-            "pattern": "^packages/campaigns/src/core(/.*)?"
+            "pattern": "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/domain/**",
-            "pattern": "^packages/campaigns/src/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/load/campaign-policy.ts",
-            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts"
+            "pattern": "^packages/campaigns/src/load/campaign-policy\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/use-cases/*.result.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/use-cases/[^/]*\\.result\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/repositories/*.mapper.ts",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure/repositories/[^/]*\\.mapper\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/use-cases",
@@ -3783,10 +3783,10 @@
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/infrastructure/repositories/[^/]*\\.repository-live\\.test\\.ts$",
         "toNot": [
           "^node:.*",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?",
-          "^packages/campaigns/src/core/sectors\\.ts"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core/sectors\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -3803,25 +3803,25 @@
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/sectors.ts",
-            "pattern": "^packages/campaigns/src/core/sectors\\.ts"
+            "pattern": "^packages/campaigns/src/core/sectors\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
@@ -3848,10 +3848,10 @@
         ],
         "toNot": [
           "^node:.*",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?",
-          "^packages/campaigns/src/core/sectors\\.ts"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/core/sectors\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -3867,25 +3867,25 @@
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
             "kind": "allow",
             "entry": "packages/campaigns/src/core/sectors.ts",
-            "pattern": "^packages/campaigns/src/core/sectors\\.ts"
+            "pattern": "^packages/campaigns/src/core/sectors\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/repositories",
@@ -3904,9 +3904,9 @@
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))modules/([^/]+)/infrastructure/clients/[^/]*\\.client-live\\.test\\.ts$",
         "toNot": [
           "^node:.*",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "vitest"
@@ -3922,19 +3922,19 @@
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/clients/*.client-live.test.ts",
@@ -3956,9 +3956,9 @@
         ],
         "toNot": [
           "^node:.*",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/modules/$1/domain(/.*)?",
-          "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
@@ -3971,19 +3971,19 @@
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/domain/**",
-            "pattern": "^packages/campaigns/src/modules/$1/domain(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/domain(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns/src/modules/{module}/infrastructure/clients",
             "kind": "allow",
             "entry": "packages/campaigns/src/modules/{module}/infrastructure/**",
-            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(/.*)?"
+            "pattern": "^packages/campaigns/src/modules/$1/infrastructure(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -3997,11 +3997,11 @@
         "from": "^packages/campaigns/src/(?!(?:domain|ports|core|manifest|load|infrastructure|presentation|compat)(?:/|$))[^/]*\\.ts$",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?",
-          "^packages/campaigns/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4020,25 +4020,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -4064,7 +4064,7 @@
             "node": "campaigns/src/*.ts",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -4096,10 +4096,10 @@
         ],
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/campaigns/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4118,25 +4118,25 @@
             "node": "campaigns",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
             "kind": "allow",
             "entry": "packages/campaigns/src/**",
-            "pattern": "^packages/campaigns/src(/.*)?"
+            "pattern": "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "campaigns",
@@ -4170,12 +4170,12 @@
         "from": "^packages/cli/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/cli/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/cli/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4192,37 +4192,37 @@
             "node": "cli",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
             "kind": "allow",
             "entry": "packages/cli/src/**",
-            "pattern": "^packages/cli/src(/.*)?"
+            "pattern": "^packages/cli/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "cli",
@@ -4245,10 +4245,10 @@
         },
         "from": "^packages/cli/",
         "fromNot": [
-          "^packages/cli/src/campaigns(/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/cli/src/campaigns(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/campaigns/src/index\\.ts"
+        "to": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "cli/deny-1",
@@ -4259,10 +4259,10 @@
         },
         "from": "^packages/cli/",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/cli/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/ast-grep/src/index\\.ts"
+        "to": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "oxlint/imports",
@@ -4274,14 +4274,14 @@
         "from": "^packages/oxlint/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/campaigns/src/testing\\.ts",
-          "^packages/oxlint/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/oxlint/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4299,49 +4299,49 @@
             "node": "oxlint",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/campaigns/src/testing.ts",
-            "pattern": "^packages/campaigns/src/testing\\.ts"
+            "pattern": "^packages/campaigns/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
             "kind": "allow",
             "entry": "packages/oxlint/src/**",
-            "pattern": "^packages/oxlint/src(/.*)?"
+            "pattern": "^packages/oxlint/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "oxlint",
@@ -4369,10 +4369,10 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/campaigns(/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/oxlint/src/campaigns(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/campaigns/src/index\\.ts"
+        "to": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "oxlint/deny-1",
@@ -4383,10 +4383,10 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/campaigns(/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/oxlint/src/campaigns(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/campaigns/src/testing\\.ts"
+        "to": "^packages/campaigns/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "oxlint/deny-2",
@@ -4397,10 +4397,10 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/ast-grep/src/index\\.ts"
+        "to": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "browser/src/model/imports",
@@ -4412,16 +4412,16 @@
         "from": "^packages/browser/src/model/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src/model(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/model(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4442,43 +4442,43 @@
             "node": "browser",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
@@ -4514,19 +4514,19 @@
             "node": "browser/src/model",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/model",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/model",
             "kind": "allow",
             "entry": "packages/browser/src/model/**",
-            "pattern": "^packages/browser/src/model(/.*)?"
+            "pattern": "^packages/browser/src/model(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -4540,19 +4540,19 @@
         "from": "^packages/browser/src/server/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src(/.*)?",
-          "^packages/core/src/index\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src/model(/.*)?",
-          "^packages/browser/src/server(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/model(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/server(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4573,43 +4573,43 @@
             "node": "browser",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
@@ -4645,37 +4645,37 @@
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/browser/src/model/**",
-            "pattern": "^packages/browser/src/model(/.*)?"
+            "pattern": "^packages/browser/src/model(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/server",
             "kind": "allow",
             "entry": "packages/browser/src/server/**",
-            "pattern": "^packages/browser/src/server(/.*)?"
+            "pattern": "^packages/browser/src/server(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -4689,16 +4689,16 @@
         "from": "^packages/browser/src/app/",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src(/.*)?",
-          "^packages/browser/src/model(/.*)?",
-          "^packages/browser/src/app(/.*)?",
-          "^packages/campaigns/src/index\\.ts"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/model(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/app(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4720,43 +4720,43 @@
             "node": "browser",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
@@ -4792,19 +4792,19 @@
             "node": "browser/src/app",
             "kind": "allow",
             "entry": "packages/browser/src/model/**",
-            "pattern": "^packages/browser/src/model(/.*)?"
+            "pattern": "^packages/browser/src/model(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/app",
             "kind": "allow",
             "entry": "packages/browser/src/app/**",
-            "pattern": "^packages/browser/src/app(/.*)?"
+            "pattern": "^packages/browser/src/app(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/app",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser/src/app",
@@ -4823,14 +4823,14 @@
         "from": "^packages/browser/src/(?!(?:model|server|app)(?:/|$))[^/]*\\.ts$",
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src(/.*)?",
-          "^packages/browser/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4851,43 +4851,43 @@
             "node": "browser",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
@@ -4923,7 +4923,7 @@
             "node": "browser/src/*.ts",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -4943,13 +4943,13 @@
         ],
         "toNot": [
           "^node:.*",
-          "^vitest\\.shared\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/core/src/testing\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/browser/src(/.*)?"
+          "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -4970,43 +4970,43 @@
             "node": "browser",
             "kind": "allow",
             "entry": "vitest.shared.ts",
-            "pattern": "^vitest\\.shared\\.ts"
+            "pattern": "^vitest\\.shared\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/index.ts",
-            "pattern": "^packages/core/src/index\\.ts"
+            "pattern": "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/core/src/testing.ts",
-            "pattern": "^packages/core/src/testing\\.ts"
+            "pattern": "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/typescript/src/index.ts",
-            "pattern": "^packages/typescript/src/index\\.ts"
+            "pattern": "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/ast-grep/src/index.ts",
-            "pattern": "^packages/ast-grep/src/index\\.ts"
+            "pattern": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/campaigns/src/index.ts",
-            "pattern": "^packages/campaigns/src/index\\.ts"
+            "pattern": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
             "kind": "allow",
             "entry": "packages/browser/src/**",
-            "pattern": "^packages/browser/src(/.*)?"
+            "pattern": "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "browser",
@@ -5049,13 +5049,13 @@
         },
         "from": "^packages/browser/",
         "fromNot": [
-          "^packages/browser/src/server/campaigns(/.*)?$",
-          "^packages/browser/src/model/campaigns\\.ts(?:/.*)?$",
-          "^packages/browser/src/app(/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.tsx(?:/.*)?$"
+          "^packages/browser/src/server/campaigns(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/model/campaigns\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/app(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.tsx(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/campaigns/src/index\\.ts"
+        "to": "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "browser/deny-1",
@@ -5066,11 +5066,11 @@
         },
         "from": "^packages/browser/",
         "fromNot": [
-          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.tsx(?:/.*)?$"
+          "^packages/browser/src/server/compose\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.tsx(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^packages/ast-grep/src/index\\.ts"
+        "to": "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
       }
     ],
     "exports": [
@@ -5086,31 +5086,31 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/cli/src/campaigns/live\\.ts(?:/.*)?$",
-          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/oxlint/src/campaigns/live\\.ts(?:/.*)?$",
-          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
-          "^packages/browser/src/server/campaigns/live\\.ts(?:/.*)?$",
-          "^packages/campaigns/src/load/extension\\.ts(?:/.*)?$",
-          "^packages/core/src/index\\.ts(?:/.*)?$",
-          "^packages/typescript/src/index\\.ts(?:/.*)?$",
-          "^packages/ast-grep/src/index\\.ts(?:/.*)?$",
-          "^packages/campaigns/src/index\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/cli/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/cli/src/campaigns/live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/oxlint/src/campaigns/live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/server/campaigns/live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/load/extension\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": [
-          "^packages/core/src/infrastructure/file-system-live\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/typescript/src/extractor\\.ts",
-          "^packages/typescript/src/resolver\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/campaigns/src/infrastructure/report-source-live\\.ts",
-          "^packages/campaigns/src/modules/[^/]*/infrastructure/repositories/[^/]*\\.repository-live\\.ts",
-          "^packages/campaigns/src/modules/[^/]*/infrastructure/clients/[^/]*\\.client-live\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^packages/ast-grep/src/matcher\\.ts",
-          "^packages/ast-grep/src/index\\.ts"
+          "^packages/core/src/infrastructure/file-system-live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/extractor\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/resolver\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/infrastructure/report-source-live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/infrastructure/repositories/[^/]*\\.repository-live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/modules/[^/]*/infrastructure/clients/[^/]*\\.client-live\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/matcher\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "makeFileSystemLive",
@@ -5139,13 +5139,13 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
-          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
+          "^packages/cli/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*|\\.[^/]*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": [
-          "^packages/typescript/src/index\\.ts"
+          "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "typescriptLanguage"
@@ -5163,12 +5163,12 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
-          "^packages/browser/src/server/compose\\.ts(?:/.*)?$"
+          "^packages/cli/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*|\\.[^/]*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "to": [
-          "^packages/[^/]*/src(/.*)?"
+          "^packages/[^/]*/src(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "namespace"
@@ -5799,7 +5799,7 @@
         },
         "from": "^packages/oxlint/src/",
         "fromNot": [
-          "^packages/oxlint/src/plugin\\.ts(?:/.*)?$"
+          "^packages/oxlint/src/plugin\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "kinds": [
           "default"
@@ -5870,10 +5870,10 @@
             ]
           },
           "within": [
-            "^packages/[^/]*/src(/.*)?"
+            "^packages/[^/]*/src(?:/.*|\\.[^/]*)?$"
           ],
           "withinNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -5888,23 +5888,23 @@
             ]
           },
           "within": [
-            "^packages/[^/]*/src(/.*)?"
+            "^packages/[^/]*/src(?:/.*|\\.[^/]*)?$"
           ],
           "withinNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "entry": [
-            "^packages/core/src/index\\.ts",
-            "^packages/core/src/testing\\.ts",
-            "^packages/typescript/src/index\\.ts",
-            "^packages/ast-grep/src/index\\.ts",
-            "^packages/campaigns/src/index\\.ts",
-            "^packages/campaigns/src/testing\\.ts",
-            "^packages/cli/src/main\\.ts",
-            "^packages/oxlint/src/plugin\\.ts",
-            "^packages/browser/src/index\\.ts",
-            "^packages/browser/src/main\\.ts",
-            "^packages/browser/src/app/components/Browser\\.tsx"
+            "^packages/core/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/typescript/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/ast-grep/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/testing\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/cli/src/main\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src/plugin\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src/index\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src/main\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src/app/components/Browser\\.tsx(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -5921,25 +5921,25 @@
             ]
           },
           "from": [
-            "^packages/core/src/domain(/.*)?",
-            "^packages/core/src/ports(/.*)?",
-            "^packages/core/src/core(/.*)?",
-            "^packages/core/src/manifest(/.*)?",
-            "^packages/core/src/load(/.*)?"
+            "^packages/core/src/domain(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/ports(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/core(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/manifest(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/load(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/core/src/infrastructure/file-system-live\\.ts",
-            "^packages/core/src/infrastructure/walk\\.ts",
-            "^packages/core/src/infrastructure/manifest-file\\.ts",
-            "^packages/typescript/src(/.*)?",
-            "^packages/ast-grep/src(/.*)?",
-            "^packages/campaigns/src(/.*)?",
-            "^packages/cli/src(/.*)?",
-            "^packages/oxlint/src(/.*)?",
-            "^packages/browser/src(/.*)?"
+            "^packages/core/src/infrastructure/file-system-live\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/infrastructure/walk\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src/infrastructure/manifest-file\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/typescript/src(?:/.*|\\.[^/]*)?$",
+            "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -5954,18 +5954,18 @@
             ]
           },
           "from": [
-            "^packages/core/src(/.*)?"
+            "^packages/core/src(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/typescript/src(/.*)?",
-            "^packages/ast-grep/src(/.*)?",
-            "^packages/campaigns/src(/.*)?",
-            "^packages/cli/src(/.*)?",
-            "^packages/oxlint/src(/.*)?",
-            "^packages/browser/src(/.*)?"
+            "^packages/typescript/src(?:/.*|\\.[^/]*)?$",
+            "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src(?:/.*|\\.[^/]*)?$",
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -5980,17 +5980,17 @@
             ]
           },
           "from": [
-            "^packages/campaigns/src(/.*)?"
+            "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/typescript/src(/.*)?",
-            "^packages/ast-grep/src(/.*)?",
-            "^packages/cli/src(/.*)?",
-            "^packages/oxlint/src(/.*)?",
-            "^packages/browser/src(/.*)?"
+            "^packages/typescript/src(?:/.*|\\.[^/]*)?$",
+            "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$",
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$",
+            "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6005,19 +6005,19 @@
             ]
           },
           "from": [
-            "^packages/campaigns/src/domain(/.*)?",
-            "^packages/campaigns/src/ports(/.*)?",
-            "^packages/campaigns/src/core(/.*)?",
-            "^packages/campaigns/src/manifest(/.*)?"
+            "^packages/campaigns/src/domain(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/ports(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/core(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/manifest(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts",
-            "^packages/campaigns/src/infrastructure/report-source-live\\.ts",
-            "^packages/campaigns/src/modules/[^/]*/infrastructure(/.*)?",
-            "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?"
+            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/infrastructure/report-source-live\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/modules/[^/]*/infrastructure(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6032,18 +6032,18 @@
             ]
           },
           "from": [
-            "^packages/campaigns/src/modules/[^/]*/domain(/.*)?"
+            "^packages/campaigns/src/modules/[^/]*/domain(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/campaigns/src/modules/[^/]*/infrastructure(/.*)?",
-            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts",
-            "^packages/campaigns/src/infrastructure/report-source-live\\.ts",
-            "^packages/campaigns/src/load(/.*)?",
-            "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?",
-            "^packages/campaigns/src/presentation(/.*)?"
+            "^packages/campaigns/src/modules/[^/]*/infrastructure(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/infrastructure/report-source-live\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/load(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/presentation(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6058,17 +6058,17 @@
             ]
           },
           "from": [
-            "^packages/campaigns/src/modules/[^/]*/use-cases(/.*)?"
+            "^packages/campaigns/src/modules/[^/]*/use-cases(?:/.*|\\.[^/]*)?$"
           ],
           "fromNot": [
-            "^.*/[^/]*\\.test\\.ts",
-            "^.*/[^/]*\\.test-helper\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$",
+            "^.*/[^/]*\\.test-helper\\.ts(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/campaigns/src/modules/[^/]*/infrastructure/.*/[^/]*-live\\.ts",
-            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts",
-            "^packages/campaigns/src/infrastructure/report-source-live\\.ts",
-            "^packages/campaigns/src/load/extension\\.ts"
+            "^packages/campaigns/src/modules/[^/]*/infrastructure/.*/[^/]*-live\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/infrastructure/campaign-functions\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/infrastructure/report-source-live\\.ts(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src/load/extension\\.ts(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6083,10 +6083,10 @@
             ]
           },
           "from": [
-            "^packages/typescript/src(/.*)?"
+            "^packages/typescript/src(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/ast-grep/src(/.*)?"
+            "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6101,10 +6101,10 @@
             ]
           },
           "from": [
-            "^packages/cli/src(/.*)?"
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/oxlint/src(/.*)?"
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6119,10 +6119,10 @@
             ]
           },
           "from": [
-            "^packages/oxlint/src(/.*)?"
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/cli/src(/.*)?"
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6137,11 +6137,11 @@
             ]
           },
           "from": [
-            "^packages/browser/src(/.*)?"
+            "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/cli/src(/.*)?",
-            "^packages/oxlint/src(/.*)?"
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6156,15 +6156,15 @@
             ]
           },
           "from": [
-            "^packages/cli/src(/.*)?",
-            "^packages/oxlint/src(/.*)?",
-            "^packages/core/src(/.*)?",
-            "^packages/typescript/src(/.*)?",
-            "^packages/ast-grep/src(/.*)?",
-            "^packages/campaigns/src(/.*)?"
+            "^packages/cli/src(?:/.*|\\.[^/]*)?$",
+            "^packages/oxlint/src(?:/.*|\\.[^/]*)?$",
+            "^packages/core/src(?:/.*|\\.[^/]*)?$",
+            "^packages/typescript/src(?:/.*|\\.[^/]*)?$",
+            "^packages/ast-grep/src(?:/.*|\\.[^/]*)?$",
+            "^packages/campaigns/src(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/browser/src(/.*)?"
+            "^packages/browser/src(?:/.*|\\.[^/]*)?$"
           ]
         },
         {
@@ -6179,10 +6179,10 @@
             ]
           },
           "from": [
-            "^packages/browser/src/app(/.*)?"
+            "^packages/browser/src/app(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^packages/browser/src/server(/.*)?"
+            "^packages/browser/src/server(?:/.*|\\.[^/]*)?$"
           ]
         }
       ]

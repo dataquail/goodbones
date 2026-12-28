@@ -107,22 +107,26 @@ fn residue_section(snapshot: &Snapshot, out: &mut Vec<String>) {
 }
 
 fn counted_vacancies(snapshot: &Snapshot) -> String {
-    let all = snapshot.vacant.iter();
-    let entries = all.filter(|one| one.requires.is_some()).count();
-    let nodes = snapshot.vacant.len() - entries;
-    let entries = match entries {
-        0 => return count_s(nodes, "node"),
-        1 => "1 requires entry".to_owned(),
-        _ => format!("{entries} requires entries"),
-    };
-    if nodes == 0 {
-        entries
-    } else {
-        format!("{} and {entries}", count_s(nodes, "node"))
+    let all = &snapshot.vacant;
+    let entries = all.iter().filter(|one| one.requires.is_some()).count();
+    let patterns = all.iter().filter(|one| one.graph.is_some()).count();
+    let nodes = all.len() - entries - patterns;
+    let mut parts = Vec::new();
+    if nodes > 0 || all.is_empty() {
+        parts.push(count_s(nodes, "node"));
     }
+    match entries {
+        0 => {}
+        1 => parts.push("1 requires entry".to_owned()),
+        _ => parts.push(format!("{entries} requires entries")),
+    }
+    if patterns > 0 {
+        parts.push(count_s(patterns, "graph pattern"));
+    }
+    parts.join(" and ")
 }
 
-/// The nodes that select no file, and the entries of `requires` that do not.
+/// The nodes that select no file, and the entries of `requires` and patterns of `graph` that do not.
 fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     let vacant_width = snapshot
         .vacant
@@ -151,7 +155,10 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
                 None => format!(
                     "  {}  {}",
                     pad_end(&one.node, vacant_width),
-                    count_s(one.allowances, "allowance")
+                    one.graph.as_ref().map_or_else(
+                        || count_s(one.allowances, "allowance"),
+                        |rule| format!("of {rule}")
+                    )
                 ),
             })
             .collect(),

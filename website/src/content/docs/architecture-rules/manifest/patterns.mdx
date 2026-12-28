@@ -15,7 +15,29 @@ table is literal, including dots.
 | `[A-Z]`  | a character class, passed through as written                                                                |
 | `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
-A trailing `/**` also matches the folder itself: `@/domain/**` matches `@/domain`.
+## What a pattern over paths is about
+
+A pattern over paths is about whole names: the path itself, what is beneath it, and a file of that name with
+any extension. It is never about a name that only begins as it does. This is the same for every key that takes
+one: `allow`, `match`, `matchNot`, `except`, `module`, the keys of `graph`, `limits.outside`, and a campaign's
+`scope`, `legacy`, `shared` and `oneHost`.
+
+| Pattern               | Is about                                                    | And not                         |
+| --------------------- | ----------------------------------------------------------- | ------------------------------- |
+| `src/db`, `src/db/**` | `src/db.ts`, `src/db.test.ts`, everything beneath `src/db/` | `src/dbx.ts`, `src/db.old/x.ts` |
+| `src/db/`             | everything beneath `src/db/`                                | `src/db.ts`                     |
+| `src/a.ts`            | `src/a.ts`                                                  | `src/a.tsx`                     |
+| `src/*/`              | everything beneath a folder of `src/`                       | `src/a.ts`                      |
+| `src/db*`             | `src/dbx.ts`, everything beneath `src/db/` and `src/dbx/`   | `src/a/db.ts`                   |
+| `node:fs`             | `node:fs`, `node:fs/promises`                               | `node:process`                  |
+| `node:`, `node:**`    | every builtin of Node                                       |                                 |
+
+A module is often a file beside its folder: `db.rs` or `db.ts` beside `db/`. The folder's name is about both.
+To leave the file out, end the pattern with a `/`. So `except: src/gen/**` leaves out `src/gen.ts` too, and
+`except: src/gen/` does not.
+
+Up to 0.4.0 a pattern was about every path that began with it, and `src/gen/**` about `src/generated.ts` too.
+For that meaning, write `src/gen*`.
 
 :::caution[A leading `**/` needs a folder before it]
 `**/node_modules/yaml/**` matches `node_modules/.pnpm/yaml@2.0.0/node_modules/yaml/…`, and not a
@@ -122,16 +144,8 @@ and `{a,b}` are none, and are refused at load wherever a glob stands.
 ## What `except` leaves out
 
 `except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
-`surface` and an entry of `requires`. It is held to the whole path of the file, or to a folder above it:
-
-| `except`                              | Leaves out                                        | And not            |
-| ------------------------------------- | ------------------------------------------------- | ------------------ |
-| `src/a.ts`                            | `src/a.ts`                                        | `src/a.tsx`        |
-| `src/gen`, `src/gen/` or `src/gen/**` | everything beneath `src/gen/`                     | `src/generated.ts` |
-| `src/*/`                              | everything beneath a folder of `src/`             | `src/a.ts`         |
-| `src/gen*`                            | `src/generated.ts`, everything beneath `src/gen/` | `src/a/gen.ts`     |
-
-A `/` at the end says a folder, and takes no file: `src/*` leaves out `src/a.ts` too.
+`surface` and an entry of `requires`. It is about whole names, as [every pattern over
+paths](#what-a-pattern-over-paths-is-about) is.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
 

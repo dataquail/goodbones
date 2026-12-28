@@ -97,7 +97,7 @@
           "to": "deep/lodash/deep"
         },
         "from": "",
-        "to": "^.*/lodash(/.*)?"
+        "to": "^.*/lodash(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "no-lodash",
@@ -108,7 +108,7 @@
           "to": "deep/lodash-es/deep"
         },
         "from": "",
-        "to": "^.*/lodash-es(/.*)?"
+        "to": "^.*/lodash-es(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "no-lodash",
@@ -119,7 +119,7 @@
           "to": "deep/underscore/deep"
         },
         "from": "^src/([^/]+)/",
-        "to": "^.*/underscore(/.*)?"
+        "to": "^.*/underscore(?:/.*|\\.[^/]*)?$"
       }
     ],
     "exports": [
@@ -134,7 +134,7 @@
         },
         "from": "",
         "to": [
-          "^src/a/index\\.ts"
+          "^src/a/index\\.ts(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "make"

@@ -70,6 +70,7 @@ export type ViolationKind =
 export type CheckJson = {
   readonly version: 1;
   readonly files: number;
+  readonly outside: number;
   readonly roots: ReadonlyArray<string>;
   readonly ok: boolean;
   readonly manifest: { readonly path: string; readonly sha256: string };

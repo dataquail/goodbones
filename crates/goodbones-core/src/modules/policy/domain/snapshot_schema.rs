@@ -201,7 +201,13 @@ fn residue() -> Schema {
 
 fn vacancy() -> Schema {
     Schema::Struct(vec![
-        required("node", described("The manifest node.", Schema::String)),
+        required(
+            "node",
+            described(
+                "The manifest node, or the key of a `graph` rule.",
+                Schema::String,
+            ),
+        ),
         required(
             "allowances",
             described(
@@ -213,6 +219,13 @@ fn vacancy() -> Schema {
             "requires",
             described(
                 "The place of an entry of `requires`, `<node>/requires-<index>`, where that is what selects no file and not the node's allowlist.",
+                Schema::String,
+            ),
+        ),
+        optional(
+            "graph",
+            described(
+                "The rule of `graph`, where that is what selects no file: `node` is then its key.",
                 Schema::String,
             ),
         ),
@@ -1037,6 +1050,7 @@ mod tests {
                 node: text(),
                 allowances: 1,
                 requires: some(filled, text()),
+                graph: some(filled, text()),
             }],
             violations: vec![ReportedViolation {
                 kind: ViolationKind::Cargo,

@@ -71,10 +71,10 @@
             ]
           },
           "within": [
-            "^pkg/src(/.*)?"
+            "^pkg/src(?:/.*|\\.[^/]*)?$"
           ],
           "withinNot": [
-            "^.*/[^/]*\\.test\\.ts"
+            "^.*/[^/]*\\.test\\.ts(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -89,10 +89,10 @@
             ]
           },
           "within": [
-            "^pkg/src(/.*)?"
+            "^pkg/src(?:/.*|\\.[^/]*)?$"
           ],
           "entry": [
-            "^pkg/src/index\\.ts"
+            "^pkg/src/index\\.ts(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],
@@ -109,13 +109,13 @@
             ]
           },
           "from": [
-            "^pkg/src/adapters(/.*)?"
+            "^pkg/src/adapters(?:/.*|\\.[^/]*)?$"
           ],
           "to": [
-            "^pkg/src/infra(/.*)?"
+            "^pkg/src/infra(?:/.*|\\.[^/]*)?$"
           ],
           "via": [
-            "^pkg/src/ports(/.*)?"
+            "^pkg/src/ports(?:/.*|\\.[^/]*)?$"
           ]
         }
       ]

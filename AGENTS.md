@@ -17,6 +17,8 @@ enforced by one Rust binary, `goodbones`. Its families are the per-file ones (`i
 [ADR 3](docs/adr/0003-a-rust-engine.md) decides the engine, and
 [ADR 4](docs/adr/0004-the-cutover.md) where things live and what it supersedes. Read both before
 touching `crates/`; a change to what they decide is a new ADR.
+[ADR 7](docs/adr/0007-what-a-file-says-and-the-rules-over-it.md) decides the facts and the keys over them:
+read it before adding either.
 
 ## Commands
 

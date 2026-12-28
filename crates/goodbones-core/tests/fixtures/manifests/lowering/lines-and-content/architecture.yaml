@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    lines:
+      - { id: short, message: m, max: 120, files: ["{a}/handler.ts", "{a}/x/handler.ts"], except: "src/b/**" }
+      - { message: m, max: 0 }
+    requires:
+      - { message: m, files: "*.a.ts", paths: ["{dir}/b.ts"], content: { regex: a, flags: im } }

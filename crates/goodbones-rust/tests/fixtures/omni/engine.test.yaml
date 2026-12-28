@@ -1,0 +1,1876 @@
+# What holds the engine at the edges of the rules in architecture.yaml, beyond the cases that
+# omni-template has (architecture.test.yaml) and the ones where it answers otherwise
+# (differences.test.yaml).
+roots: [crates, xtask]
+plants:
+  # A tier by the name of another module, which the rules over its files would not see.
+  - name: "not omni's - commands is another module in application, and used by: query, policy, event handler"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as commands;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::commands::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::commands::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::commands::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - queries is another module in application, and used by: event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as queries;
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::queries::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::queries::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - event_handlers is another module in application, and used by: query, policy, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as event_handlers;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - sagas is another module in application, and used by: query, policy, event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as sagas;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - policies is another module in application, and used by: query, event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as policies;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - repositories is another module in infrastructure, and used by: ACL, client"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as repositories;
+      - write: crates/modules/todos/infrastructure/src/acl/zz/acl_live.rs
+        text: "use crate::repositories::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use crate::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - clients is another module in infrastructure, and used by: repository, ACL"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as clients;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use crate::clients::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/acl/zz/acl_live.rs
+        text: "use crate::clients::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - acl is another module in infrastructure, and used by: repository, client"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as acl;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use crate::acl::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use crate::acl::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - repositories is another module in domain/ports, and used by: client"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/mod.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as repositories;
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use todos_domain::ports::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - ports is another module in domain, and used by: client"
+    plant:
+      - write: crates/modules/todos/domain/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as ports;
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use todos_domain::ports::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - platform is another module in role's module, and used by: module.rs"
+    plant:
+      - write: crates/modules/role/module/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as platform;
+      - append: crates/modules/todos/module/src/module.rs
+        text: "use role_module::platform::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - database is another module in platform-infra, and used by: endpoint, util, endpoint group, client, seam"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as database;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - write: crates/modules/todos/interface/src/http/zz_util.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: "use crate::database::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - events is another module in platform-infra, and used by: endpoint, seam"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as events;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::events::Zz as _;\n"
+      - { append: crates/platform-infra/src/runtime/mod.rs, text: "use crate::events::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - email is another module in platform-infra, and used by: endpoint, mail cap"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as email;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::email::Zz as _;\n"
+      - append: crates/platform-infra/src/email/daily_capped_mailer.rs
+        text: "use crate::email::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - cqrs_runtime is another module in platform-infra, and used by: endpoint"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as cqrs_runtime;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::cqrs_runtime::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - auth is another module in platform-infra, and used by: util"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as auth;
+      - write: crates/modules/todos/interface/src/http/zz_util.rs
+        text: "use platform_infra::auth::Authenticator as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - ports is another module in kernel, and used by: ddd"
+    plant:
+      - write: crates/kernel/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as ports;
+      - { append: crates/kernel/src/ddd/mod.rs, text: "use crate::ports::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - testing is another module in kernel, and used by: ddd"
+    plant:
+      - write: crates/kernel/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as testing;
+      - { append: crates/kernel/src/ddd/mod.rs, text: "use crate::testing::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, private"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          use inner as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, in the crate"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub(crate) use inner as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, in braces"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use self::{inner::{self as commands}};
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, an extern crate"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          extern crate serde as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, a raw identifier"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as r#commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, that is no name of a tier"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_commands;
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - a tier under its own name in the file that uses it"
+    plant:
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use todos_domain::todo::root_ops;\n"
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name in a test"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/root_ops_test.rs
+        text: "pub use super::root as root_ops;\n"
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - zz_entity_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_entity_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_entity_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_aggregate_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_aggregate_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_aggregate_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_value_object_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_value_object_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_value_object_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - root_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as root_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::root_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_entity_ops is id.rs, by its mod.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub use id as zz_entity_ops;\n"
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::zz_entity_ops::TodoId as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_value_object_ops is another module of id.rs, and is named in an expression"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_value_object_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          pub fn zz() {
+              todos_domain::todo::id::zz_value_object_ops::a();
+          }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a module of id.rs by a name that is no constituent's"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_ids;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_ids::a as _;\n"
+    allowed: [constituent-ops-are-domain-private]
+  - name: "not omni's - a glob import of a file that has no ops"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::*;\n"
+    allowed: [constituent-ops-are-domain-private]
+
+  # Each rule at its edges.
+  - name: "not omni's - a repository port lacks one adapter of its trio"
+    plant:
+      - { remove: crates/modules/todos/infrastructure/src/repositories/todo/repository_fake.rs }
+    refused: [repository-port-adapters]
+  - name: "not omni's - a repository port with its trio"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/api_token_repository.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_live.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_fake.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_live_integration_test.rs
+        text: ""
+    allowed: [repository-port-adapters, integration-test-has-subject]
+  - name: "not omni's - a client port with its adapters"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/clients/clock_client.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/clock/client_live.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/clock/client_fake.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/clock/client_live_test.rs
+        text: ""
+    allowed: [client-port-adapters]
+  - name: "not omni's - an ACL port with its adapters"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/acl/roles_acl.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_live.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_fake.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_live_test.rs, text: "" }
+    allowed: [acl-port-adapters]
+  - name: "not omni's - an integration test beside the subject of its whole stem"
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/zz_integration.rs
+        text: ""
+      - write: crates/modules/todos/application/src/queries/find_todo/zz_integration_test.rs
+        text: ""
+    refused: [integration-test-has-subject]
+    allowed: [test-has-subject]
+  - name: "not omni's - both kinds of test beside one subject"
+    plant:
+      - { write: crates/modules/todos/application/src/commands/create_todo/zz.rs, text: "" }
+      - { write: crates/modules/todos/application/src/commands/create_todo/zz_test.rs, text: "" }
+      - write: crates/modules/todos/application/src/commands/create_todo/zz_integration_test.rs
+        text: ""
+    allowed: [test-has-subject, integration-test-has-subject]
+  - name: "not omni's - a file that is not snake_case"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/foo.Bar_test.rs, text: "" }
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/naming"]
+  - name: "not omni's - a Live directly in src/"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod zz_live;\n" }
+      - { write: crates/platform-infra/src/zz_live.rs, text: "pub struct Zz;\n" }
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use platform_infra::zz_live::Zz;\n"
+    refused: [lives-only-at-composition-roots]
+  - name: "not omni's - a constituent's ops directly in src/"
+    plant:
+      - { append: crates/modules/todos/domain/src/lib.rs, text: "pub mod zz_value_object_ops;\n" }
+      - write: crates/modules/todos/domain/src/zz_value_object_ops.rs
+        text: "pub fn raise() {}\n"
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use todos_domain::zz_value_object_ops::raise;\n"
+    refused: [constituent-ops-are-domain-private]
+  - name: "not omni's - a target handed to a macro"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "only!(target_arch = \"wasm32\");\n" }
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - a target in a macro's body"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "macro_rules! m { () => { #[cfg(target_arch = \"wasm32\")] fn f() {} } }\n"
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - a target handed to an attribute"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          #[only::on(target_arch = "wasm32")]
+          fn zz() {}
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - a target that cfg_attr asks for"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          #[cfg_attr(target_arch = "wasm32", inline)]
+          fn zz() {}
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - a target in an inline test module"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          #[cfg(test)]
+          mod t { #[cfg(target_arch = "wasm32")] fn f() {} }
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - a target in the xtask"
+    plant:
+      - append: xtask/src/main.rs
+        text: |
+          #[cfg(target_arch = "wasm32")]
+          fn zz() {}
+    refused: [target-cfg-only-in-runtime]
+  - name: "not omni's - another predicate"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          #[cfg(all(unix, target_pointer_width = "64"))]
+          fn zz() {}
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - a name that begins as a target does"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "fn zz(target_user: u8) { println!(\"{}\", target_user) }\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - a lint named for unsafe, and a string that says it"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          /// Not unsafe.
+          pub const F: &str = "unsafe";
+    allowed: [no-unsafe-code]
+  - name: "not omni's - unsafe in a macro's body"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          macro_rules! f { () => { unsafe {} } }
+    refused: [no-unsafe-code]
+  - name: "not omni's - unsafe in an inline test module"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          #[cfg(test)]
+          mod t { fn f() { unsafe {} } }
+    refused: [no-unsafe-code]
+  - name: "not omni's - an async fn in a domain's port"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/clients/mail_client.rs
+        text: "pub trait MailClient { async fn send(&self); }\n"
+    allowed: [domain-is-synchronous]
+  - name: "not omni's - an async fn in a domain's test"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root_ops_test.rs, text: "async fn f() {}\n" }
+    allowed: [domain-is-synchronous]
+  - name: "not omni's - a future that a domain fn is given, in no async fn"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "pub fn create() { let _ = async {}; }\n"
+    allowed: [domain-is-synchronous]
+  - name: "not omni's - a handler with its span, a doc comment and a lint"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          /// Creates.
+          #[tracing::instrument(name = "createTodoHandler", skip_all)]
+          #[expect(clippy::unused_async, reason = "x")]
+          pub fn create_todo_handler() {}
+          #[cfg(test)]
+          mod tests { #[test] fn t() {} }
+    allowed: [handler-attributes]
+  - name: "not omni's - a free function named expect"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          fn expect() {}
+          pub fn create() { expect(); }
+    allowed: [domain-no-panics]
+  - name: "not omni's - the domain holds a time and reads no clock"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          use std::time::{Duration, SystemTime};
+          pub fn at(now: SystemTime) -> SystemTime { now + Duration::from_secs(1) }
+    allowed: [domain-no-ambient-io]
+  - name: "not omni's - a module names a factory by the namespace of its library"
+    plant:
+      - write: crates/modules/todos/module/src/module.rs
+        text: |
+          use omni_cqrs as bus;
+          pub fn f() { bus::make_query_bus(); }
+    refused: [bus-factories-at-composition-roots]
+  - name: "not omni's - a module names a library's bus"
+    plant:
+      - { write: crates/modules/todos/module/src/module.rs, text: "use omni_cqrs::CommandBus;\n" }
+    allowed: [bus-factories-at-composition-roots, no-whole-library-imports]
+  - name: "not omni's - a repository names what is no helper"
+    plant:
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub struct PgScope;
+          pub fn criteria_to_where() {}
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::PgScope;\n"
+    refused: [infrastructure-platform-infra-helpers]
+  - name: "not omni's - a repository names a helper"
+    plant:
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub struct PgScope;
+          pub fn criteria_to_where() {}
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::criteria_to_where;\n"
+    allowed: [infrastructure-platform-infra-helpers]
+  - name: "not omni's - a util names the authenticator"
+    plant:
+      - write: crates/modules/todos/interface/src/http/pagination_util.rs
+        text: "use platform_infra::auth::Authenticator;\n"
+    refused: [interface-utils-are-leaves]
+  - name: "not omni's - a util names the caller"
+    plant:
+      - write: crates/modules/todos/interface/src/http/pagination_util.rs
+        text: "use platform_infra::auth::Caller;\n"
+    allowed: [interface-utils-are-leaves]
+  - name: "not omni's - root.rs declares a root not named for its subdomain"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - a handler exports one function not named for its concept"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub fn other_handler() {}\n"
+    refused: [one-handler-per-file]
+  - name: "not omni's - a handler exports what it shares beside its handler"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn mint_api_token_core() {}
+    allowed: [one-handler-per-file]
+  - name: "not omni's - an exports crate declares the grant of another module"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod wallet_access_queries {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - one-handler-per-file, beside what is there: pub(crate) fn zz_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub(crate) fn zz_handler() {}
+    allowed: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, beside what is there: fn zz_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          fn zz_handler() {}
+    allowed: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, beside what is there: pub fn zz_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn zz_handler() {}
+    refused: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, beside what is there: #[cfg(test)] pub fn zz_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          #[cfg(test)]
+          pub fn zz_handler() {}
+    refused: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, beside what is there: #[cfg(not(test))] pub fn zz_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          #[cfg(not(test))]
+          pub fn zz_handler() {}
+    refused: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, beside what is there: pub fn zz_core() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn zz_core() {}
+    allowed: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, alone: pub(crate) fn create_todo_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub(crate) fn create_todo_handler() {}\n"
+    refused: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, alone: #[cfg(test)] pub fn create_todo_handler() {}"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          #[cfg(test)]
+          pub fn create_todo_handler() {}
+    allowed: [one-handler-per-file]
+  - name: "not omni's - one-handler-per-file, alone: pub static create_todo_handler: u8 = 0;"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub static create_todo_handler: u8 = 0;\n"
+    refused: [one-handler-per-file]
+  - name: "not omni's - root-named-for-subdomain, alone: pub(crate) struct TodoRoot;"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: "pub(crate) struct TodoRoot;\n"
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: struct TodoRoot;"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "struct TodoRoot;\n" }
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: pub union TodoRoot { a: u8 }"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: "pub union TodoRoot { a: u8 }\n"
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: #[cfg(test)] pub struct TodoRoot;"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          #[cfg(test)]
+          pub struct TodoRoot;
+    allowed: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: pub enum TodoRoot {}"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub enum TodoRoot {}\n" }
+    allowed: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: pub type TodoRoot = u8;"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub type TodoRoot = u8;\n" }
+    allowed: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: pub trait TodoRoot {}"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub trait TodoRoot {}\n" }
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - root-named-for-subdomain, alone: mod a { pub struct TodoRoot; } pub use a::TodoRoot;"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          mod a { pub struct TodoRoot; }
+          pub use a::TodoRoot;
+    refused: [root-named-for-subdomain]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: mod zz {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          mod zz {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: use std::fmt as _;"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          use std::fmt as _;
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: use std::{};"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          use std::{};
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: pub use std::fmt;"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub use std::fmt;
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: pub(crate) mod user_access_queries2 {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub(crate) mod user_access_queries2 {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: pub(crate) mod user_zz_access_queries {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub(crate) mod user_zz_access_queries {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: pub mod user_zz_access_queries {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub mod user_zz_access_queries {}
+    allowed: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: #[cfg(test)] mod tests {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(test)]
+          mod tests {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: #[cfg(test)] pub fn zz() {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(test)]
+          pub fn zz() {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: struct Zz; impl Zz {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          struct Zz;
+          impl Zz {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: thread_local! {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          thread_local! {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: macro_rules! zz { () => {} }"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          macro_rules! zz { () => {} }
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: extern crate std as zz;"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          extern crate std as zz;
+    refused: [exports-declare-grants-only]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: extern "C" {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          extern "C" {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: pub mod wallet_access_queries {}"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub mod wallet_access_queries {}
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - exports-declare-grants-only, beside what is there: #[cfg(any())] pub trait Zz = Send;"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(any())]
+          pub trait Zz = Send;
+    refused: [exports-declare-grants-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: fn helper() {}"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          fn helper() {}
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: pub struct Zz; impl Zz {}"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          pub struct Zz;
+          impl Zz {}
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: thread_local! {}"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          thread_local! {}
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: macro_rules! zz { () => {} }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          macro_rules! zz { () => {} }
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: const ZZ: u8 = 0;"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          const ZZ: u8 = 0;
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: static ZZ: u8 = 0;"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          static ZZ: u8 = 0;
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: #[cfg(test)] fn zz() {}"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          #[cfg(test)]
+          fn zz() {}
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: #[cfg(test)] mod tests { fn zz() {} }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          #[cfg(test)]
+          mod tests { fn zz() {} }
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: struct Zz;"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          struct Zz;
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: use std::fmt as _;"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          use std::fmt as _;
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: mod zz { fn a() {} }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          mod zz { fn a() {} }
+    allowed: [ports-declare-types-only]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: extern "C" {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          extern "C" {}
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: extern crate std as zz;"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          extern crate std as zz;
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: pub union Zz { a: u8 }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          pub union Zz { a: u8 }
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, beside what is there: const _: () = ();"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          const _: () = ();
+    refused: [ports-declare-types-only]
+  - name: "not omni's - ports-declare-types-only, alone: fn zz() {}"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository_test.rs
+        text: "fn zz() {}\n"
+    allowed: [ports-declare-types-only]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { type Error; }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { type Error; }\n"
+    allowed: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { const N: u8; }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { const N: u8; }\n"
+    allowed: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { fn zz(&self); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { fn zz(&self); }\n"
+    refused: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: trait Zz { fn zz(&self); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "trait Zz { fn zz(&self); }\n"
+    refused: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: #[cfg(test)] pub trait Zz { fn zz(&self); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          #[cfg(test)]
+          pub trait Zz { fn zz(&self); }
+    refused: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { #[cfg(test)] fn zz(&self); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { #[cfg(test)] fn zz(&self); }\n"
+    refused: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { fn find_one(&self); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { fn find_one(&self); }\n"
+    allowed: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub struct Zz { zz: u8 }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub struct Zz { zz: u8 }\n"
+    allowed: [repository-vocabulary]
+  - name: "not omni's - repository-vocabulary, beside what is there: pub trait Zz { zz!(); }"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait Zz { zz!(); }\n"
+    allowed: [repository-vocabulary]
+  - name: "not omni's - platform-reexports-only, beside what is there: struct Zz;"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "struct Zz;\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: fn zz() {}"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "fn zz() {}\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: use std::fmt as _;"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "use std::fmt as _;\n" }
+    allowed: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: pub(crate) use std::fmt;"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "pub(crate) use std::fmt;\n" }
+    allowed: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: mod zz {}"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "mod zz {}\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: #[cfg(test)] mod tests {}"
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          #[cfg(test)]
+          mod tests {}
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: impl TodosModule {}"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "impl TodosModule {}\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: thread_local! {}"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "thread_local! {}\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: extern crate std as zz;"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "extern crate std as zz;\n" }
+    refused: [platform-reexports-only]
+  - name: "not omni's - platform-reexports-only, beside what is there: macro_rules! zz { () => {} }"
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: "macro_rules! zz { () => {} }\n"
+    refused: [platform-reexports-only]
+  - name: "not omni's - domain-digests-only-in-domain-services, a file in domain_services/"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+      - write: crates/modules/todos/domain/src/domain_services/digest/domain_service.rs
+        text: "use sha2::Sha256;\n"
+    allowed: [domain-digests-only-in-domain-services]
+  - name: "not omni's - base64-only-where-secrets-are-minted, the file beside commands/"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+      - { write: crates/modules/todos/application/src/commands.rs, text: "use base64::Engine;\n" }
+    refused: [base64-only-where-secrets-are-minted]
+  - name: "not omni's - base64-only-where-secrets-are-minted, a file in commands/"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use base64::Engine;\n"
+    allowed: [base64-only-where-secrets-are-minted]
+  - name: "not omni's - infrastructure-imports-only-in-acl, the file beside acl/"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/acl.rs
+        text: "use todos_imports::user_access_queries;\n"
+    refused: [infrastructure-imports-only-in-acl]
+  - name: "not omni's - infrastructure-imports-only-in-acl, a file in acl/"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/acl/user/acl_live.rs
+        text: "use todos_imports::user_access_queries;\n"
+    allowed: [infrastructure-imports-only-in-acl]
+  - name: "not omni's - sdks-only-in-clients, the file beside clients/"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest.workspace = true
+      - write: crates/modules/todos/infrastructure/src/clients.rs
+        text: "use reqwest::Client;\n"
+    refused: [sdks-only-in-clients]
+  - name: "not omni's - sdks-only-in-clients, a file in clients/"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest.workspace = true
+      - write: crates/modules/todos/infrastructure/src/clients/mail/client_live.rs
+        text: "use reqwest::Client;\n"
+    allowed: [sdks-only-in-clients]
+  - name: "not omni's - interface-imports-only-in-events, the file beside events/"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-imports = { path = "../imports" }
+      - write: crates/modules/todos/interface/src/events.rs
+        text: "use todos_imports::user_access_domain_events;\n"
+    refused: [interface-imports-only-in-events]
+  - name: "not omni's - interface-imports-only-in-events, a file in events/"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-imports = { path = "../imports" }
+      - write: crates/modules/todos/interface/src/events/user/event_adapter.rs
+        text: "use todos_imports::user_access_domain_events;\n"
+    allowed: [interface-imports-only-in-events]
+  - name: "not omni's - a-tier-is-a-file, an inline root_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod root_ops {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_entity_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_entity_ops {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_aggregate_ops"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub mod tag_aggregate_ops {}\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_value_object_ops"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub mod tag_value_object_ops {}\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline commands"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod commands {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline command"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod command {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline queries"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod queries {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline event_handlers"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod event_handlers {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline sagas"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod sagas {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline policies"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod policies {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline ports"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod ports {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline repositories"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod repositories {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline clients"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod clients {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline client_live"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod client_live {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline client_fake"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod client_fake {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline acl"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod acl {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline id"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod id {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline errors"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod errors {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline events"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod events {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline endpoint_groups"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub mod endpoint_groups {}\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline platform"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod platform {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline ddd of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ddd {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline ids of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ids {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline ports of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ports {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline testing of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod testing {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline auth of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod auth {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline config of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod config {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline cqrs_runtime of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod cqrs_runtime {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline daily_capped_mailer of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod daily_capped_mailer {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline database of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline email of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod email {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline events of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod events {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline runtime of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod runtime {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, any inline module of a handler"
+    plant:
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "mod helpers {}\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, a gated module of a handler"
+    plant:
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          #[cfg(test)]
+          mod tests {}
+    allowed: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, one inside another"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "mod samples { mod root_ops {} }\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, a module in a file"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod errors;\n" }
+    allowed: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, another name"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod samples {}\n" }
+    allowed: [a-tier-is-a-file]
+  - name: "not omni's - declared-modules, a file that is declared"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz.rs, text: "" }
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz;\n" }
+    allowed: [declared-modules]
+  - name: "not omni's - test-modules-are-cfg-test, one behind another predicate"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          #[cfg(feature = "x")]
+          mod zz_probe_test;
+    refused: [test-modules-are-cfg-test]
+  - name: "not omni's - test-modules-are-cfg-test, an inline module"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz_probe_test {}\n" }
+    allowed: [test-modules-are-cfg-test]
+  - name: "not omni's - a stray text beside the modules"
+    plant:
+      - { write: crates/modules/notes.md, text: "" }
+    refused: [crates/modules/layout]
+  - name: "not omni's - the README of the modules"
+    plant:
+      - { write: crates/modules/README.md, text: "" }
+    allowed: [crates/modules/layout]
+  - name: "not omni's - a stray text in .keep/"
+    plant:
+      - { write: crates/modules/.keep/notes.md, text: "" }
+    refused: [crates/modules/.keep/layout]
+  - name: "not omni's - a stray source in a module"
+    plant:
+      - { write: crates/modules/todos/stray.rs, text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a stray text in a module"
+    plant:
+      - { write: crates/modules/todos/notes.md, text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a README in another case"
+    plant:
+      - { write: crates/modules/user/readme.md, text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a stray source in a crate"
+    plant:
+      - { write: crates/modules/todos/domain/build.rs, text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a second manifest in a crate"
+    plant:
+      - { write: crates/modules/todos/domain/extra.toml, text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a hidden file in a crate"
+    plant:
+      - { write: crates/modules/todos/domain/.hidden, text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - the README of a crate"
+    plant:
+      - { write: crates/modules/todos/domain/README.md, text: "" }
+    allowed: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a query beside the source"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/find.sql, text: "" }
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/layout"]
+  - name: "not omni's - a-tier-is-a-file, an inline handler"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod handler {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline endpoint"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod endpoint {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_repository"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_repository {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_client"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_client {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_acl"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_acl {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_util"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_util {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline http"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod http {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline cli"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod cli {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline outbox_live of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod outbox_live {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline http of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod http {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, an inline observability of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod observability {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, one in a call of a macro"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "m! { pub mod zz_entity_ops { pub fn f() {} } }\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a-tier-is-a-file, one in the body of a macro"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "macro_rules! m { () => { pub mod zz_entity_ops {} }; }\n"
+    refused: [a-tier-is-a-file]
+  - name: "not omni's - a message that its group lists"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n"
+    allowed: [messages-belong-to-a-group]
+  - name: "not omni's - a message in the group of the other side"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: "cqrs::command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n"
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message in a macro that is no group"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "cqrs::command_bus! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n"
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message in a group of an inline module"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "mod zz { cqrs::command_group! { ZzProbeCommand } }\n"
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message in a comment and a string of its group"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "cqrs::command_group! { /* ZzProbeCommand */ \"ZzProbeCommand\" }\n"
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message of a side without a mod.rs"
+    plant:
+      - write: crates/modules/todos/application/src/zz_side/zz.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message in lib.rs, which is of no side"
+    plant:
+      - append: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message of a test"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/zz_test.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl Message for ZzProbeCommand {}
+    allowed: [messages-belong-to-a-group]
+  - name: "not omni's - an impl of another trait"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl Clone for ZzProbeCommand {}
+    allowed: [messages-belong-to-a-group]
+  - name: "not omni's - a message by a negative impl"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl !cqrs::Message for ZzProbeCommand {}
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - a message in a macro_rules"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "macro_rules! zz_group { () => { ZzProbeCommand } }\n"
+    refused: [messages-belong-to-a-group]
+  - name: "not omni's - no-cross-schema-sql, plain foreign"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM \\\"user\\\".users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, own schema quoted"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM \\\"todos\\\".todos\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: 'not omni''s - no-cross-schema-sql, raw string r#""#'
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = r#\"SELECT * FROM \"user\".users\"#;\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, byte string"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &[u8] = b\"SELECT * FROM users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, raw byte string"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &[u8] = br\"SELECT * FROM users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, C string"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &std::ffi::CStr = c\"SELECT * FROM users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, escape \\n \\t \\u{20}"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT *\\n\\tFROM\\u{20}users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, hex escape in the keyword"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SEL\\x45CT * FROM users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, line continuation"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * \\\n      FROM users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, format!"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z() -> String { format!(\"SELECT * FROM users.users WHERE a = {}\", 1) }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, format! schema as argument"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z(s: &str) -> String { format!(\"SELECT * FROM {s}.users\") }\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, concat!, foreign table in 2nd piece"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = concat!(\"SELECT * \", \"FROM users.users\");\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, concat!, whole statement in 1st piece"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = concat!(\"SELECT * FROM users.users \", \"WHERE true\");\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, nested macro"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z() { println!(\"{}\", format!(\"DELETE FROM users.users\")); }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, macro_rules arm"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\nmacro_rules! zz { () => { \"SELECT * FROM users.users\" } }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, macro_rules pattern"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\nmacro_rules! zz { (\"SELECT * FROM users.users\") => { 1 } }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, unparsed macro body"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z() { zz!{ a => \"SELECT * FROM users.users\"; b } }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, doc comment"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n/// SELECT * FROM users.users\npub const Z: u8 = 1;\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, block doc comment"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n/** SELECT * FROM users.users */\npub const Z: u8 = 1;\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, ordinary comment"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n// SELECT * FROM users.users\npub const Z: u8 = 1;\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, attribute name = value"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n#[deprecated = \"SELECT * FROM users.users\"]\npub const Z: u8 = 1;\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, attribute list"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n#[deprecated(note = \"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, attribute list in a macro"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\nzz! { #[deprecated(note = \"SELECT * FROM users.users\")] struct A; }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, name = concat!()"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n#[doc = concat!(\"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cfg_attr doc"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n#[cfg_attr(unix, doc = \"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cfg(test) mod"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\n#[cfg(test)]\nmod zz { const Z: &str = \"SELECT * FROM users.users\"; }\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, pattern"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z(a: &str) -> bool { matches!(a, \"SELECT * FROM users.users\") }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, match arm"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z(a: &str) -> bool { match a { \"SELECT * FROM users.users\" => true, _ => false } }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, const in a trait impl"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub struct Zz; impl Zz { pub const Z: &str = \"SELECT * FROM users.users\"; }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, verbatim: bodyless const"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub trait Zt { } impl Zt for Zq { pub default const Z: &str = \"SELECT * FROM users.users\"; }\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, lower case keywords"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"select * from users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, upper case own schema"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM TODOS.Todos\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, unqualified"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM todos\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, leading space"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"\\n   SELECT * FROM users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, leading sql comment"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"-- a\\nSELECT * FROM users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, parenthesised"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"(SELECT * FROM users.users)\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, line comment hides"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT 1 -- FROM users.users\\n FROM todos.todos\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, block comment hides"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT 1 /* FROM users.users\\n */ FROM todos.todos\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, -- inside a sql string"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT '--' FROM users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, comment cut joins words"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT 1 FROM/**/users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cte"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a JOIN B ON true\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cte recursive"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"WITH RECURSIVE a AS (SELECT 1) SELECT * FROM a\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cte with columns"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"WITH a (x) AS (SELECT 1) SELECT * FROM a\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, quoted cte"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"WITH \\\"a\\\" AS (SELECT 1) SELECT * FROM \\\"a\\\"\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, cte named, schema qualified"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"WITH users AS (SELECT 1) SELECT * FROM users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, function read from"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM zz_fn(1) JOIN users.fn (2) ON true\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, insert into t (cols)"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"INSERT INTO users.users (id) VALUES (1)\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, insert into t(cols) unqualified"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"INSERT INTO zz(id) VALUES (1)\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, update foreign"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"UPDATE users.users SET a = 1\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, upsert excluded"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"INSERT INTO todos.t (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = excluded.a\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, from excluded.x"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM EXCLUDED.x\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, lateral, unnest, values"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM todos.t JOIN LATERAL (SELECT 1) x ON true JOIN unnest(a) ON true\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, extract(epoch from now())"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT EXTRACT(EPOCH FROM now())\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, extract(epoch from col)"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT EXTRACT(EPOCH FROM created_at) FROM todos.t\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, is distinct from"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT 1 FROM todos.t WHERE a IS DISTINCT FROM b\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, second table after a comma"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM todos.t, users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, schema . table with spaces"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM users . users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, three parts"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM db.users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, quoted name with a dash"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM \\\"us-er\\\".users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, kelvin sign"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"SELECT * FROM todoK.t\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, TRUNCATE"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"TRUNCATE users.users\";\n"
+    allowed: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, prose"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"Update failed from users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, prose that opens so"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub const Z: &str = \"Select a file from disk\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - no-cross-schema-sql, interface crate"
+    plant:
+      - append: crates/modules/todos/interface/src/lib.rs
+        text: "\npub const Z: &str = \"SELECT * FROM users.users\";\n"
+    refused: [no-cross-schema-sql]
+  - name: "not omni's - a table of the Worker's"
+    plant:
+      - append: crates/platform-worker/Cargo.toml
+        text: "\n[target.'cfg(target_os = \"wasi\")'.dependencies]\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - a table for unix"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.'cfg(unix)'.dependencies]\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - a table for a triple"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.wasm32-unknown-unknown.dependencies]\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - a table that a comment has"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n# [target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "not omni's - an async fn in the file beside ports/"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports.rs, text: "pub async fn zz() {}\n" }
+    refused: [domain-is-synchronous]

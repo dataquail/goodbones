@@ -64,6 +64,8 @@ impl ManifestExtension for CampaignsStandIn {
 impl PolicyExtension for CampaignsStandIn {
     fn load(&self, _context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         Ok(LoadedExtension {
+            reads_literals: false,
+            ids: Vec::new(),
             value: Box::new(()),
             vacuous: Vec::new(),
             refusals: Vec::new(),

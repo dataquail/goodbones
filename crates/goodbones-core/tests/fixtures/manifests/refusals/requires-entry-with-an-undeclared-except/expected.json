@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"src/{b}.ts\" references {b}, which no ancestor path declares",
+  "thrown": "Error"
+}

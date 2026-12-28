@@ -9,19 +9,14 @@ use crate::modules::policy::domain::evaluate::file::evaluate_file;
 pub use crate::modules::policy::domain::evaluate::file::{
     FileFindings, PerFileRules, UnresolvedPolicy,
 };
+use crate::modules::policy::domain::evaluate::structure::Texts;
 use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::{FileSystem, ModuleResolver};
 
 impl<'a> PerFileRules<'a> {
     /// The per-file rules of a loaded policy.
     pub fn of(policy: &'a LoadedPolicy<'_>) -> Self {
-        Self {
-            imports: &policy.import_rules,
-            exports: &policy.export_rules,
-            members: &policy.member_rules,
-            surface: &policy.surface_rules,
-            structure: &policy.structure,
-        }
+        policy.per_file_rules()
     }
 }
 
@@ -43,17 +38,20 @@ pub fn evaluate_file_use_case<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
+    texts: &Texts<'_>,
     facts: F,
 ) -> FileFindings
 where
     F: FnOnce() -> S,
     S: Borrow<SourceFacts>,
 {
-    evaluate_file(rules, unresolved, file_system, resolver, file, facts)
+    evaluate_file(rules, unresolved, file_system, resolver, file, texts, facts)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use indexmap::IndexMap;
     use serde_json::json;
 
@@ -66,6 +64,7 @@ mod tests {
     use crate::modules::manifest::domain::rules::{
         ExportRule, ImportRule, MemberRule, StructureConfig, SurfaceRule,
     };
+    use crate::modules::policy::domain::evaluate::structure::Read;
     use crate::modules::policy::domain::exports::CompiledExportRule;
     use crate::modules::policy::domain::exports::compile_export_rules;
     use crate::modules::policy::domain::imports::CompiledImportRule;
@@ -162,6 +161,9 @@ mod tests {
             symbol: symbol.to_owned(),
             kind: BindingKind::Named,
             local: Some(symbol.to_owned()),
+            path: None,
+            glob: false,
+            declares: false,
         }
     }
 
@@ -185,6 +187,7 @@ mod tests {
                 name: "readFileSync".to_owned(),
                 in_: None,
                 declares: None,
+                kind: None,
             }],
             export_sites: vec![ExportSite {
                 file: FILE.to_owned(),
@@ -193,7 +196,7 @@ mod tests {
                 declares: DeclarationKind::Function,
                 reexport: false,
             }],
-            limits: Vec::new(),
+            ..SourceFacts::default()
         }
     }
 
@@ -215,6 +218,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             FILE,
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts,
         );
         let fingerprints: Vec<String> = findings
@@ -260,6 +264,7 @@ mod tests {
                 &FileSystemFake::new(Vec::<String>::new(), &[]),
                 &resolver(),
                 FILE,
+                &Texts::new(&|_| Rc::default(), &|_| Read::default()),
                 facts,
             )
             .unresolved
@@ -293,6 +298,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             "elsewhere/a.ts",
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             || -> SourceFacts { panic!("facts asked for a file no rule selects") },
         );
         assert_eq!(findings, FileFindings::default());
@@ -311,6 +317,7 @@ mod tests {
             &FileSystemFake::new(["src/domain/a.test.ts"], &[]),
             &resolver(),
             FILE,
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts,
         );
         assert!(findings.unresolved.is_empty());

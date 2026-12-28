@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import type { Atlas, AtlasViolation } from "../lib/model.js";
 import { atlas, edge } from "./fixture.test-helper.js";
 import {
   arcsOf,
+  denialLabel,
   foldersRevealing,
   initiallyExpanded,
   relationsOf,
   rowIndexOf,
   rowsOf,
+  straysOf,
 } from "./rows.js";
 
 // The tree's geometry: rows in the order a listing reads, arcs between the
@@ -45,6 +48,31 @@ describe("rowsOf", () => {
     ]);
     expect(all[0]).toMatchObject({ kind: "folder", depth: 0, files: 4, violations: 1 });
     expect(all[2]).toMatchObject({ depth: 2 });
+  });
+
+  it("counts what is found in a file without a row at the folder it is in", () => {
+    const stray: AtlasViolation = {
+      fingerprint: "structure|svc/domain/layout|svc/domain/notes.md|notes.md",
+      kind: "structure",
+      rule: "svc/domain/layout",
+      nodes: ["svc/domain"],
+      file: "svc/domain/notes.md",
+      subject: "notes.md",
+      message: "Not here.",
+      baselined: false,
+    };
+
+    const of = (violations: Atlas["violations"]): ReadonlyArray<number> =>
+      rowsOf({ ...atlas(), violations }, everyFolder())
+        .filter((row) => row.kind === "folder")
+        .map((row) => row.violations);
+
+    // `svc`, `svc/adapters` and `svc/domain`.
+    expect(of(atlas().violations)).toEqual([1, 0, 0]);
+    expect(of([...atlas().violations, stray])).toEqual([2, 0, 1]);
+    expect(straysOf({ ...atlas(), violations: [stray] })).toEqual([stray]);
+    // One of a file that has a row is counted there already.
+    expect(straysOf({ ...atlas(), violations: [{ ...stray, file: "svc/main.go" }] })).toEqual([]);
   });
 
   it("hides what a collapsed folder holds, and counts it on the folder", () => {
@@ -130,5 +158,26 @@ describe("relationsOf", () => {
     expect(relations.get("svc/domain/model.go")).toBe("within");
     expect(relations.get("svc/main.go")).toBe("importer");
     expect(relationsOf(atlas(), null, false).size).toBe(0);
+  });
+});
+
+describe("denialLabel", () => {
+  it("says the targets, the names it judges there, and the files it is about", () => {
+    const message = "No.";
+    expect(denialLabel({ match: ["src/a/**", "src/b/**"], message })).toBe(
+      "deny src/a/** | src/b/**",
+    );
+    expect(denialLabel({ match: [], builtin: ["std"], symbols: ["fs::**"], message })).toBe(
+      "deny std: fs::**",
+    );
+    expect(
+      denialLabel({
+        match: [],
+        external: ["lodash"],
+        symbolsNot: ["get"],
+        files: ["ui/**"],
+        message,
+      }),
+    ).toBe("deny lodash: all but get in ui/**");
   });
 });

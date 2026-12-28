@@ -5,13 +5,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::BindingKind;
-use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment};
-use crate::kernel::paths;
+use crate::kernel::manifest_path::{ManifestLocator, Segment};
 use crate::kernel::value::{Value, json_quote};
+use crate::modules::expectations::domain::fields::{
+    Issues, array, filtered, name, some_text, stray_at,
+};
+use crate::modules::expectations::domain::plants::{
+    PlantExpectation, PlantedIn, over_schema, place_issues, plants_schema, roots_schema,
+};
 use crate::modules::manifest::domain::json_schema::plain_json_schema;
 use crate::modules::manifest::domain::manifest::{BINDING_KINDS, describe_issue};
 use crate::modules::manifest::domain::schema::{
-    Field, Refinement, Schema, check, described, optional, required,
+    Field, Schema, check, described, optional, required,
 };
 use crate::ports::StatedTarget;
 
@@ -100,6 +105,10 @@ struct Document {
     imports: Vec<ImportExpectation>,
     #[serde(default)]
     graph: Vec<GraphExpectation>,
+    over: Option<String>,
+    roots: Option<Vec<String>>,
+    #[serde(default)]
+    plants: Vec<PlantExpectation>,
 }
 
 /// A decoded file, which can say where in it each expectation was written.
@@ -108,54 +117,32 @@ pub struct Expectations {
     pub path: String,
     pub imports: Vec<ImportExpectation>,
     pub graph: Vec<GraphExpectation>,
+    /// What an entry of `plants` is over, and under which roots, where it says neither.
+    pub over: Option<String>,
+    pub roots: Option<Vec<String>>,
+    pub plants: Vec<PlantExpectation>,
     locate: Option<ManifestLocator>,
 }
 
 impl Expectations {
-    /// The line an expectation starts on: `family` is `imports` or `graph`.
+    /// The line an expectation starts on: `family` is the key it is under.
     pub fn line_of(&self, family: &str, index: usize) -> Option<usize> {
         let at = [Segment::from(family), Segment::from(index)];
         self.locate.as_ref()?(&at).map(|found| found.line)
     }
 
+    /// What an entry of `plants` is over.
+    pub fn place_of(&self, one: &PlantExpectation) -> PlantedIn {
+        PlantedIn::of(
+            one.over.as_ref(),
+            one.roots.as_ref(),
+            (self.over.as_ref(), self.roots.as_ref()),
+        )
+    }
+
     /// One refusal at a path into the file, with its line.
     pub fn describe(&self, at: &[Segment], detail: &str) -> String {
         describe_issue(&self.path, self.locate.as_ref(), &[], at, detail)
-    }
-}
-
-/// Why a path would match no rule as it is written, whatever it names.
-fn stray(path: &str) -> Option<String> {
-    let detail = if path.is_empty() {
-        "a path is not empty".to_owned()
-    } else if path.contains('\\') {
-        format!("{} has a backslash", json_quote(path))
-    } else if path == ".." || path.starts_with("../") {
-        format!(
-            "{} leaves the repository: paths are from the repository root, not from `from`",
-            json_quote(path)
-        )
-    } else if path.starts_with('/') {
-        format!("{} is outside the repository", json_quote(path))
-    } else if paths::normalize(path) != path {
-        format!(
-            "{} is not normalized ({})",
-            json_quote(path),
-            json_quote(&paths::normalize(path))
-        )
-    } else {
-        return None;
-    };
-    Some(format!(
-        "{detail}. Rules match repo-relative paths, with forward slashes."
-    ))
-}
-
-type Issues = Vec<(ManifestPath, String)>;
-
-fn stray_at(at: ManifestPath, path: &str, issues: &mut Issues) {
-    if let Some(detail) = stray(path) {
-        issues.push((at, detail));
     }
 }
 
@@ -262,40 +249,18 @@ fn graph_issues(value: &Value) -> Issues {
 }
 
 fn document_issues(value: &Value) -> Issues {
-    let stated = ["imports", "graph"]
+    let mut issues = place_issues(value);
+    let stated = ["imports", "graph", "plants"]
         .iter()
         .filter_map(|key| value.as_object()?.get(key)?.as_array())
         .any(|one| !one.is_empty());
-    if stated {
-        Vec::new()
-    } else {
-        vec![(
+    if !stated {
+        issues.push((
             Vec::new(),
             "the file states no expectation, so it tests nothing".to_owned(),
-        )]
+        ));
     }
-}
-
-fn filtered(schema: Schema, filter: fn(&Value) -> Issues) -> Schema {
-    Schema::Refine(Box::new(schema), Refinement::Filter(filter))
-}
-
-fn some_text() -> Schema {
-    Schema::Refine(Box::new(Schema::String), Refinement::MinLength(1))
-}
-
-fn array(item: Schema) -> Schema {
-    Schema::Array(Box::new(item))
-}
-
-fn name() -> Field {
-    required(
-        "name",
-        described(
-            "What is expected, in words. A failure prints it.",
-            some_text(),
-        ),
-    )
+    issues
 }
 
 fn expect() -> Field {
@@ -371,7 +336,7 @@ fn import_schema() -> Schema {
             optional(
                 "symbol",
                 described(
-                    "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace. One that no rule lists is allowed, a misspelled one too.",
+                    "A name taken across the import, for the `exports` rules, which are asked nothing without one, and for an `imports.deny` over `symbols`, which needs one. `default` for a default import, `*` for a namespace. In Rust it is the whole path below the target, `time::SystemTime::now`, and `fs::\\*` for a glob import. One that no rule lists is allowed, a misspelled one too.",
                     some_text(),
                 ),
             ),
@@ -436,6 +401,15 @@ pub fn expectations_schema() -> Schema {
                     array(graph_schema()),
                 ),
             ),
+            optional("over", over_schema()),
+            optional("roots", roots_schema()),
+            optional(
+                "plants",
+                described(
+                    "Source planted over a tree, in memory, and judged by the pass `check` makes: every family of rules, `cargo` too, and no campaign.",
+                    plants_schema(),
+                ),
+            ),
         ]),
         document_issues,
     )
@@ -486,6 +460,9 @@ pub fn decode_expectations(
         path: path.to_owned(),
         imports: document.imports,
         graph: document.graph,
+        over: document.over,
+        roots: document.roots,
+        plants: document.plants,
         locate,
     })
 }
@@ -495,6 +472,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::modules::expectations::domain::plants::Over;
 
     fn decode(value: &serde_json::Value) -> Result<Expectations, String> {
         decode_expectations("t.yaml", &Value::from_serde(value), None).map_err(|one| one.detail)
@@ -540,7 +518,8 @@ mod tests {
         for empty in [
             json!(null),
             json!({}),
-            json!({ "imports": [], "graph": [] }),
+            json!({ "imports": [], "graph": [], "plants": [] }),
+            json!({ "over": "fixture" }),
         ] {
             assert!(refusal(&empty).contains("tests nothing"), "{empty}");
         }
@@ -623,5 +602,77 @@ mod tests {
         assert!(refusal(&import(&json!({ "form": "a" }))).contains("Unexpected key"));
         let said = refusal(&import(&json!({ "expect": "refuse" })));
         assert!(said.contains(r#"Expected "allowed" | "refused""#), "{said}");
+    }
+    fn plant(patch: &serde_json::Value) -> serde_json::Value {
+        let mut one = json!({ "name": "n", "refused": ["r"] });
+        for (key, value) in patch.as_object().unwrap() {
+            one[key] = value.clone();
+        }
+        json!({ "plants": [one] })
+    }
+
+    #[test]
+    fn reads_each_operation_and_what_an_entry_is_over() {
+        let mut value = plant(&json!({ "roots": ["src"], "plant": [
+            { "write": "a.ts", "text": "" },
+            { "append": "a.ts", "text": "b" },
+            { "replace": "a.ts", "text": "b", "with": "" },
+            { "remove": "a.ts" },
+        ] }));
+        value["over"] = json!("nothing");
+        value["roots"] = json!(["lib"]);
+        let read = decode(&value).unwrap();
+        let one = &read.plants[0];
+        let words: Vec<&str> = one.plant.iter().map(|one| one.target().0).collect();
+        assert_eq!(words, ["write", "append", "replace", "remove"]);
+        let place = read.place_of(one);
+        assert_eq!(
+            (place.over, place.roots),
+            (Over::Nothing, vec!["src".to_owned()])
+        );
+
+        let read = decode(&plant(&json!({ "over": "fixture" }))).unwrap();
+        let place = read.place_of(&read.plants[0]);
+        assert_eq!(place.over, Over::Folder("fixture".to_owned()));
+        assert_eq!(place.roots, ["."]);
+    }
+
+    #[test]
+    fn an_entry_that_plants_nothing_that_could_be_judged_is_refused() {
+        let with = |one: serde_json::Value| plant(&json!({ "plant": [one] }));
+        for (value, said) in [
+            (json!({ "plants": [{ "name": "n" }] }), "names no rule"),
+            (
+                json!({ "plants": [{ "name": "n", "refused": [], "allowed": [] }] }),
+                "names no rule",
+            ),
+            (
+                plant(&json!({ "allowed": ["r"] })),
+                "is under `refused` too",
+            ),
+            (plant(&json!({ "over": "../a" })), "leaves the repository"),
+            (plant(&json!({ "roots": [] })), "plants[0].roots"),
+            (
+                with(json!({ "write": "../a.ts", "text": "" })),
+                "leaves the repository",
+            ),
+            (with(json!({ "write": ".", "text": "" })), "no file"),
+            (
+                with(json!({ "write": "a/.gitignore", "text": "" })),
+                "cannot be planted",
+            ),
+            (with(json!({ "write": "a.ts" })), "text"),
+            (
+                with(json!({ "write": "a.ts", "remove": "a.ts", "text": "" })),
+                "plants[0].plant[0]",
+            ),
+            (
+                with(json!({ "replace": "a.ts", "text": "", "with": "" })),
+                "plants[0].plant[0]",
+            ),
+        ] {
+            let refused = refusal(&value);
+            assert!(refused.contains(said), "{value}: {refused}");
+        }
     }
 }

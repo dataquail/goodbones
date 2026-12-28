@@ -4,7 +4,8 @@
 #
 #   pnpm run test:architecture
 #
-# No file named here has to exist. A refusal names its rule, so that one for another reason fails,
+# No file named under `imports` or `graph` has to exist, and what `plants` writes is held in memory.
+# A refusal names its rule, so that one for another reason fails,
 # and stands beside the nearest import that is legal.
 
 imports:
@@ -239,3 +240,68 @@ graph:
       crates/goodbones-campaigns/src/modules/ledgers/use_cases/tests.rs:
         - crates/goodbones-rust/src/lib.rs
     expect: allowed
+
+# What only source can show, planted over this repository.
+roots: [crates, browser]
+plants:
+  - name: a kernel that prints
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn planted() { println!(\"x\"); }\n"
+    refused: [no-talking]
+  - name: a lint allowed for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![ allow (dead_code)]\nfn planted() {}\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed under test, in a test module
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "#[cfg(test)]\nmod planted { #![cfg_attr(test, allow(dead_code))] }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed among the tokens of a macro
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "macro_rules! m { () => { mod x { #![allow(x)] } } }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed in the arguments of a macro
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { #![allow(x)] fn q() {} }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed wherever, by a cfg_attr that asks nothing
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "mod q { #![cfg_attr(true, allow(x))] }\n"
+    refused: [expect-never-allow]
+  - name: a lint expected for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![expect(dead_code, reason = \"x\")]\n/// No #![allow].\nfn planted() {}\n"
+    allowed: [expect-never-allow]
+  - name: a use-case file with a second use-case
+    plant:
+      - append: crates/goodbones-cli/src/use_cases/check.rs
+        text: "pub(crate) fn planted_use_case() {}\n"
+    refused: [one-use-case]
+  - name: a use-case file with a helper of its own
+    plant:
+      - append: crates/goodbones-cli/src/use_cases/check.rs
+        text: "fn planted() {}\n"
+    allowed: [one-use-case, no-talking]
+  - name: a crate that drops the workspace's lints
+    plant:
+      - replace: crates/goodbones-core/Cargo.toml
+        text: "[lints]\nworkspace = true\n"
+        with: ""
+    refused: [cargo/lints]
+  - name: a core that depends on the JavaScript runtime
+    plant:
+      - replace: crates/goodbones-core/Cargo.toml
+        text: "[dependencies]\n"
+        with: "[dependencies]\ngoodbones-js.workspace = true\n"
+    refused: [crates/goodbones-core/cargo]
+  - name: a file beside the core's tiers
+    plant:
+      - { write: crates/goodbones-core/src/stray.rs, text: "" }
+    refused: [crates/goodbones-core/src/layout, no-dead-modules]

@@ -1,7 +1,7 @@
 //! Where in a file each fact was written. The core is position-free; a pack keeps a span on every
 //! fact for this host (ADR 3), and the host asks the pack of a file's language for them.
 
-use goodbones_core::kernel::facts::{BindingKind, ExportSite, MemberSite};
+use goodbones_core::kernel::facts::{BindingKind, ExportSite, ItemSite, MemberSite, Site};
 
 /// A byte range in the file's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,11 @@ pub(crate) struct SiteBinding {
     pub kind: BindingKind,
     /// Empty for a form that binds no name.
     pub local: String,
+    /// As a `Binding` has the two.
+    pub path: Option<String>,
+    pub glob: bool,
+    /// `mod x;`, which takes nothing of the module.
+    pub declares: bool,
     pub span: Span,
 }
 
@@ -46,22 +51,31 @@ pub(crate) struct Sites {
     pub edges: Vec<SiteEdge>,
     pub member_sites: Vec<Placed<MemberSite>>,
     pub export_sites: Vec<Placed<ExportSite>>,
+    pub sites: Vec<Placed<Site>>,
+    pub items: Vec<Placed<ItemSite>>,
+    pub reads_paths: bool,
 }
 
 /// What a language pack offers this host: the facts of a file with their positions. A file of a
 /// language with no reader is placed at its first line.
 pub(crate) trait SiteReader {
-    /// `None` when the file is not of this reader's language.
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites>;
+    /// `None` when the file is not of this reader's language. Its strings are many, and are read only
+    /// `with_literals`.
+    fn sites_of(&self, file: &str, text: &str, with_literals: bool) -> Option<Sites>;
     /// Whether the text parses; `None` as for `sites_of`.
     fn parses(&self, file: &str, text: &str) -> Option<bool>;
 }
 
 /// The first reader that reads the file, or nothing.
-pub(crate) fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
+pub(crate) fn sites_of(
+    readers: &[&dyn SiteReader],
+    file: &str,
+    text: &str,
+    with_literals: bool,
+) -> Sites {
     readers
         .iter()
-        .find_map(|reader| reader.sites_of(file, text))
+        .find_map(|reader| reader.sites_of(file, text, with_literals))
         .unwrap_or_default()
 }
 

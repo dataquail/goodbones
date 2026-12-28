@@ -1,0 +1,268 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "aliases": {
+      "@adapters": "src/adapters"
+    },
+    "tree": {
+      "src/": {
+        "message": "The whole of it.",
+        "layout": "open",
+        "requires": [
+          {
+            "message": "A view owes its story.",
+            "files": "**/{view}.view.ts",
+            "paths": [
+              "{dir}/{view}.stories.ts",
+              "{dir}/{base}.md"
+            ]
+          }
+        ],
+        "children": {
+          "{module}/": {
+            "layout": "open",
+            "requires": [
+              {
+                "id": "port-adapters",
+                "message": "A port owes its adapters.",
+                "files": [
+                  "ports/{port}_repository.ts",
+                  "ports/{port}-repository.ts"
+                ],
+                "except": [
+                  "src/legacy/**",
+                  "src/{module}/ports/{module}_repository.ts",
+                  "src/*/ports/{port}_x_{port}*"
+                ],
+                "paths": [
+                  "@adapters/{module}/{port}/live.ts",
+                  "@adapters/{module}/{port}/fake.ts"
+                ]
+              },
+              {
+                "message": "A file that repeats its module owes a page.",
+                "files": "{module}_*.ts",
+                "paths": [
+                  "docs/{module}.md"
+                ]
+              }
+            ],
+            "children": {
+              "closed/": {
+                "children": {
+                  "index.ts": {},
+                  "{port}_client.ts": {
+                    "message": "A client owes its fake.",
+                    "requires": [
+                      "{port}_fake.ts",
+                      "../{module}/{base}.md"
+                    ],
+                    "requiresNot": [
+                      "{module}_client.ts",
+                      "old_client.ts"
+                    ]
+                  },
+                  "{port}_fake.ts": {
+                    "requires": [
+                      {
+                        "message": "A fake owes its client.",
+                        "paths": [
+                          "{dir}/{port}_client.ts"
+                        ]
+                      }
+                    ]
+                  },
+                  "*.md": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "The whole of it.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{module}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{module}/closed/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/closed/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)/closed$",
+          "files": [
+            "^index\\.ts$",
+            "^([^/]+)_client\\.ts$",
+            "^([^/]+)_fake\\.ts$",
+            "^[^/]*\\.md$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "src/{module}/closed/{port}_client.ts/requires",
+          "message": "A client owes its fake.",
+          "probe": {
+            "path": "src/alpha/closed/beta_client.ts"
+          },
+          "file": "^src/([^/]+)/closed/(?!(?:index\\.ts)(?:/|$))([^/]+)_client\\.ts$",
+          "fileNot": [
+            "^(?:.*/)?$1_client\\.ts$",
+            "/old_client\\.ts$"
+          ],
+          "requires": [
+            "{port}_fake.ts",
+            "../{module}/{base}.md"
+          ],
+          "captures": [
+            {
+              "module": 1,
+              "port": 2
+            }
+          ]
+        },
+        {
+          "name": "src/{module}/closed/{port}_fake.ts/requires-0",
+          "message": "A fake owes its client.",
+          "probe": {
+            "path": "src/alpha/closed/beta_fake.ts"
+          },
+          "file": [
+            "^src/([^/]+)/closed/(?!(?:index\\.ts)(?:/|$))([^/]+)_fake\\.ts$"
+          ],
+          "requires": [
+            "{dir}/{port}_client.ts"
+          ],
+          "captures": [
+            {
+              "module": 1,
+              "port": 2
+            }
+          ],
+          "fromRoot": true
+        },
+        {
+          "name": "port-adapters",
+          "place": "src/{module}/requires-0",
+          "message": "A port owes its adapters.",
+          "probe": {
+            "path": "src/alpha/ports/beta_repository.ts"
+          },
+          "file": [
+            "^src/([^/]+)/ports/([^/]+)_repository\\.ts$",
+            "^src/([^/]+)/ports/([^/]+)-repository\\.ts$"
+          ],
+          "fileNot": [
+            "^src/legacy(?:/.*|\\.[^/]*)?$",
+            "^src/$1/ports/$1_repository\\.ts(?:/.*|\\.[^/]*)?$",
+            "^src/[^/]*/ports/$2_x_$2[^/]*(?:/.*|\\.[^/]*)?$"
+          ],
+          "requires": [
+            "src/adapters/{module}/{port}/live.ts",
+            "src/adapters/{module}/{port}/fake.ts"
+          ],
+          "captures": [
+            {
+              "module": 1,
+              "port": 2
+            },
+            {
+              "module": 1,
+              "port": 2
+            }
+          ],
+          "fromRoot": true
+        },
+        {
+          "name": "src/{module}/requires-1",
+          "message": "A file that repeats its module owes a page.",
+          "probe": {
+            "path": "src/alpha/alpha_zz.ts"
+          },
+          "file": [
+            "^src/([^/]+)/(?:\\1)_[^/]*\\.ts$"
+          ],
+          "requires": [
+            "docs/{module}.md"
+          ],
+          "captures": [
+            {
+              "module": 1
+            }
+          ],
+          "fromRoot": true
+        },
+        {
+          "name": "src/requires-0",
+          "message": "A view owes its story.",
+          "probe": {
+            "path": "src/deep/alpha.view.ts"
+          },
+          "file": [
+            "^src/(?:.*/)?([^/]+)\\.view\\.ts$"
+          ],
+          "requires": [
+            "{dir}/{view}.stories.ts",
+            "{dir}/{base}.md"
+          ],
+          "captures": [
+            {
+              "view": 1
+            }
+          ],
+          "fromRoot": true
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

@@ -1,0 +1,38 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+aliases: { "@adapters": src/adapters }
+tree:
+  src/:
+    message: The whole of it.
+    layout: open
+    requires:
+      - message: A view owes its story.
+        files: "**/{view}.view.ts"
+        paths: ["{dir}/{view}.stories.ts", "{dir}/{base}.md"]
+    children:
+      "{module}/":
+        layout: open
+        requires:
+          - id: port-adapters
+            message: A port owes its adapters.
+            files: ["ports/{port}_repository.ts", "ports/{port}-repository.ts"]
+            except: ["src/legacy/**", "src/{module}/ports/{module}_repository.ts", "src/*/ports/{port}_x_{port}*"]
+            paths: ["@adapters/{module}/{port}/live.ts", "@adapters/{module}/{port}/fake.ts"]
+          - message: A file that repeats its module owes a page.
+            files: "{module}_*.ts"
+            paths: ["docs/{module}.md"]
+        children:
+          "closed/":
+            children:
+              "index.ts": {}
+              "{port}_client.ts":
+                message: A client owes its fake.
+                requires: ["{port}_fake.ts", "../{module}/{base}.md"]
+                requiresNot: ["{module}_client.ts", "old_client.ts"]
+              "{port}_fake.ts":
+                requires:
+                  - { message: A fake owes its client., paths: ["{dir}/{port}_client.ts"] }
+              "*.md": {}

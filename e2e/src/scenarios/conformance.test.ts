@@ -130,6 +130,25 @@ describe("conformance", { concurrent: false }, () => {
     expect(measured.concentration).toEqual([]);
   });
 
+  it("tells apart two entries of requires by one id, of which one is about no file", () => {
+    const entry = (files: string) => ({ id: "q", message: "m", files, paths: ["package.json"] });
+    repo.writeManifest({
+      resolve: { scopes: [repo.profile.scope] },
+      limits: { conformance: { vacant: 0 } },
+      tree: { "src/": { layout: "open", requires: [entry("**/*.ts"), entry("nope/{x}.ts")] } },
+    });
+    expect(conformance(repo, ["src"]).json.vacant).toEqual([
+      { node: "src", allowances: 0, requires: "src/requires-1" },
+    ]);
+    expect(cli(repo, ["conformance", "src"]).stdout).toContain(
+      "vacant: 1 requires entry selects no file  > 0 ✗\n  src/requires-1\n",
+    );
+    expect(cli(repo, ["check", "src"]).stdout).toContain(
+      "vacant: 1 node, graph pattern or entry of requires, members or surface that selects no file, ceiling 0",
+    );
+    repo.writeManifest(policy(repo, ["src/**", "node:**"]));
+  });
+
   it("reports a planted unused allowance as slack, naming the node that wrote it", () => {
     repo.writeManifest(policy(repo, ["src/**", "node:**", "vendor/**"]));
     const planted = conformance(repo, ["src"]);

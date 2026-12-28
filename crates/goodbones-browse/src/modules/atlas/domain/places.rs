@@ -9,10 +9,10 @@ use super::document::{AtlasFile, AtlasFolder};
 use super::nodes::{PlacedNode, chain_of};
 
 /// Every folder above a file, sorted.
-pub fn folders_of(files: &[AtlasFile], nodes: &[PlacedNode]) -> Vec<AtlasFolder> {
+pub fn folders_of(files: &[AtlasFile], strays: &[&str], nodes: &[PlacedNode]) -> Vec<AtlasFolder> {
     let mut seen: HashSet<&str> = HashSet::new();
-    for file in files {
-        let mut folder = file.folder.as_str();
+    let of_files = files.iter().map(|one| one.folder.as_str());
+    for mut folder in of_files.chain(strays.iter().map(|one| dirname_of(one))) {
         while !folder.is_empty() && seen.insert(folder) {
             folder = dirname_of(folder);
         }

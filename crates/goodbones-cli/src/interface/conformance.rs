@@ -6,8 +6,9 @@ use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
 use goodbones_core::modules::policy::domain::coverage::fraction_of;
 use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
-use goodbones_core::modules::policy::domain::report::Snapshot;
+use goodbones_core::modules::policy::domain::report::{Snapshot, SnapshotVacancy};
 use goodbones_core::modules::policy::domain::slack::is_concentrated;
+use goodbones_core::modules::policy::domain::unread::unread_line;
 
 use crate::domain::text::{
     count, count_s, describe, floor_mark, number, outside_note, pad_end, pad_start, percent,
@@ -105,11 +106,52 @@ fn residue_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     );
 }
 
-/// The nodes that select no file.
+/// The entry that selects no file, where that and no node is what is vacant: its family and its place.
+fn vacant_entry(one: &SnapshotVacancy) -> Option<(&'static str, &str)> {
+    let families = [
+        ("requires", &one.requires),
+        ("members", &one.members),
+        ("surface", &one.surface),
+        ("lines", &one.lines),
+    ];
+    families
+        .into_iter()
+        .find_map(|(family, place)| Some((family, place.as_deref()?)))
+}
+
+fn counted_vacancies(snapshot: &Snapshot) -> String {
+    let all = &snapshot.vacant;
+    let of = |family: &str| {
+        let entries = all.iter().filter_map(vacant_entry);
+        entries.filter(|(one, _)| *one == family).count()
+    };
+    let families = ["requires", "members", "surface", "lines"].map(|family| (family, of(family)));
+    let entries: usize = families.iter().map(|(_, count)| count).sum();
+    let patterns = all.iter().filter(|one| one.graph.is_some()).count();
+    let nodes = all.len() - entries - patterns;
+    let mut parts = Vec::new();
+    if nodes > 0 || all.is_empty() {
+        parts.push(count_s(nodes, "node"));
+    }
+    for (family, count) in families {
+        match count {
+            0 => {}
+            1 => parts.push(format!("1 {family} entry")),
+            _ => parts.push(format!("{count} {family} entries")),
+        }
+    }
+    if patterns > 0 {
+        parts.push(count_s(patterns, "graph pattern"));
+    }
+    parts.join(" and ")
+}
+
+/// The nodes that select no file, and the entries and patterns of `graph` that do not.
 fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     let vacant_width = snapshot
         .vacant
         .iter()
+        .filter(|one| vacant_entry(one).is_none())
         .map(|one| one.node.encode_utf16().count())
         .max()
         .unwrap_or(0);
@@ -117,7 +159,7 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
         out,
         format!(
             "vacant: {} {} no file{}",
-            count_s(snapshot.vacant.len(), "node"),
+            counted_vacancies(snapshot),
             if snapshot.vacant.len() == 1 {
                 "selects"
             } else {
@@ -128,12 +170,16 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
         snapshot
             .vacant
             .iter()
-            .map(|one| {
-                format!(
+            .map(|one| match vacant_entry(one) {
+                Some((_, place)) => format!("  {place}"),
+                None => format!(
                     "  {}  {}",
                     pad_end(&one.node, vacant_width),
-                    count_s(one.allowances, "allowance")
-                )
+                    one.graph.as_ref().map_or_else(
+                        || count_s(one.allowances, "allowance"),
+                        |rule| format!("of {rule}")
+                    )
+                ),
             })
             .collect(),
     );
@@ -206,6 +252,21 @@ fn unparsed_section(snapshot: &Snapshot, out: &mut Vec<String>) {
                 .unparsed
                 .iter()
                 .map(|file| format!("  {file}"))
+                .collect(),
+        );
+    }
+}
+
+/// The files under a rule of a node that no pack reads.
+fn unread_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    if !snapshot.unread.is_empty() {
+        section(
+            out,
+            "unread: files a node states a rule over, and no pack reads".to_owned(),
+            snapshot
+                .unread
+                .iter()
+                .map(|one| format!("  {}", unread_line(one)))
                 .collect(),
         );
     }
@@ -322,6 +383,7 @@ pub(crate) fn render_text(snapshot: &Snapshot) -> String {
     violations_section(snapshot, &mut out);
     unresolved_section(snapshot, &mut out);
     unparsed_section(snapshot, &mut out);
+    unread_section(snapshot, &mut out);
     slack_section(snapshot, &mut out);
     concentration_section(snapshot, &mut out);
     campaigns_section(snapshot, &mut out);

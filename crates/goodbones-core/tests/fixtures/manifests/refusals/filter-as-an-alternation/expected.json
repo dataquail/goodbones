@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"src/{a|b}/**\" references {a}, which no ancestor path declares. For one of several names, write a list of patterns",
+  "thrown": "Error"
+}

@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    name: { regex: "^[a-z]" }
+    children:
+      "[ -~]*": { name: off }

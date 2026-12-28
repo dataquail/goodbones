@@ -58,7 +58,20 @@ fn go(extractor: FactExtractorFake) -> TableLanguage {
 }
 
 fn manifest(members: &str, extra: &str) -> Value {
-    let text = format!(
+    parse_yaml(&manifest_text(members, extra)).unwrap().value
+}
+
+/// The same manifest, with every file outside `svc/` in TypeScript.
+fn manifest_over_two(extra: &str) -> Value {
+    let text = manifest_text("[]", extra).replace(
+        "      language: go\n",
+        "      language: go\n    - files: \"\"\n      language: typescript\n",
+    );
+    parse_yaml(&text).unwrap().value
+}
+
+fn manifest_text(members: &str, extra: &str) -> String {
+    format!(
         r#"
 resolve:
   scopes:
@@ -83,8 +96,7 @@ tree:
         children:
           "*.go": {{}}
 "#
-    );
-    parse_yaml(&text).unwrap().value
+    )
 }
 
 fn load_with<'a>(
@@ -194,6 +206,7 @@ fn parses_a_source_probe_through_the_scopes_language() {
             name: "FindOne".to_owned(),
             in_: Some("Repo".to_owned()),
             declares: Some(DeclarationKind::Interface),
+            kind: None,
         }],
         ..SourceFacts::default()
     };
@@ -288,8 +301,8 @@ const DEFAULT_EXPORT: &str = r#"exports:
 fn refuses_a_kind_the_language_its_probe_routes_to_cannot_produce() {
     let language = go(FactExtractorFake::new());
     let languages: Vec<&dyn Language> = vec![&language];
-    // The exports probe is written from outside every scope, so it routes to no language; a
-    // surface and a members rule under `svc/` route to Go.
+    // Each rule is proved in Go: the exports rule because its module is, the other two by where
+    // they stand.
     let members = r#"[{ message: "m", subject: members, declares: [expression] }]"#;
     let surface = r#"
       svc/:
@@ -319,15 +332,20 @@ fn refuses_a_kind_the_language_its_probe_routes_to_cannot_produce() {
     root.insert("tree", Value::Object(tree));
     assert_eq!(
         refusal(load(&value, &languages)),
-        "/repo/architecture.yaml: these rules name a kind a language they reach cannot produce: svc/domain/members-0 (declares \"expression\", go), svc/domain/members-0 (probe.declares \"expression\", go), svc/surface-0 (kinds \"default\", go), svc/surface-0 (probe.sites[0].kind \"default\", go). Drop the kind, or narrow the rule to files of a language that produces it."
+        "/repo/architecture.yaml: these rules name a kind a language they reach cannot produce: no-default (kinds \"default\", go), no-default (probe.kind \"default\", go), svc/domain/members-0 (declares \"expression\", go), svc/domain/members-0 (probe.declares \"expression\", go), svc/surface-0 (kinds \"default\", go), svc/surface-0 (probe.sites[0].kind \"default\", go). Drop the kind, or narrow the rule to files of a language that produces it."
     );
 }
 
 #[test]
 fn refuses_a_kind_over_the_walked_files_its_rule_selects() {
-    let language = go(FactExtractorFake::new());
-    let languages: Vec<&dyn Language> = vec![&language];
-    let policy = load(&manifest("[]", DEFAULT_EXPORT), &languages).unwrap();
+    let (first, second) = (
+        go(FactExtractorFake::new()),
+        TableLanguage::typescript(FactExtractorFake::new()),
+    );
+    let languages: Vec<&dyn Language> = vec![&first, &second];
+    // The module is TypeScript's, which has such an export. The rule is over Go's files too.
+    let rule = DEFAULT_EXPORT.replace("svc/domain/**", "web/**");
+    let policy = load(&manifest_over_two(&rule), &languages).unwrap();
     assert_eq!(
         policy.kind_refusals_over(&[
             "svc/main.go".to_owned(),
@@ -339,6 +357,7 @@ fn refuses_a_kind_over_the_walked_files_its_rule_selects() {
             field: field.to_owned(),
             kind: "default".to_owned(),
             language: "go".to_owned(),
+            because: None,
         })
     );
     assert!(
@@ -346,6 +365,25 @@ fn refuses_a_kind_over_the_walked_files_its_rule_selects() {
             .kind_refusals_over(&["web/a.ts".to_owned()])
             .is_empty()
     );
+}
+
+#[test]
+fn proves_an_exports_rule_in_the_language_of_its_module() {
+    let (first, second) = (
+        go(FactExtractorFake::new()),
+        TableLanguage::typescript(FactExtractorFake::new()),
+    );
+    let languages: Vec<&dyn Language> = vec![&first, &second];
+    let from = |module: &str, except: &str| {
+        let rule = format!(
+            "exports: [{{ name: e, message: m, module: \"{module}\", symbols: [x], except: [{except}] }}]"
+        );
+        let policy = load(&manifest_over_two(&rule), &languages).unwrap();
+        policy.lowered.exports.first().unwrap().probe.from.clone()
+    };
+    assert_eq!(from("web/**", ""), "packages/zzprobe/anywhere.ts");
+    assert_eq!(from("svc/domain/**", ""), "svc/zzprobe.go");
+    assert_eq!(from("svc/domain/**", "svc/*.go"), "svc/domain/zzprobe.go");
 }
 
 /// A family that claims `widgets`, and refuses a kind and a probe through the seam.
@@ -384,6 +422,8 @@ impl PolicyExtension for Widgets {
         assert_eq!(language.as_deref(), Some("go"));
         assert!(context.capabilities.language_of("web/x.ts").is_none());
         Ok(LoadedExtension {
+            reads_literals: false,
+            ids: Vec::new(),
             value: Box::new(spec.len()),
             vacuous: vec!["widgets/vacuous".to_owned()],
             refusals: context
@@ -515,6 +555,8 @@ impl ManifestExtension for Tags {
 impl PolicyExtension for Tags {
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         Ok(LoadedExtension {
+            reads_literals: false,
+            ids: Vec::new(),
             value: Box::new(context.nodes.to_vec()),
             vacuous: Vec::new(),
             refusals: Vec::new(),

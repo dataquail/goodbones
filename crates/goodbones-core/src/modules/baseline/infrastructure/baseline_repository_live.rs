@@ -63,6 +63,9 @@ mod tests {
         fn exists(&self, path: &str) -> bool {
             self.0.join(path).exists()
         }
+        fn is_file(&self, path: &str) -> bool {
+            self.0.join(path).is_file()
+        }
         fn read_text(&self, path: &str) -> Result<String, ReadError> {
             std::fs::read_to_string(self.0.join(path)).map_err(|error| ReadError::of(&error))
         }

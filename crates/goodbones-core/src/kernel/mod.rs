@@ -9,6 +9,7 @@ pub mod js_text;
 pub mod manifest_path;
 pub mod ordering;
 pub mod paths;
+pub mod text_regex;
 pub mod value;
 pub mod violation;
 pub mod walked;

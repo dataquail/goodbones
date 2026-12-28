@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    surface:
+      - message: m
+        itemsNot: [function, struct, union, enum, trait, type, constant, static, module, use, impl, macro, macroDefinition, externCrate, externBlock, other]

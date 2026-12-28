@@ -1,9 +1,9 @@
 ---
 title: Testing a policy
-description: Hold a policy to a list of imports and graphs it is expected to allow and to refuse.
+description: Hold a policy to imports, graphs and planted source it is expected to allow and to refuse.
 ---
 
-`goodbones test` asks your policy about imports you write down, and fails when the answer is not the
+`goodbones test` asks your policy about imports and source you write down, and fails when the answer is not the
 one you expected. A [probe](/goodbones/architecture-rules/enforcement/probes/) proves that a rule can
 fire. An expectation proves that the policy still says what you meant, after someone edits it.
 
@@ -39,8 +39,8 @@ goodbones test                        # reads architecture.test.yaml
 goodbones test policy/*.test.yaml     # or the files you name
 ```
 
-No file named in an expectation has to exist. The policy's own rules judge each one, and nothing is
-walked, so it takes no roots.
+No file named under `imports` or `graph` has to exist. The policy's own rules judge each one. For a
+rule that reads more than an import, [plant source](#planting-source).
 
 What could only pass by mistake is refused, with the reason: a path that starts with one of the
 manifest's aliases, a source file `check` would not read (one in `dist/`, or a `.js` file that `.gitignore` names), a builtin that does not
@@ -48,15 +48,15 @@ exist. A misspelled file is not always noticed: see [Writing good ones](#writing
 
 ## Imports
 
-| Field    | Meaning                                                                                                                                                                                                              |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`   | What is expected, in words. A failure prints it. Required.                                                                                                                                                           |
-| `from`   | The importing file, relative to the repository. Required.                                                                                                                                                            |
-| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                                                                                                |
-| `expect` | `refused`: at least one rule refuses it. `allowed`: none does, and the policy speaks of the importing file: a rule or an `unrestricted` node names it, or a rule makes an exception of it for this target. Required. |
-| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                                                                                               |
-| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked.                                                                          |
-| `kind`   | How `symbol` is taken: `named`, `default` or `namespace`. Left out, it follows from the symbol: `*` is `namespace`, `default` is `default`, and any other is `named`.                                                |
+| Field    | Meaning                                                                                                                                                                                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`   | What is expected, in words. A failure prints it. Required.                                                                                                                                                                                                                                                                     |
+| `from`   | The importing file, relative to the repository. Required.                                                                                                                                                                                                                                                                      |
+| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                                                                                                                                                                                                          |
+| `expect` | `refused`: at least one rule refuses it. `allowed`: none does, and the policy speaks of the importing file: a rule or an `unrestricted` node names it, or a rule makes an exception of it for this target. Required.                                                                                                           |
+| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                                                                                                                                                                                                         |
+| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules, which are not asked without one, and for an [`imports.deny` over `symbols`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target), which needs one. In Rust, the whole path: `time::SystemTime::now`. |
+| `kind`   | How `symbol` is taken: `named`, `default` or `namespace`. Left out, it follows from the symbol: `*` is `namespace`, `default` is `default`, and any other is `named`.                                                                                                                                                          |
 
 A file is written out from the repository's root. A package or a builtin is not: `to: express` is
 refused, and `to: { external: express }` is meant. A package that is in this repository is a file too,
@@ -74,6 +74,91 @@ A `graph` expectation is a small import graph, for the
 files it imports. `files` lists files that are in the graph whether or not an edge names them, and an
 `orphans` rule is asked only about those, so list there a file it should allow.
 
+## Planting source
+
+An entry of `plants` changes the tree in memory, and says which rules must report something new.
+Findings are counted: a second `eval` in a file that has one already is new, also where the rule has an
+`id` that makes one finding of the two, or where the first is in the baseline. So is a refused import that
+the plant splits over two lines, though `check` prints one finding for both. A `reach` rule reports two
+files once, however many routes lead from one to the other: where one route is there already, a second
+that is planted is not new.
+Every family is judged this way, `cargo` and `structure` included, by the same pass as `check`.
+Nothing is written to the disk.
+
+```yaml
+roots: [src]
+plants:
+  - name: a view without its test
+    plant:
+      - write: src/app/todo.view.ts
+        text: |
+          export const todo = 1;
+    refused: [src-app/*.view.ts/requires]
+  - name: a domain that logs
+    plant:
+      - append: src/domain/todo.ts
+        text: |
+          console.log("x");
+    refused: [no-console]
+    allowed: [src-domain/imports]
+```
+
+| Field     | Meaning                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`    | What is expected, in words. Required.                                                                                                                                                       |
+| `plant`   | What to change, in order. Left out, the entry asks about the tree as it is.                                                                                                                 |
+| `refused` | Rules that must each report something the tree does not without the plant.                                                                                                                  |
+| `allowed` | Rules that must report nothing new. State `refused`, `allowed` or both.                                                                                                                     |
+| `over`    | The tree to plant in: a folder, taken as the repository's root, or `nothing`, for one that holds only what is planted. `.` by default. The manifest is the repository's, whatever the tree. |
+| `roots`   | The folders you would give `check`, from the root of that tree. All of it by default.                                                                                                       |
+
+`over` and `roots` can also stand at the top of the file, for every entry that states none.
+
+A rule is named by the `ruleName` that `check --json` prints. An
+[`id`](/goodbones/architecture-rules/manifest/#id) keeps that name when the manifest is edited. A
+campaign's rules cannot be named here.
+
+Beneath a [strict](/goodbones/architecture-rules/manifest/structure/#every-file-layout-strict) folder a
+plant may be a file of any ending. One that a `.gitignore` names fails an expectation of that folder's layout, since
+`check` would never see it. An expectation of any other rule may plant one, such as a package in
+`node_modules`.
+
+A folder in `roots` may be one that a walk from above skips, such as `dist`, or one that only the plant
+creates, as with `check`.
+
+`plant` takes four operations. A path is from the root of the tree:
+
+- `{ write: <file>, text }` writes a file whole, there already or not.
+- `{ append: <file>, text }` adds to the end of a file.
+- `{ replace: <file>, text, with }` changes a part, which the file holds exactly once.
+- `{ remove: <file> }` takes a file away.
+
+An operation that leaves its file as it was is refused, and so is an entry whose operations together
+leave the tree as it was.
+
+An `allowed` rule fails, too, where it proves nothing:
+
+- **The rule has no say in what is planted.** It selects no planted file and makes no exception of one,
+  as when a path is misspelled. Of `structure`, that is only the rule that would report the file.
+- **It is a rule under `cargo`, and no member of the workspace that it selects is planted** or reads
+  otherwise for the plant. A rule of `features` also has a say in a member that names its crate.
+- **An import that is planted resolves to nothing**, so no rule was asked about it. That is so with
+  `resolve.unresolved: off` too. Plant what it names, a package's `node_modules/<name>/package.json` or a
+  crate's dependency included. One that `resolve.ignoreUnresolved` names, such as a virtual module, holds
+  with a note.
+
+An entry that holds an `allowed` can still leave something unproved: a planted file that `check` would not
+walk, an import that `ignoreUnresolved` names, or a Rust macro body whose paths are not read
+([#372](https://github.com/dataquail/goodbones/issues/372)). It passes and says so, in the text and as
+`planted.note` in `--json`.
+
+A planted file that does not parse fails its entry, and so does a tree that cannot be judged; the other
+entries are judged all the same. A `.gitignore` cannot be planted, nor can a path that leads through a
+symbolic link. A file that a link leads to can, and the plant is seen through the link too.
+
+Each entry is a pass over its whole tree, and they run on every core. Over a large repository, set
+`roots`, or keep a small fixture and plant `over` it.
+
 ## When one fails
 
 ```
@@ -83,7 +168,9 @@ files it imports. `files` lists files that are in the graph whether or not an ed
 
 The exit code is `1`. With `--json` the report is one object: `files`, `total`, `failed`, and an
 entry for each expectation with `expected`, `actual`, `holds`, `refusedBy`, `selectedBy` and
-`vacuous`.
+`vacuous`. An entry of `plants` has one for each rule it names, under `rule`, and `planted` holds what
+else the plant brought: other rules' findings, imports that did not resolve, and what was not walked or
+could not be read.
 
 An `allowed` fails too, and is marked `vacuous`, where no rule has a say but those over every file: a
 misspelled `from` would otherwise pass.

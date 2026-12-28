@@ -67,7 +67,7 @@
         "ceiling": 0
       },
       "vacant": {
-        "count": 5,
+        "count": 9,
         "ceiling": 1
       },
       "slack": {
@@ -84,7 +84,8 @@
       "partial": []
     },
     "campaigns": [],
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
   },
   "snapshot": {
     "version": 2,
@@ -132,7 +133,7 @@
         "ceiling": 0
       },
       "vacant": {
-        "count": 5,
+        "count": 9,
         "ceiling": 1
       },
       "slack": {
@@ -168,6 +169,26 @@
       {
         "node": "src/ghost",
         "allowances": 2
+      },
+      {
+        "node": "graph.cycles.within",
+        "allowances": 0,
+        "graph": "no-cycles"
+      },
+      {
+        "node": "graph.orphans.within",
+        "allowances": 0,
+        "graph": "no-dead-modules"
+      },
+      {
+        "node": "graph.reach.from",
+        "allowances": 0,
+        "graph": "domain-reaches-no-infra"
+      },
+      {
+        "node": "graph.reach.to",
+        "allowances": 0,
+        "graph": "domain-reaches-no-infra"
       }
     ],
     "violations": [],

@@ -1,0 +1,137 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "name": "kebab-case",
+        "children": {
+          "*.view.ts": {
+            "name": "PascalCase"
+          },
+          "use-*.ts": {
+            "name": {
+              "regex": "^use-[a-z]+$",
+              "message": "A hook is one word."
+            }
+          },
+          "[A-Z]*.model.ts | index.ts": {
+            "name": "PascalCase"
+          },
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/zzprobe/stray.ts"
+          },
+          "path": "^src/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray"
+          },
+          "folder": "^src$",
+          "files": [
+            "^[^/]*\\.view\\.ts$",
+            "^use-[^/]*\\.ts$",
+            "^[A-Z][^/]*\\.model\\.ts$",
+            "^index\\.ts$",
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^src/(?!(?:index\\.ts)(?:/|$))[^/]*\\.view\\.ts$",
+            "^src/(?!(?:index\\.ts)(?:/|$))use-[^/]*\\.ts$",
+            "^src/(?!(?:index\\.ts)(?:/|$))[A-Z][^/]*\\.model\\.ts$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/*.view.ts/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "src/zzProbeStray.view.ts"
+          },
+          "file": [
+            "^(?=src/(?!(?:index\\.ts)(?:/|$))[^/]*\\.view\\.ts$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        },
+        {
+          "name": "src/use-*.ts/naming",
+          "message": "A hook is one word.",
+          "probe": {
+            "path": "src/use-zzProbeStray.ts"
+          },
+          "file": [
+            "^(?=src/(?!(?:index\\.ts)(?:/|$))use-[^/]*\\.ts$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^use-[a-z]+$"
+        },
+        {
+          "name": "src/[A-Z]*.model.ts/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "src/Azz-probe-stray.model.ts"
+          },
+          "file": [
+            "^(?=src/(?!(?:index\\.ts)(?:/|$))[A-Z][^/]*\\.model\\.ts$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

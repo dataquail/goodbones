@@ -9,8 +9,10 @@ cargo:
   external:
     - icu_collator
     - icu_locale_core
+    - icu_normalizer
     - ignore
     - indexmap
+    - regex
     - regress
     - saphyr-parser
     - serde
@@ -19,9 +21,9 @@ cargo:
     - thiserror
     - unicode-ident
   devExternal: [jsonschema, tempfile]
-imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
   "src/":
+    imports: { message: "Not on this tier's allowlist.", allow: [std] }
     members: [{ use: no-talking }]
     children:
       "lib.rs":
@@ -35,6 +37,7 @@ children:
             - icu_collator
             - icu_locale_core
             - indexmap
+            - regex
             - regress
             - serde
             - serde_json
@@ -54,7 +57,7 @@ children:
         imports:
           message: "An adapter names its port and the kernel."
           allow: ["@core/kernel/**", "@core/ports/**", "@core/infrastructure/**"]
-          external: [ignore, indexmap, serde_json]
+          external: [icu_normalizer, ignore, indexmap, serde_json]
         children: { "*.rs": {} }
       "testing/":
         message: "A fake per port, and what a corpus is rewritten with, which tests of every crate drive."
@@ -134,7 +137,14 @@ children:
                       message: "It judges by a loaded policy."
                       allow:
                         - "@core/modules/manifest/domain/lower.rs"
+                        - "@core/modules/manifest/domain/symbols.rs"
                         - "@core/modules/policy/load.rs"
+                  "prepare_plants.rs":
+                    surface: [{ use: one-use-case }]
+                    imports:
+                      message: "It names the operations' files, by the manifest's aliases."
+                      allow: ["@core/modules/manifest/domain/lower.rs"]
+                      external: [indexmap]
                   # It reads through the `FileSystem` port, so no file system is reached.
                   "read_expectations.rs":
                     surface: [{ use: one-use-case }]
@@ -250,16 +260,22 @@ children:
                   "*.rs": { surface: [{ use: one-use-case }] }
   "tests/":
     message: "The core against its corpora."
-    imports:
-      message: "A test names what it drives."
-      allow: ["@core/**", "crates/goodbones-core/tests/support/**"]
-      external: [jsonschema, serde, serde_json]
     children:
-      "*.rs": {}
-      "support/": { children: { "mod.rs": {} } }
+      # Here and not at the folder: no pack reads the fixtures beside them, and a rule over what
+      # nobody reads fails `check` (ADR 7).
+      "*.rs":
+        imports:
+          message: "A test names what it drives."
+          allow: [std, "@core/**", "crates/goodbones-core/tests/support/**"]
+          external: [jsonschema, serde, serde_json]
+      "support/":
+        imports:
+          message: "What the tests share names the core."
+          allow: [std, "@core/**"]
+          external: [serde_json]
+        children: { "mod.rs": {} }
       "fixtures/":
         message: "The corpora: other repositories' files, under their own names."
         layout: open
-        # `name` is inherited and cannot be switched off, so this admits any without a space.
-        name: { regex: "^[^ ]+$" }
+        name: off
         children: { "**/": { layout: open } }

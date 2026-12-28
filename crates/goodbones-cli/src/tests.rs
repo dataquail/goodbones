@@ -54,6 +54,17 @@ pub(crate) fn invoke(
     answers: &[bool],
     fake_writer: bool,
 ) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
+    invoke_by(root, None, argv, answers, fake_writer)
+}
+
+/// [`invoke`], by the manifest at `config`, as `ARCHITECTURE_CONFIG` names one.
+pub(crate) fn invoke_by(
+    root: &Path,
+    config: Option<&str>,
+    argv: &[&str],
+    answers: &[bool],
+    fake_writer: bool,
+) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
     let repo_root = root.canonicalize().unwrap().to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let packs = crate::composition::packs(&file_system);
@@ -80,7 +91,7 @@ pub(crate) fn invoke(
             author: &author,
             git: &GitFake::default(),
             collation: &collation,
-            config: None,
+            config: config.map(str::to_owned),
             now: None,
             page: &PageFake::of(&[("index.html", "<html>")]),
             opener: &OpenerFake::default(),
@@ -352,6 +363,31 @@ fn a_typescript_manifest_never_walks_the_rust_packs_files() {
 }
 
 #[test]
+fn a_typescript_manifest_names_the_rust_files_its_rules_are_stated_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/index.ts", "export const a = 1;\n");
+    write(root, "src/native.rs", "pub fn a() {}\n");
+    write(
+        root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }] }\ntree: { src/: { layout: open, imports: { message: m, allow: [\"src/**\"] }, children: {} } }\n",
+    );
+    let (result, terminal, _) = invoke(root, &["check", "src"], &[], false);
+    let failure = result.unwrap_err().message;
+    assert_eq!(failure, "files under a rule that no pack reads");
+    let said = terminal.stdout.borrow();
+    assert!(said.contains("\n1 files, 0 violations\n"), "{said}");
+    assert!(
+        said.contains(
+            "  src/native.rs: under src/imports, and the resolve scope that covers it is for typescript"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_rust_manifest_walks_the_rust_packs_files_alone() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -492,4 +528,57 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         terminal.stderr.borrow().as_slice(),
         [crate::use_cases::infer::NOT_A_TERMINAL]
     );
+}
+
+#[test]
+fn a_ceiling_and_a_required_text_are_checked_explained_and_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(
+        root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+baseline: baseline.json
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 1 }, { message: m, max: 1, files: "gone/*.ts" }]
+    requires: [{ id: says-why, message: Say why., files: "*.ts", paths: ["{dir}/{base}.md"], content: { regex: ^because } }]
+"#,
+    );
+    write(root, "src/a.ts", "//\n//\n");
+    write(root, "src/a.md", "no\n");
+    let printed = |argv: &[&str]| {
+        let (result, terminal, _) = invoke(root, argv, &[], false);
+        (result.is_ok(), terminal.stdout.take())
+    };
+
+    let (is_ok, text) = printed(&["check", "src"]);
+    assert!(!is_ok);
+    for line in [
+        "[short] Split it. (2 lines, and the most is 1)",
+        "[says-why] Say why. (src/a.ts asks it for /^because/)",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    let (_, text) = printed(&["explain", "src/a.ts", "src"]);
+    for line in [
+        "    src/a.md, with /^because/ in it  [says-why] Say why.\n",
+        "  has at most:\n    1 line  [short] Split it.\n",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    let (_, text) = printed(&["conformance", "src"]);
+    assert!(
+        text.contains("vacant: 1 lines entry selects no file\n  src/lines-1\n"),
+        "{text}"
+    );
+
+    // A baseline holds the file as it grows, and not once it is moved.
+    let (is_ok, _) = printed(&["baseline", "src"]);
+    assert!(is_ok);
+    write(root, "src/a.ts", "//\n//\n//\n");
+    assert!(printed(&["check", "src"]).0);
 }

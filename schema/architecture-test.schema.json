@@ -66,7 +66,7 @@
             ]
           },
           "symbol": {
-            "description": "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace. One that no rule lists is allowed, a misspelled one too.",
+            "description": "A name taken across the import, for the `exports` rules, which are asked nothing without one, and for an `imports.deny` over `symbols`, which needs one. `default` for a default import, `*` for a namespace. In Rust it is the whole path below the target, `time::SystemTime::now`, and `fs::\\*` for a glob import. One that no rule lists is allowed, a misspelled one too.",
             "type": "string",
             "minLength": 1
           },
@@ -147,6 +147,147 @@
         "required": [
           "name",
           "expect"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "over": {
+      "description": "The tree to plant in: a folder, taken as the repository's root, `.` for the repository itself, which is the default, or `nothing` for one that holds only what is planted. The manifest is the repository's, whatever the tree. On the file, for every entry of `plants`, or on one.",
+      "type": "string",
+      "minLength": 1
+    },
+    "roots": {
+      "description": "The folders `check` would be given, from the root of the tree. Left out, all of it. On the file, for every entry of `plants`, or on one.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "plants": {
+      "description": "Source planted over a tree, in memory, and judged by the pass `check` makes: every family of rules, `cargo` too, and no campaign.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "What is expected, in words. A failure prints it.",
+            "type": "string",
+            "minLength": 1
+          },
+          "over": {
+            "description": "The tree to plant in: a folder, taken as the repository's root, `.` for the repository itself, which is the default, or `nothing` for one that holds only what is planted. The manifest is the repository's, whatever the tree. On the file, for every entry of `plants`, or on one.",
+            "type": "string",
+            "minLength": 1
+          },
+          "roots": {
+            "description": "The folders `check` would be given, from the root of the tree. Left out, all of it. On the file, for every entry of `plants`, or on one.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "plant": {
+            "description": "What to change, in order. Nothing is written to the disk. Left out, the tree as it is.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "write": {
+                      "description": "A file to write whole, there already or not.",
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "All it holds.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "write",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "append": {
+                      "description": "A file of the tree to add to the end of.",
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "What to add.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "append",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "replace": {
+                      "description": "A file of the tree to change a part of.",
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "The part, which the file holds exactly once.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "with": {
+                      "description": "What to put there.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "replace",
+                    "text",
+                    "with"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "remove": {
+                      "description": "A file of the tree to take away.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "remove"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "refused": {
+            "description": "The rules that must each report something the tree does not without the plant, by the `ruleName` that `check --json` prints.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "allowed": {
+            "description": "The rules that must report nothing new. Each must have a say in what is planted, or it fails: a misspelled path would pass so.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "name"
         ],
         "additionalProperties": false
       }

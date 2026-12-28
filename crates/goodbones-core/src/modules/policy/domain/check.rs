@@ -4,7 +4,6 @@
 //! of it is `ok`, and, for the snapshot, the violations ordered leaves first.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -79,7 +78,7 @@ pub fn check_outcome_of(
     let filter = baseline.filter();
     // An entry about a file nobody could read fires no more, and is not fixed. A graph entry can
     // name another file than the one that cut the cycle, so none is called stale.
-    let stale = if findings.unparsed.is_empty() {
+    let stale = if findings.unparsed.is_empty() && findings.unread.is_empty() {
         baseline.stale_entries_of(&findings.violations)
     } else {
         Vec::new()
@@ -109,6 +108,7 @@ pub fn check_outcome_of(
     let ok = reportable == 0
         && findings.unresolved.is_empty()
         && findings.unparsed.is_empty()
+        && findings.unread.is_empty()
         && stale.is_empty()
         && shortfalls.is_empty()
         && overruns.is_empty()
@@ -126,6 +126,7 @@ pub fn check_outcome_of(
             violations,
             unresolved: findings.unresolved.clone(),
             unparsed: findings.unparsed.clone(),
+            unread: findings.unread.clone(),
             stale,
             coverage,
             conformance,
@@ -157,7 +158,7 @@ pub fn snapshot_of(
     } else {
         edgeless = Graph {
             files: files.to_vec(),
-            edges: BTreeMap::default(),
+            ..Graph::default()
         };
         &edgeless
     };
@@ -190,6 +191,7 @@ pub fn snapshot_of(
         violations,
         unresolved: report.unresolved,
         unparsed: report.unparsed,
+        unread: report.unread,
         stale: report.stale,
         baseline: SnapshotBaseline {
             size: baseline.entries.len(),

@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use goodbones_core::kernel::errors::PatternInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::modules::manifest::domain::glob::{ended, parted};
 use goodbones_core::modules::manifest::domain::rules::{ImportProbeTarget, PatternList};
 use goodbones_core::modules::policy::domain::patterns::{compile_pattern, compile_patterns};
 
@@ -439,6 +440,31 @@ fn patterns(
     compile_patterns(name, field, sources.map(list).as_ref())
 }
 
+/// A lowered pattern over paths, whose alias for the root left a `/` where it begins, and no path of
+/// the repository has one there. As with the end of a pattern, the rule keeps the form that is hashed.
+fn from_root(pattern: &str) -> String {
+    if let Some(rest) = pattern.strip_prefix("^(/.*)?") {
+        return format!("^.*{rest}");
+    }
+    pattern
+        .strip_prefix("^/")
+        .map_or_else(|| pattern.to_owned(), |rest| format!("^{rest}"))
+}
+
+/// Patterns over paths, each held to a whole path, or to a folder and what is beneath it.
+///
+/// The lowered rule keeps the open form: a phase's hash is of what it asks as lowered, and the
+/// ledgers of 0.4.0 hold the hashes of that form.
+fn path_patterns(
+    name: &str,
+    field: &str,
+    sources: Option<&[String]>,
+) -> Result<Vec<JsRegex>, PatternInvalid> {
+    let ended: Option<Vec<String>> =
+        sources.map(|all| all.iter().map(|one| ended(&from_root(one))).collect());
+    patterns(name, field, ended.as_deref())
+}
+
 fn target_of(
     name: &str,
     field: &str,
@@ -446,7 +472,7 @@ fn target_of(
 ) -> Result<Target, PatternInvalid> {
     match resolves {
         ImportProbeTarget::Local(pattern) => {
-            compile_pattern(name, field, pattern).map(Target::Path)
+            compile_pattern(name, field, &ended(&from_root(pattern))).map(Target::Path)
         }
         ImportProbeTarget::External { external } => Ok(Target::External(external.clone())),
         ImportProbeTarget::Builtin { builtin } => Ok(Target::Builtin(builtin.clone())),
@@ -646,7 +672,7 @@ pub fn compile_objective(rule: &ObjectiveRule) -> Result<CompiledObjective, Patt
             &rule.name, detector,
         )?)),
         Some(SectorTerm::OneRoot) => Some(CompiledSectorTerm::OneRoot),
-        Some(SectorTerm::OneHost(hosts)) => Some(CompiledSectorTerm::OneHost(patterns(
+        Some(SectorTerm::OneHost(hosts)) => Some(CompiledSectorTerm::OneHost(path_patterns(
             &rule.name,
             "sector.oneHost",
             Some(hosts),
@@ -691,10 +717,16 @@ fn compile_perimeter(
         PerimeterRule::File => CompiledPerimeter::File,
         PerimeterRule::Nx => CompiledPerimeter::Nx,
         PerimeterRule::Glob(glob) => {
-            CompiledPerimeter::Glob(patterns(name, "perimeter.glob", Some(glob))?)
+            // The text a glob matches is the name of its sector, so it stops where a name does, and
+            // takes nothing beneath.
+            let parted: Vec<String> = glob.iter().map(|one| parted(&from_root(one))).collect();
+            CompiledPerimeter::Glob(patterns(name, "perimeter.glob", Some(&parted))?)
         }
         PerimeterRule::Marker { marker, probes } => CompiledPerimeter::Marker {
-            marker: patterns(name, "perimeter.marker", Some(marker))?,
+            marker: {
+                let marker: Vec<String> = marker.iter().map(|one| from_root(one)).collect();
+                patterns(name, "perimeter.marker", Some(&marker))?
+            },
             probes: probes.clone(),
         },
         PerimeterRule::Match {
@@ -711,9 +743,9 @@ fn compile_perimeter(
 
 /// `compileCampaignRule`.
 pub fn compile_campaign(rule: &CampaignRule) -> Result<CompiledCampaign, PatternInvalid> {
-    let scope = patterns(&rule.name, "scope", Some(&rule.scope))?;
-    let legacy = patterns(&rule.name, "legacy", rule.legacy.as_deref())?;
-    let shared = patterns(&rule.name, "shared", rule.shared.as_deref())?;
+    let scope = path_patterns(&rule.name, "scope", Some(&rule.scope))?;
+    let legacy = path_patterns(&rule.name, "legacy", rule.legacy.as_deref())?;
+    let shared = path_patterns(&rule.name, "shared", rule.shared.as_deref())?;
     let perimeter = match &rule.perimeter {
         Some(one) => Some(compile_perimeter(&rule.name, one)?),
         None => None,

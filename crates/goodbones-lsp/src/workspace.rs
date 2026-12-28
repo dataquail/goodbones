@@ -6,8 +6,9 @@
 //! `check_report_use_case`), so the editor and the CLI cannot disagree. The baseline is read
 //! through its repository at each evaluation, so a baseline written since is seen.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::borrow::Cow;
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -28,35 +29,54 @@ use goodbones_campaigns::presentation::campaign_explanation::render_campaign_exp
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    FileSystemLive, is_never_walked, list_readable_source_files, walks_source_file,
+    FileSystemLive, is_never_walked, list_readable_entries, list_readable_source_files,
+    list_readable_unreached_files, standing_of, still_holds, walks_source_file,
+    walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
+use goodbones_core::kernel::facts::{Binding, BindingKind, MemberSubject, Pulled, SourceFacts};
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
-use goodbones_core::kernel::walked::WalkError;
+use goodbones_core::kernel::walked::{Entry, Standing, WalkError};
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
+use goodbones_core::modules::policy::domain::evaluate::imports::{
+    SelectedImportRule, evaluate_resolved_edge,
+};
 use goodbones_core::modules::policy::domain::exports::covers;
-use goodbones_core::modules::policy::domain::members::reports_site;
+use goodbones_core::modules::policy::domain::extract::shown;
+use goodbones_core::modules::policy::domain::findings::Findings;
+use goodbones_core::modules::policy::domain::imports::rules_selecting;
+use goodbones_core::modules::policy::domain::members::{
+    Said, member_rules_selecting, reported_names, reports_site,
+};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
-use goodbones_core::modules::policy::domain::surface::reports_sites;
-use goodbones_core::modules::policy::load::{LoadPolicyFileInput, LoadedPolicy, PolicyExtension};
+use goodbones_core::modules::policy::domain::structure::CompiledStructure;
+use goodbones_core::modules::policy::domain::surface::{
+    TopLevel, reports, surface_rules_selecting,
+};
+use goodbones_core::modules::policy::load::{
+    KindRefusal, LoadPolicyFileInput, LoadedPolicy, PolicyExtension,
+};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsSource, evaluate_tree_through,
 };
+use goodbones_core::modules::policy::use_cases::explain_file::Whereabouts;
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
     load_policy_file_use_case, manifest_path_of,
 };
 use goodbones_core::ports::syntax_matcher::Position as SyntaxPosition;
-use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver};
+use goodbones_core::ports::{
+    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError,
+};
 use goodbones_js::bounds::CALL_TIMEOUT;
 use lsp_types::{Position, Range, TextEdit};
 use sha2::{Digest, Sha256};
@@ -135,6 +155,9 @@ struct Cached {
     facts: Rc<SourceFacts>,
     /// That text, which a campaign reads beside the facts.
     text: Rc<str>,
+    /// The facts have the strings of the file: those of a policy that asks for them are of no use to
+    /// one that does not, nor the other way round.
+    with_literals: bool,
     /// The open document does not parse as it stands, and these are the last facts that did.
     kept: bool,
     /// The pack could not parse it, and there were no earlier facts to keep.
@@ -146,26 +169,68 @@ struct Cached {
 /// The facts this host holds, as the core's whole-tree pass takes them. A file that could not be
 /// read was cached with no facts, as an empty one, so the pass never fails on a read:
 /// a file deleted under the editor is a moment, not a policy failure.
-struct Held<'c>(&'c HashMap<String, Cached>);
+struct Held<'c, 'a>(&'c Workspace<'a>);
 
-impl FactsSource for Held<'_> {
+impl FactsSource for Held<'_, '_> {
     fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
-        self.0.get(file).map_or_else(
-            || Rc::new(SourceFacts::default()),
-            |one| Rc::clone(&one.facts),
-        )
+        match self.0.cache.get(file) {
+            Some(one) => Rc::clone(&one.facts),
+            None => self.0.typed(file).facts,
+        }
+    }
+
+    fn text_of(&self, file: &str) -> Rc<str> {
+        self.0.as_it_stands(file)
     }
 
     fn is_unparsed(&self, file: &str) -> bool {
-        self.0.get(file).is_some_and(|one| one.unparsed)
+        match self.0.cache.get(file) {
+            Some(one) => one.unparsed,
+            None => self.0.typed(file).unparsed,
+        }
     }
 
     fn is_unsure(&self, file: &str) -> bool {
-        self.0.get(file).is_some_and(|one| one.unsure)
+        self.0.cache.get(file).is_some_and(|one| one.unsure)
     }
 
     fn failure(&self) -> Option<String> {
         None
+    }
+}
+
+/// The tree as the pass sees it, which keeps the paths it is asked for: those that a file owes, and
+/// that no walk need take in.
+struct Asked<'f> {
+    tree: &'f dyn FileSystem,
+    paths: RefCell<HashSet<String>>,
+}
+
+impl FileSystem for Asked<'_> {
+    fn exists(&self, path: &str) -> bool {
+        self.paths.borrow_mut().insert(path.to_owned());
+        self.tree.exists(path)
+    }
+
+    fn is_file(&self, path: &str) -> bool {
+        self.paths.borrow_mut().insert(path.to_owned());
+        self.tree.is_file(path)
+    }
+
+    fn read_text(&self, path: &str) -> Result<String, ReadError> {
+        self.tree.read_text(path)
+    }
+
+    fn list(&self, dir: &str) -> Vec<String> {
+        self.tree.list(dir)
+    }
+
+    fn is_link(&self, path: &str) -> bool {
+        self.tree.is_link(path)
+    }
+
+    fn real_path(&self, path: &str) -> String {
+        self.tree.real_path(path)
     }
 }
 
@@ -210,10 +275,20 @@ const AWAITED: &str = "This campaign is judged once";
 /// Why nothing more is run.
 const CROWDED: &str = "as many functions as may be ran out of time and cannot be interrupted, and no other is started until one ends.";
 
+/// Which text of a file that the walk does not take in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Beyond {
+    Typed,
+    Saved,
+}
+
 /// One file as a campaign reads it.
 #[derive(Clone, Default)]
 struct Reading {
+    /// What the facts are of.
     text: Rc<str>,
+    /// The text as it stands, where the facts are kept from an earlier one.
+    as_is: Option<Rc<str>>,
     facts: Rc<SourceFacts>,
     unparsed: bool,
     unsure: bool,
@@ -253,12 +328,27 @@ pub(crate) struct Workspace<'a> {
     /// The files a campaign may see: the walk's, and those of an extension only a campaign's
     /// scope names.
     seen: Vec<String>,
+    /// The files under the roots of the packs the policy does not reach, where a node states a rule
+    /// that one could be under.
+    unreached: Vec<String>,
+    /// What the strict folders judge, a file of any ending.
+    held: Vec<Entry>,
+    /// The folders that walk listed, whose `.gitignore` it asked.
+    entered: HashSet<String>,
     /// What the last walk could not read.
     walk_errors: Vec<WalkError>,
     /// The name, less what follows its first dot, every import in the tree ends in.
     mentioned: HashSet<String>,
     /// What the tree imports that the walk does not take in, repo-relative.
     beyond: HashSet<String>,
+    /// What a file of the tree owes and the walk does not take in, there or not.
+    owed: HashSet<String>,
+    /// The files whose text some rule has read and that the walk does not take in. One stays, since a
+    /// campaign that is not judged again asks for nothing: it costs an evaluation where it changes.
+    texts_beyond: RefCell<BTreeSet<String>>,
+    /// Those of them that a pack reads, as typed and as saved, and with their strings or without: a rule
+    /// may ask for the names in one.
+    read_beyond: RefCell<HashMap<(String, Beyond, bool), Reading>>,
     /// An import by a bare name resolves to nothing: a build could be what is missing.
     bare_unresolved: bool,
     manifest: ManifestState,
@@ -306,9 +396,15 @@ impl<'a> Workspace<'a> {
             rust_moved: false,
             files: Vec::new(),
             seen: Vec::new(),
+            unreached: Vec::new(),
+            held: Vec::new(),
+            entered: HashSet::new(),
             walk_errors: Vec::new(),
             mentioned: HashSet::new(),
             beyond: HashSet::new(),
+            owed: HashSet::new(),
+            texts_beyond: RefCell::default(),
+            read_beyond: RefCell::default(),
             bare_unresolved: false,
             manifest: ManifestState::default(),
             loaded: None,
@@ -370,17 +466,40 @@ impl<'a> Workspace<'a> {
         self.seen.iter().any(|one| one == relative)
     }
 
+    /// Whether a rule reads the text of a file that the walk does not take in.
+    pub(crate) fn is_read_beyond(&self, relative: &str) -> bool {
+        self.texts_beyond.borrow().contains(relative)
+    }
+
+    /// The globs of the files whose text a rule reads beyond the walk: by their endings, or by the
+    /// name of one that has none.
+    pub(crate) fn globs_beyond(&self) -> BTreeSet<String> {
+        let texts = self.texts_beyond.borrow();
+        let globs = texts.iter().map(|file| match paths::extname(file) {
+            ending if ending.is_empty() => format!("**/{}", paths::basename(file)),
+            ending => format!("**/*{ending}"),
+        });
+        globs.collect()
+    }
+
     /// Whether a file or folder the walk does not take in, appearing or going, could move a
-    /// diagnostic: it holds walked files, it is in the way of what the walk could not read, or an
+    /// diagnostic: it holds walked files, a file owes it, it is in the way of what the walk could not read, or an
     /// import could resolve to it.
     pub(crate) fn matters(&self, relative: &str, created: bool) -> bool {
-        if relative
-            .split('/')
-            .any(|one| one == "node_modules" || one == ".git")
-        {
+        let is_in = |name: &str| relative.split('/').any(|one| one == name);
+        if is_in(".git") {
             return false;
         }
+        if is_in("node_modules") {
+            return self.moves_a_store(relative, created);
+        }
         let absolute = self.absolute(relative);
+        if self.is_unreached(relative)
+            || self.is_held(relative)
+            || self.owed.iter().any(|one| is_or_holds(relative, one))
+        {
+            return true;
+        }
         if self
             .walk_errors
             .iter()
@@ -446,9 +565,18 @@ impl<'a> Workspace<'a> {
         site_of(self.manifest.locate.as_ref(), config_path, &path)
     }
 
-    /// Where each fact of a file was written.
+    /// Where the manifest states the entry a violation came of: more than one may share an `id`.
+    fn violation_site(&self, violation: &ReportedViolation) -> Option<ManifestSite> {
+        let whole = whole_of(violation);
+        let places = self.policy().map(|policy| policy.places_of(&whole));
+        let first = places.and_then(|all| all.first().copied());
+        self.rule_site(first.unwrap_or(&violation.rule_name))
+    }
+
+    /// Where each fact of a file was written, its strings where some rule asks for them.
     pub(crate) fn sites(&self, relative: &str, text: &str) -> Sites {
-        sites_of(self.composition.site_readers, relative, text)
+        let with_literals = self.policy().is_some_and(|one| one.reads_literals);
+        sites_of(self.composition.site_readers, relative, text, with_literals)
     }
 
     pub(crate) fn open(&mut self, relative: String, text: String) {
@@ -465,6 +593,11 @@ impl<'a> Workspace<'a> {
         self.open.remove(relative);
         self.last_texts.remove(relative);
         self.composition.overlay.close(relative);
+        // The facts that were kept for it go too, whether anything reads it before it is opened again.
+        let kept = self.read_beyond.get_mut();
+        for with_strings in [true, false] {
+            kept.remove(&(relative.to_owned(), Beyond::Typed, with_strings));
+        }
         self.touched(relative);
     }
 
@@ -656,6 +789,9 @@ impl<'a> Workspace<'a> {
 
     /// Forgets the facts of some files, and keeps what each open one last said.
     fn forget(&mut self, which: impl Fn(&str) -> bool) {
+        self.read_beyond
+            .borrow_mut()
+            .retain(|(file, ..), _| !which(file));
         let open = &self.open;
         let last_texts = &mut self.last_texts;
         self.cache.retain(|file, cached| {
@@ -795,7 +931,12 @@ impl<'a> Workspace<'a> {
                     .and_then(|(_, value)| campaigns_of(value.as_ref()))
                     .filter(|family| !family.campaign_rules.is_empty())
                     .map(|family| Split::of(family, self.composition.campaigns.runs_commands));
-                self.walk(&policy.languages, campaigns.as_ref());
+                self.walk(
+                    &policy.languages,
+                    policy.walked_for_unread(),
+                    &policy.structure,
+                    campaigns.as_ref(),
+                );
                 // `check` fails on the first of these; the rest of the tree is evaluated here.
                 for error in &self.walk_errors {
                     let finding = Finding {
@@ -889,8 +1030,21 @@ impl<'a> Workspace<'a> {
 
     /// The source files under the roots, of the languages the policy's scopes reach, as `check`
     /// walks them, less what cannot be read; and those a campaign's scope widens the walk to.
-    fn walk(&mut self, languages: &[&dyn Language], campaigns: Option<&Split>) {
+    /// The files of the packs in `unreached` are kept beside them, and what the strict folders of
+    /// `structure` hold.
+    fn walk(
+        &mut self,
+        languages: &[&dyn Language],
+        unreached: &[&dyn Language],
+        structure: &CompiledStructure,
+        campaigns: Option<&Split>,
+    ) {
         let root = Path::new(&self.repo_root);
+        self.unreached = if unreached.is_empty() {
+            Vec::new()
+        } else {
+            list_readable_unreached_files(root, &self.settings.roots, unreached).files
+        };
         let walked = list_readable_source_files(root, &self.settings.roots, languages, &[]);
         let widened: Vec<String> = campaigns
             .into_iter()
@@ -904,8 +1058,79 @@ impl<'a> Workspace<'a> {
         };
         self.files = walked.files;
         self.walk_errors = walked.errors;
+        let strict = structure.strict_folders();
+        let is_refused = |folder: &str| structure.refuses_unentered(folder);
+        let held = list_readable_entries(root, &self.settings.roots, &strict, &is_refused);
+        self.held = held.entries.found;
+        self.entered = held.entries.folders.into_iter().collect();
+        for error in held.errors {
+            if !self.walk_errors.contains(&error) {
+                self.walk_errors.push(error);
+            }
+        }
         let files: HashSet<&String> = self.seen.iter().collect();
         self.cache.retain(|file, _| files.contains(file));
+    }
+
+    /// Whether a file, or a folder that held some, is what a pack the policy does not reach would
+    /// read: it is named where a node states a rule over it.
+    fn is_unreached(&self, relative: &str) -> bool {
+        let languages = self
+            .policy()
+            .map_or(&[][..], LoadedPolicy::walked_for_unread);
+        self.unreached.iter().any(|one| is_or_holds(relative, one))
+            || (!languages.is_empty()
+                && walks_unreached_file(
+                    Path::new(&self.repo_root),
+                    &self.settings.roots,
+                    languages,
+                    relative,
+                ))
+    }
+
+    /// Whether a file, or a folder that held some, is what a strict folder judges.
+    fn is_held(&self, relative: &str) -> bool {
+        let Some(policy) = self.policy() else {
+            return false;
+        };
+        let mut held = self.held.iter();
+        held.any(|one| is_or_holds(relative, &one.path))
+            || match self.whereabouts(relative).standing {
+                Standing::Entry(one) => {
+                    !one.unentered || policy.structure.refuses_unentered(&one.path)
+                }
+                Standing::Ignored | Standing::Outside => false,
+            }
+    }
+
+    /// Whether a change in a package store makes it a finding of a strict folder, or ends it as one.
+    /// What else is done in one that is known moves nothing.
+    fn moves_a_store(&self, relative: &str, created: bool) -> bool {
+        let is_in = |one: &&Entry| one.unentered && is_or_holds(&one.path, relative);
+        match self.held.iter().find(is_in) {
+            Some(known) => {
+                let root = Path::new(&self.repo_root);
+                !created && !still_holds(root, &self.settings.roots, &known.path)
+            }
+            None => created && self.is_held(relative),
+        }
+    }
+
+    /// What `check` makes of a file.
+    pub(crate) fn whereabouts(&self, relative: &str) -> Whereabouts {
+        let strict = self
+            .policy()
+            .map_or_default(|policy| policy.structure.strict_folders());
+        let root = Path::new(&self.repo_root);
+        Whereabouts {
+            standing: standing_of(root, &self.settings.roots, &strict, relative),
+            is_source: self.files.iter().any(|one| one == relative),
+        }
+    }
+
+    /// Whether the walk for strict folders asked the `.gitignore` at a path, or would have.
+    pub(crate) fn asked_what_it_leaves_out(&self, relative: &str) -> bool {
+        self.entered.contains(&paths::dirname(relative))
     }
 
     /// Whether the walk enters the folder a repo-relative file is in, or a root is below that one.
@@ -1038,8 +1263,12 @@ impl<'a> Workspace<'a> {
             return;
         };
         let extractor = loaded.policy.extractor();
+        let with_literals = loaded.policy.reads_literals;
         for file in &self.seen {
-            if self.cache.contains_key(file) && !self.stale.contains(file) {
+            let held = self.cache.get(file);
+            if held.is_some_and(|one| one.with_literals == with_literals)
+                && !self.stale.contains(file)
+            {
                 continue;
             }
             let open = self.open.get(file);
@@ -1051,13 +1280,14 @@ impl<'a> Workspace<'a> {
             let digest = digest_of(&text);
             if let Some(cached) = self.cache.get_mut(file)
                 && cached.digest == digest
+                && cached.with_literals == with_literals
             {
                 cached.kept = false;
                 continue;
             }
             if open.is_some()
                 && !parses(self.composition.site_readers, file, &text)
-                && let Some(last) = self.last_parsed(file, &extractor)
+                && let Some(last) = self.last_parsed(file, &extractor, with_literals)
             {
                 self.cache.insert(file.clone(), last);
                 continue;
@@ -1069,6 +1299,7 @@ impl<'a> Workspace<'a> {
                     digest,
                     facts: Rc::new(read.facts),
                     text: text.into(),
+                    with_literals,
                     kept: false,
                     unparsed: read.unparsed,
                     unsure: read.unsure,
@@ -1090,19 +1321,27 @@ impl<'a> Workspace<'a> {
 
     /// The last facts an open file had, with the text they were read from: what it keeps while
     /// it is typed in and does not parse, so that the files it imports are not orphans meanwhile.
-    fn last_parsed(&self, file: &str, extractor: &dyn FactExtractor) -> Option<Cached> {
+    fn last_parsed(
+        &self,
+        file: &str,
+        extractor: &dyn FactExtractor,
+        with_literals: bool,
+    ) -> Option<Cached> {
         let readers = self.composition.site_readers;
-        if let Some(cached) = self.cache.get(file) {
+        let held = self.cache.get(file);
+        if let Some(cached) = held.filter(|one| one.with_literals == with_literals) {
             return parses(readers, file, &cached.text).then(|| Cached {
                 digest: cached.digest.clone(),
                 facts: Rc::clone(&cached.facts),
                 text: Rc::clone(&cached.text),
+                with_literals,
                 kept: true,
                 unparsed: false,
                 unsure: cached.unsure,
             });
         }
-        let text = match self.last_texts.get(file) {
+        let last = held.map(|one| &one.text);
+        let text = match last.or_else(|| self.last_texts.get(file)) {
             Some(last) if parses(readers, file, last) => last.to_string(),
             _ => self.disk_text(file)?,
         };
@@ -1112,6 +1351,7 @@ impl<'a> Workspace<'a> {
                 digest: digest_of(&text),
                 facts: Rc::new(read.facts),
                 text: text.into(),
+                with_literals,
                 kept: true,
                 unparsed: false,
                 unsure: read.unsure,
@@ -1161,6 +1401,7 @@ impl<'a> Workspace<'a> {
         }
         let found = self.found();
         self.beyond = found.beyond;
+        self.owed = found.owed;
         self.bare_unresolved = found.bare_unresolved;
         // A manifest that does not load shows nothing but why.
         let apart = self
@@ -1213,12 +1454,24 @@ impl<'a> Workspace<'a> {
             .unwrap_or_default();
             let lines = LineIndex::new(&text);
             let sites = self.sites(file, &text);
+            let in_texts = OnceCell::new();
             let place = Placer {
                 policy,
                 file,
                 sites: &sites,
                 text: &text,
                 lines: &lines,
+                in_texts: &in_texts,
+            };
+            // A finding on the file itself is of the text as it stands.
+            let as_it_stands = match (kept, self.open.get(file)) {
+                (Some(_), Some(open)) => open.clone(),
+                (_, _) => text.clone(),
+            };
+            let place_as_it_stands = Placer {
+                text: &as_it_stands,
+                lines: &LineIndex::new(&as_it_stands),
+                ..place
             };
             let absolute = self.absolute(file);
             let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
@@ -1226,7 +1479,17 @@ impl<'a> Workspace<'a> {
                 let nth = seen
                     .entry((&violation.rule_name, violation.subject.as_deref()))
                     .or_default();
-                for mut finding in self.violation_findings(&place, violation, *nth) {
+                let place = match violation.kind {
+                    ViolationKind::Structure => &place_as_it_stands,
+                    ViolationKind::Import
+                    | ViolationKind::Export
+                    | ViolationKind::Member
+                    | ViolationKind::Surface
+                    | ViolationKind::Graph
+                    | ViolationKind::Cargo
+                    | ViolationKind::Campaign => &place,
+                };
+                for mut finding in self.violation_findings(place, violation, *nth) {
                     if kept.is_some() {
                         finding.fix = None;
                     }
@@ -1243,6 +1506,46 @@ impl<'a> Workspace<'a> {
         placed
     }
 
+    /// What a campaign's detector names that the language of a file it selects cannot produce, which
+    /// is refused with the rest.
+    fn kinds_refused(&self, loaded: &Loaded<'_>) -> Vec<KindRefusal> {
+        let policy = &loaded.policy;
+        loaded.campaigns.as_ref().map_or_else(Vec::new, |split| {
+            split
+                .judged()
+                .flat_map(|family| {
+                    kind_refusals_over(&policy.capabilities(), &family.campaign_rules, &self.seen)
+                })
+                .collect()
+        })
+    }
+
+    /// Adds what the cargo family finds to `findings`. What it could not judge is answered, on the
+    /// manifest.
+    fn judge_manifests(
+        &self,
+        loaded: &Loaded<'_>,
+        findings: &mut Findings,
+    ) -> Option<(String, Finding)> {
+        let cargo = cargo_of(&loaded.policy)?;
+        let composition = &self.composition;
+        match evaluate_manifests_use_case(cargo, composition.rust, composition.overlay) {
+            Ok(found) => {
+                findings.violations.extend(found.violations);
+                None
+            }
+            Err(error) => {
+                let site = self.manifest_site(&[Segment::from("cargo")]);
+                let finding = Finding {
+                    code: "cargo".to_owned(),
+                    message: error.to_string(),
+                    ..Finding::default()
+                };
+                Some(self.manifest_finding(site, &loaded.config_path, finding))
+            }
+        }
+    }
+
     /// What the policy finds in the tree, each finding in the file it is about.
     fn found(&self) -> Found {
         let Some(loaded) = &self.loaded else {
@@ -1250,25 +1553,19 @@ impl<'a> Workspace<'a> {
         };
         let policy = &loaded.policy;
         let file_system = self.composition.overlay;
-        // What a campaign's detector names that the language of a file it selects cannot produce
-        // is refused with the rest.
-        let refused = loaded.campaigns.as_ref().map_or_else(Vec::new, |split| {
-            split
-                .judged()
-                .flat_map(|family| {
-                    kind_refusals_over(&policy.capabilities(), &family.campaign_rules, &self.seen)
-                })
-                .collect()
-        });
         // A tree the policy refuses (ADR 3's second kind check) is said on the manifest, as
         // `check` fails with it, until the tree or the manifest changes.
+        let asked = Asked {
+            tree: file_system,
+            paths: RefCell::default(),
+        };
         let mut evaluated = match evaluate_tree_through(
             policy,
-            file_system,
-            &Held(&self.cache),
+            &asked,
+            &Held(self),
             self.files.clone(),
             &loaded.config_path,
-            refused,
+            self.kinds_refused(loaded),
             CollectOptions::default(),
         ) {
             Ok(evaluated) => evaluated,
@@ -1278,21 +1575,13 @@ impl<'a> Workspace<'a> {
                 );
             }
         };
-        let mut unjudged = Vec::new();
-        if let Some(cargo) = cargo_of(policy) {
-            match evaluate_manifests_use_case(cargo, self.composition.rust, file_system) {
-                Ok(found) => evaluated.findings.violations.extend(found),
-                Err(error) => {
-                    let site = self.manifest_site(&[Segment::from("cargo")]);
-                    let finding = Finding {
-                        code: "cargo".to_owned(),
-                        message: error.to_string(),
-                        ..Finding::default()
-                    };
-                    unjudged.push(self.manifest_finding(site, &loaded.config_path, finding));
-                }
-            }
-        }
+        let strays = evaluate_entries_use_case(policy, &self.held, &evaluated.files);
+        evaluated.findings.violations.extend(strays);
+        let unjudged = self.judge_manifests(loaded, &mut evaluated.findings);
+        // One that is handed to a pack that cannot parse it is among them. `check` calls it
+        // unparsed, for the same reason, which has no diagnostic here.
+        evaluated.findings.unread =
+            policy.unread_among(evaluated.files.iter().chain(&self.unreached), &[]);
         let findings = &evaluated.findings;
         let baselines = BaselineRepositoryLive::new(file_system, &self.repo_root);
         let manifest = manifest_identity(
@@ -1364,6 +1653,12 @@ impl<'a> Workspace<'a> {
                 .filter(|path| !walked.contains(path))
                 .cloned()
                 .collect(),
+            owed: asked
+                .paths
+                .into_inner()
+                .into_iter()
+                .filter(|path| !walked.contains(path))
+                .collect(),
             bare_unresolved: findings
                 .unresolved
                 .iter()
@@ -1409,6 +1704,9 @@ impl<'a> Workspace<'a> {
                             .map_or_default(|at| baseline_lines.range(at, at + quoted.len()));
                         (file, Finding { range, ..finding })
                     }
+                    Place::Rule(rule) => {
+                        self.manifest_finding(self.rule_site(&rule), config_path, finding)
+                    }
                     Place::Manifest(keys) => {
                         let segments: Vec<Segment> =
                             keys.iter().map(|key| Segment::from(key.as_str())).collect();
@@ -1443,7 +1741,7 @@ impl<'a> Workspace<'a> {
             range,
             code: violation.rule_name.clone(),
             message: whole_of(violation).formatted_message(),
-            rule_site: self.rule_site(&violation.rule_name),
+            rule_site: self.violation_site(violation),
             fingerprint: Some(violation.fingerprint.clone()),
             fix,
             ..Finding::default()
@@ -1455,18 +1753,101 @@ impl<'a> Workspace<'a> {
         site_of(self.manifest.locate.as_ref(), config_path, path)
     }
 
-    /// A file as it stands in the editor, with the facts of that same text.
+    /// The files the policy walks.
+    pub(crate) fn walked(&self) -> &[String] {
+        &self.files
+    }
+
+    /// The text of a file as it stands in the editor, whether it parses or not.
+    fn as_it_stands(&self, file: &str) -> Rc<str> {
+        match (self.cache.get(file), self.open.get(file)) {
+            (Some(held), Some(text)) if held.kept => text.as_str().into(),
+            (Some(held), _) => Rc::clone(&held.text),
+            (None, _) => {
+                let one = self.beyond_the_walk(file, Beyond::Typed);
+                one.as_is.unwrap_or(one.text)
+            }
+        }
+    }
+
+    /// A file as it stands in the editor, with the facts of that same text, or of the last one that
+    /// parsed.
     fn typed(&self, file: &str) -> Reading {
-        self.cache.get(file).map_or_default(|one| Reading {
-            text: Rc::clone(&one.text),
-            facts: Rc::clone(&one.facts),
-            unparsed: one.unparsed,
-            unsure: one.unsure,
-        })
+        if let Some(one) = self.cache.get(file) {
+            return Reading {
+                text: Rc::clone(&one.text),
+                as_is: one.kept.then(|| self.as_it_stands(file)),
+                facts: Rc::clone(&one.facts),
+                unparsed: one.unparsed,
+                unsure: one.unsure,
+            };
+        }
+        self.beyond_the_walk(file, Beyond::Typed)
+    }
+
+    /// A file that a rule asks for by its path. One that a pack reads is parsed when its text moves,
+    /// and keeps the facts it last had while it is typed in and does not parse, as a walked one does.
+    fn beyond_the_walk(&self, file: &str, which: Beyond) -> Reading {
+        let text = match which {
+            Beyond::Typed => self.text_of(file),
+            Beyond::Saved => self.disk_text(file),
+        };
+        let text: Rc<str> = text.unwrap_or_default().into();
+        let mut texts = self.texts_beyond.borrow_mut();
+        if !texts.contains(file) {
+            texts.insert(file.to_owned());
+        }
+        drop(texts);
+        // A scope may take in every file, of whatever ending.
+        let is_source = |policy: &&LoadedPolicy<'_>| {
+            let language = policy.capabilities().language_of(file);
+            language.is_some_and(|one| one.extensions().contains(&paths::extname(file)))
+        };
+        let Some(policy) = self.policy().filter(is_source) else {
+            return Reading {
+                text,
+                ..Reading::default()
+            };
+        };
+        let key = (file.to_owned(), which, policy.reads_literals);
+        let last = self.read_beyond.borrow().get(&key).cloned();
+        let is_typed = which == Beyond::Typed && self.open.contains_key(file);
+        // Facts that were kept are those of a document that is open, and go as it is closed.
+        if let Some(last) = &last
+            && *last.as_is.as_ref().unwrap_or(&last.text) == text
+            && (is_typed || last.as_is.is_none())
+        {
+            return last.clone();
+        }
+        let read = policy.extractor().read(file, &text);
+        let kept = if read.unparsed && is_typed {
+            let last = last.filter(|one| !one.unparsed);
+            last.or_else(|| Some(self.beyond_the_walk(file, Beyond::Saved)))
+        } else {
+            None
+        };
+        let reading = match kept.filter(|one| !one.unparsed) {
+            Some(last) => Reading {
+                as_is: Some(text),
+                ..last
+            },
+            None => Reading {
+                text,
+                as_is: None,
+                facts: Rc::new(read.facts),
+                unparsed: read.unparsed,
+                unsure: read.unsure,
+            },
+        };
+        self.read_beyond.borrow_mut().insert(key, reading.clone());
+        reading
     }
 
     /// A file as it was last saved.
     fn as_saved(&self, policy: &LoadedPolicy<'_>, file: &str) -> Reading {
+        if !self.cache.contains_key(file) {
+            return self.beyond_the_walk(file, Beyond::Saved);
+        }
         if self.open.contains_key(file) {
             let text = self.disk_text(file).unwrap_or_default();
             let held = self.cache.get(file);
@@ -1474,13 +1855,17 @@ impl<'a> Workspace<'a> {
                 let read = policy.extractor().read(file, &text);
                 return Reading {
                     text: text.into(),
+                    as_is: None,
                     facts: Rc::new(read.facts),
                     unparsed: read.unparsed,
                     unsure: read.unsure,
                 };
             }
         }
-        self.typed(file)
+        Reading {
+            as_is: None,
+            ..self.typed(file)
+        }
     }
 
     /// Judges the campaigns that may have to wait for an answer, each on its own. One that asks
@@ -1714,6 +2099,10 @@ impl<'a> Workspace<'a> {
             },
             &Readers {
                 text_of: &|file| read(file).text,
+                as_is_of: &|file| {
+                    let read = read(file);
+                    read.as_is.unwrap_or(read.text)
+                },
                 facts_of: &|file| read(file).facts,
                 is_unparsed: &|file| read(file).unparsed,
                 is_unsure: &|file| read(file).unsure,
@@ -1859,6 +2248,7 @@ fn position_of(at: SyntaxPosition) -> Position {
 struct Found {
     findings: Vec<(String, Finding)>,
     beyond: HashSet<String>,
+    owed: HashSet<String>,
     bare_unresolved: bool,
 }
 
@@ -1986,7 +2376,11 @@ struct Placer<'p, 'a> {
     sites: &'p Sites,
     text: &'p str,
     lines: &'p LineIndex<'p>,
+    in_texts: &'p OnceCell<InTexts>,
 }
+
+/// Every string that has a reported name, by the rule and the subject of the finding.
+type InTexts = HashMap<(String, String), Vec<Span>>;
 
 type Spot = (Range, Option<TextEdit>);
 
@@ -2012,6 +2406,28 @@ impl Placer<'_, '_> {
             .collect()
     }
 
+    /// Read once a file, since a string may hold a name for each of many findings.
+    fn in_texts(&self) -> &InTexts {
+        self.in_texts.get_or_init(|| {
+            let mut out = InTexts::new();
+            let rules = member_rules_selecting(&self.policy.member_rules, self.file);
+            for one in &self.sites.sites {
+                for (rule, captures) in &rules {
+                    if rule.extract.is_none() {
+                        continue;
+                    }
+                    for name in reported_names(rule, captures, Said::from(&one.site)) {
+                        let spans = out.entry((rule.name.clone(), shown(&name))).or_default();
+                        if spans.last() != Some(&one.span) {
+                            spans.push(one.span);
+                        }
+                    }
+                }
+            }
+            out
+        })
+    }
+
     /// Every statement naming a specifier.
     fn naming<'s>(&'s self, specifier: &'s str) -> impl Iterator<Item = &'s SiteEdge> {
         self.sites
@@ -2028,50 +2444,80 @@ impl Placer<'_, '_> {
     /// site is it. `nth` counts the violations of this file before it with the same rule and
     /// subject: each is shown at its own site, in the order the file states them, as the plugin
     /// reports each at its own node. Only a site the rule reports is counted, which the core's
-    /// own evaluators say.
+    /// own evaluators say. A rule with an `id` is one violation for all of them, and is shown at
+    /// each.
     fn violation(&self, violation: &Violation, nth: usize) -> Vec<Spot> {
         let subject = violation.subject.as_deref().unwrap_or("");
         let rule = violation.rule_name.as_str();
+        let mut members = member_rules_selecting(&self.policy.member_rules, self.file);
+        members.retain(|(one, _)| one.name == rule);
+        let mut surface = surface_rules_selecting(&self.policy.surface_rules, self.file);
+        surface.retain(|(one, _)| one.name == rule);
+        let shown = |at: usize| at == nth || self.policy.ids.contains(rule);
         let spots: Vec<Spot> = match violation.kind {
             ViolationKind::Import => self
-                .specifiers_to(subject)
-                .get(nth)
+                .import_spans(rule, subject)
                 .into_iter()
-                .flat_map(|specifier| self.naming(specifier))
-                .map(|edge| (self.range(edge.span), None))
+                .enumerate()
+                .filter(|(at, _)| shown(*at))
+                .flat_map(|(_, spans)| spans)
+                .map(|span| (self.range(span), None))
                 .collect(),
             ViolationKind::Export => self.export(violation, subject, nth),
-            ViolationKind::Member => self
-                .sites
-                .member_sites
-                .iter()
-                .filter(|placed| {
-                    placed.site.name == subject
-                        && self
-                            .policy
-                            .member_rules
-                            .iter()
-                            .any(|one| one.name == rule && reports_site(one, &placed.site))
-                })
-                .nth(nth)
-                .map(|placed| (self.range(placed.span), None))
-                .into_iter()
-                .collect(),
-            ViolationKind::Surface => self
-                .sites
-                .export_sites
-                .iter()
-                .filter(|placed| {
-                    placed.site.name == subject
-                        && self.policy.surface_rules.iter().any(|one| {
-                            one.name == rule
-                                && reports_sites(one, std::slice::from_ref(&placed.site))
-                        })
-                })
-                .nth(nth)
-                .map(|placed| (self.range(placed.span), None))
-                .into_iter()
-                .collect(),
+            ViolationKind::Member => {
+                let written = self.sites.member_sites.iter();
+                let of_tests = self.sites.sites.iter();
+                let key = (rule.to_owned(), subject.to_owned());
+                // One finding is of every string that has the name.
+                let texts = (nth == 0).then(|| self.in_texts().get(&key)).flatten();
+                // A finding of strings alone is in that map, and there may be as many as strings.
+                let has_names = members.iter().any(|(one, _)| one.extract.is_none());
+                let named = written
+                    .map(|one| (Said::from(&one.site), one.span))
+                    .chain(of_tests.map(|one| (Said::from(&one.site), one.span)));
+                let named = has_names.then_some(named).into_iter().flatten();
+                named
+                    .filter(|(site, _)| {
+                        site.subject != MemberSubject::Literals
+                            && site.name == subject
+                            && members
+                                .iter()
+                                .any(|(one, held)| reports_site(one, held, *site))
+                    })
+                    .enumerate()
+                    .filter(|(at, _)| shown(*at))
+                    .map(|(_, (_, span))| span)
+                    .chain(texts.into_iter().flatten().copied())
+                    .map(|span| (self.range(span), None))
+                    .collect()
+            }
+            ViolationKind::Surface => {
+                // Each site as a file of its own.
+                let exports = self.sites.export_sites.iter().map(|one| {
+                    let alone = TopLevel {
+                        exports: std::slice::from_ref(&one.site),
+                        items: &[],
+                    };
+                    (Cow::Borrowed(one.site.name.as_str()), alone, one.span)
+                });
+                let items = self.sites.items.iter().map(|one| {
+                    let alone = TopLevel {
+                        exports: &[],
+                        items: std::slice::from_ref(&one.site),
+                    };
+                    (one.site.subject(), alone, one.span)
+                });
+                exports
+                    .chain(items)
+                    .filter(|(name, alone, _)| {
+                        *name == subject
+                            && surface.iter().any(|(one, held)| reports(one, held, *alone))
+                    })
+                    .enumerate()
+                    .filter(|(at, _)| shown(*at))
+                    .map(|(_, (_, _, span))| (self.range(span), None))
+                    .collect()
+            }
             ViolationKind::Graph => {
                 // A cycle names its files `a ↔ b`; reach names the target. Either is shown on
                 // this file's edge into it, when the file imports it directly.
@@ -2090,12 +2536,76 @@ impl Placer<'_, '_> {
                 .into_iter()
                 .map(|span| (self.range(span), None))
                 .collect(),
-            ViolationKind::Structure | ViolationKind::Campaign => Vec::new(),
+            ViolationKind::Structure => self.first_line_over(violation).into_iter().collect(),
+            ViolationKind::Campaign => Vec::new(),
         };
         if spots.is_empty() {
             return vec![(self.lines.first_line(), None)];
         }
         spots
+    }
+
+    /// The first line over the ceiling that a file breaks: of what is about its lines alone.
+    fn first_line_over(&self, violation: &Violation) -> Option<Spot> {
+        if violation.subject.is_some() {
+            return None;
+        }
+        let ceilings = self.policy.structure.lines.iter();
+        let max = ceilings
+            .filter(|rule| rule.name == violation.rule_name && rule.selects(self.file))
+            .map(|rule| rule.max)
+            .min()?;
+        let start = self.lines.at_line_column(max.saturating_add(1), 1);
+        let units = self.lines.line_text(max).encode_utf16().count();
+        let end = Position::new(start.line, u32::try_from(units).unwrap_or(u32::MAX));
+        Some((Range::new(start, end), None))
+    }
+
+    /// Where each specifier makes an `imports` violation, in the order first written: at the
+    /// statement, or at the name where the rule judges names.
+    fn import_spans(&self, rule: &str, subject: &str) -> Vec<Vec<Span>> {
+        let mut selected = rules_selecting(&self.policy.import_rules, self.file);
+        selected.retain(|(one, _)| one.name == rule);
+        let mut seen: HashSet<&str> = HashSet::new();
+        let edges = self.sites.edges.iter();
+        let specifiers = edges
+            .map(|edge| edge.specifier.as_str())
+            .filter(|specifier| seen.insert(specifier));
+        let of = |specifier: &str| {
+            let Ok(target) = self.policy.resolver.resolve(self.file, specifier) else {
+                return Vec::new();
+            };
+            let is_it = |bindings: &[Binding]| {
+                let pulled = Pulled {
+                    bindings,
+                    times: 1,
+                    bare: usize::from(bindings.is_empty()),
+                    reads_paths: self.sites.reads_paths,
+                };
+                evaluate_resolved_edge(&selected, self.file, &target, pulled)
+                    .iter()
+                    .any(|one| one.subject.as_deref() == Some(subject))
+            };
+            let mut spans = Vec::new();
+            for edge in self.naming(specifier) {
+                let named = edge.bindings.iter();
+                let named: Vec<Span> = named
+                    .filter(|one| judges_names(&selected) && is_it(&[fact_of(one)]))
+                    .map(|one| one.span)
+                    .collect();
+                // One that ends at its `#` is about an import that pulls no name.
+                let is_whole = edge.bindings.is_empty() || !subject.ends_with('#');
+                if named.is_empty() && is_whole && is_it(&[]) {
+                    spans.push(edge.span);
+                }
+                spans.extend(named);
+            }
+            spans
+        };
+        specifiers
+            .map(of)
+            .filter(|spans| !spans.is_empty())
+            .collect()
     }
 
     /// An `exports` violation (`target#a,b`), on the names it is about, with the pack's rewrite
@@ -2196,11 +2706,19 @@ impl Placer<'_, '_> {
     }
 }
 
+/// Whether any of the rules is over the names an import pulls.
+fn judges_names(selected: &[SelectedImportRule<'_>]) -> bool {
+    selected.iter().any(|(rule, _)| rule.symbols.is_some())
+}
+
 fn fact_of(binding: &SiteBinding) -> Binding {
     Binding {
         symbol: binding.symbol.clone(),
         kind: binding.kind,
         local: (!binding.local.is_empty()).then(|| binding.local.clone()),
+        path: binding.path.clone(),
+        glob: binding.glob,
+        declares: binding.declares,
     }
 }
 

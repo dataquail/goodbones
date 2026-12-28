@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: members rule \"src/members-0\" states \"target-os\" in `match`, which no predicate of a `cfg` is: one goes by its name alone, of letters, digits and `_`, without its value or the `cfg(…)` around it. Write `target_os`."
+}

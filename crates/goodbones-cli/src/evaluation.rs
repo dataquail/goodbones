@@ -15,11 +15,14 @@ use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvalua
 use goodbones_campaigns::modules::sectors::domain::sectors::Project;
 use goodbones_cargo::{CargoWorkspaceClient, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::kernel::walked::Entry;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     Evaluated, FactsCache, evaluate_tree_through,
 };
+use goodbones_core::modules::policy::use_cases::explain_file::Whereabouts;
 use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
@@ -35,6 +38,14 @@ pub(crate) struct Tree<'t, 'h> {
     /// The order `localeCompare` sorts by in this process's locale.
     pub collation: &'t Collation,
     pub roots: &'t [String],
+}
+
+/// The files a pass is over.
+pub(crate) struct WalkedFiles {
+    /// The source.
+    pub source: Vec<String>,
+    /// What the strict folders judge, a file of any ending.
+    pub entries: Vec<Entry>,
 }
 
 pub(crate) struct TreeFindings<'t> {
@@ -69,7 +80,37 @@ impl<'t, 'h> Tree<'t, 'h> {
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
         let policy = self.policy;
-        let walked = self.walked()?;
+        let source = self.walked()?;
+        let strict = policy.structure.strict_folders();
+        let is_refused = |folder: &str| policy.structure.refuses_unentered(folder);
+        let entries = self.workspace.entries(self.roots, &strict, &is_refused);
+        let entries = entries.map_err(failed)?.found;
+        let walked = WalkedFiles { source, entries };
+        let mut found = self.findings_over(walked, config_path, cache, options)?;
+        let unreached = match policy.walked_for_unread() {
+            [] => Vec::new(),
+            languages => self
+                .workspace
+                .unreached_files(languages, self.roots)
+                .map_err(failed)?,
+        };
+        found.tree.findings.unread = policy.unread_among(
+            found.tree.files.iter().chain(&unreached),
+            &found.tree.findings.unparsed,
+        );
+        Ok(found)
+    }
+
+    /// [`Tree::findings`], over the files a host walked itself, but for what no pack reads: that
+    /// takes a walk of its own.
+    pub(crate) fn findings_over(
+        &self,
+        walked: WalkedFiles,
+        config_path: &str,
+        cache: &FactsCache<'_, '_>,
+        options: CollectOptions,
+    ) -> Result<TreeFindings<'t>, CliFailure> {
+        let policy = self.policy;
         let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
         let seen = match family {
             Some(family) => self.files_of(family)?,
@@ -82,16 +123,19 @@ impl<'t, 'h> Tree<'t, 'h> {
             policy,
             self.file_system,
             cache,
-            walked,
+            walked.source,
             config_path,
             refused,
             options,
         )
         .map_err(failed)?;
+        let strays = evaluate_entries_use_case(policy, &walked.entries, &tree.files);
+        tree.findings.violations.extend(strays);
         if let Some(cargo) = cargo_of(policy) {
             let found =
                 evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;
-            tree.findings.violations.extend(found);
+            tree.findings.violations.extend(found.violations);
+            tree.findings.repeated.extend(found.repeated);
         }
         let files = SeenFiles {
             walked: &tree.files,
@@ -120,8 +164,18 @@ impl<'t, 'h> Tree<'t, 'h> {
         self.evaluate(family, files, &self.facts())
     }
 
+    /// What a run over `roots` makes of a file.
+    pub(crate) fn whereabouts(&self, roots: &[String], file: &str) -> Whereabouts {
+        let strict = self.policy.structure.strict_folders();
+        let languages = &self.policy.languages;
+        Whereabouts {
+            standing: self.workspace.standing(roots, &strict, file),
+            is_source: self.workspace.walks(languages, roots, file),
+        }
+    }
+
     /// The files the policy governs.
-    fn walked(&self) -> Result<Vec<String>, CliFailure> {
+    pub(crate) fn walked(&self) -> Result<Vec<String>, CliFailure> {
         self.workspace
             .source_files(&self.policy.languages, self.roots)
             .map_err(failed)
@@ -160,6 +214,7 @@ impl<'t, 'h> Tree<'t, 'h> {
             files,
             &Readers {
                 text_of: &|file| cache.text_of(file),
+                as_is_of: &|file| cache.text_of(file),
                 facts_of: &|file| cache.facts_of(file),
                 is_unparsed: &|file| cache.is_unparsed(file),
                 is_unsure: &|file| cache.is_unsure(file),

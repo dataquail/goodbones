@@ -25,6 +25,7 @@ use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::domain::rules::{
     ExportRule, ImportRule, MemberRule, StructureConfig, SurfaceRule,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
@@ -148,7 +149,10 @@ fn facts_of(file: &str, json: &Value) -> SourceFacts {
             .iter()
             .map(|site| serde_json::from_value::<ExportSite>(with_file(site)).unwrap())
             .collect(),
+        sites: serde_json::from_value(json!(list("sites"))).unwrap(),
+        items: serde_json::from_value(json!(list("items"))).unwrap(),
         limits: Vec::new(),
+        ..SourceFacts::default()
     }
 }
 
@@ -223,6 +227,7 @@ fn evaluate_case(dir: &Path) -> Value {
             &file_system,
             &resolver,
             file,
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             || facts_of(file, facts),
         );
         violations.extend(findings.violations);

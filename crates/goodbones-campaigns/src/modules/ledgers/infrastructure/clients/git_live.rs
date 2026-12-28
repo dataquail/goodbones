@@ -124,6 +124,11 @@ impl FileSystem for GitTree<'_> {
         self.git.ask(&["cat-file", "-e", &self.named(path)]).is_ok()
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        let kind = self.git.ask(&["cat-file", "-t", &self.named(path)]);
+        kind.is_ok_and(|one| one.trim() == "blob")
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         self.git
             .ask(&["show", &self.named(path)])
@@ -773,6 +778,7 @@ mod tests {
         assert_eq!(tree.read_text("src/a.ts").as_deref(), Ok("1\n2\n"));
         assert!(tree.read_text("src/z.ts").is_err());
         assert!(tree.exists("src") && !tree.exists("new.ts"));
+        assert!(!tree.is_file("src") && !tree.is_file("new.ts"));
         assert_eq!(tree.list("src"), ["a.ts", "b.ts"]);
         assert_eq!(tree.list("nope"), Vec::<String>::new());
 
@@ -870,6 +876,7 @@ mod tests {
             assert_eq!(diff.touched[&format!("to {name}")], [hunk(5, 5)]);
             assert_eq!(diff.touched[&format!("untracked/{name}")], [Hunk::WHOLE]);
             assert!(diff.deleted.contains(&format!("gone/{name}")));
+            assert!(diff.deleted.contains(&format!("from/{name}")));
             assert!(diff.added.contains(&format!("untracked/{name}")));
         }
         assert_eq!(diff.touched["d b/a.ts"], [hunk(3, 3)]);
@@ -879,7 +886,7 @@ mod tests {
         // It changed type: there before and after, so neither deleted nor added.
         assert_eq!(diff.touched["was-link.ts"], [hunk(1, 2)]);
         assert_eq!(diff.touched.len(), 3 * NAMES.len() + 7);
-        assert_eq!(diff.deleted.len(), NAMES.len());
+        assert_eq!(diff.deleted.len(), 2 * NAMES.len());
         assert_eq!(diff.added.len(), NAMES.len() + 1);
     }
 

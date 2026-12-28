@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:9:45  tree[\"src/\"].members[0].kinds: Expected a value with a length of at least 1, got []\n  architecture.yaml:8:29  tree[\"src/\"].surface[0].items: Expected a value with a length of at least 1, got []"
+}

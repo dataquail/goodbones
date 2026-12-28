@@ -60,6 +60,10 @@ pub enum Refinement {
     MinLength(usize),
     /// `Schema.isGreaterThanOrEqualTo(n)`.
     GreaterThanOrEqualTo(f64),
+    /// `Schema.isLessThanOrEqualTo(n)`.
+    LessThanOrEqualTo(f64),
+    /// A number without a part.
+    Whole,
     /// `Schema.makeFilter(…)`: each issue's path below the value, and its message.
     Filter(fn(&Value) -> Vec<(ManifestPath, String)>),
 }
@@ -310,6 +314,20 @@ fn refine(refinement: &Refinement, value: &Value, path: &[Segment], issues: &mut
                     &format!("a value greater than or equal to {}", js_number(*floor)),
                     value,
                 ));
+            }
+        }
+        Refinement::LessThanOrEqualTo(most) => {
+            if matches!(value, Value::Number(number) if number > most) {
+                issues.push(mismatch(
+                    path,
+                    &format!("a value less than or equal to {}", js_number(*most)),
+                    value,
+                ));
+            }
+        }
+        Refinement::Whole => {
+            if matches!(value, Value::Number(number) if number.fract() != 0.0) {
+                issues.push(mismatch(path, "a whole number", value));
             }
         }
         Refinement::Filter(filter) => {

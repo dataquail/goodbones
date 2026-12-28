@@ -58,6 +58,9 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                         symbol: binding.symbol,
                         kind: binding.kind,
                         local: binding.local,
+                        path: None,
+                        glob: false,
+                        declares: false,
                     })
                     .collect(),
                 specifier: edge.specifier,
@@ -74,6 +77,7 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                     name: site.name,
                     in_: site.in_,
                     declares: site.declares,
+                    kind: None,
                 },
             })
             .collect(),
@@ -91,6 +95,7 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                 },
             })
             .collect(),
+        ..Sites::default()
     }
 }
 
@@ -104,7 +109,7 @@ impl TypescriptSites<'_> {
 }
 
 impl SiteReader for TypescriptSites<'_> {
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
+    fn sites_of(&self, file: &str, text: &str, _with_literals: bool) -> Option<Sites> {
         self.reads(file)
             .then(|| sites_of_read(file, read_text(file, text)))
     }

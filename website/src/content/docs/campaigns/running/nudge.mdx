@@ -16,7 +16,12 @@ It reads the working-tree diff against `HEAD`, or against `--base <ref>`. See
 
 The manifest doesn't have to be at the top of the git repository. Run from a subfolder, the nudge
 counts only what changes in that folder and names files relative to it. A file moved in from
-elsewhere in the repository counts as added, and one moved out as deleted.
+elsewhere in the repository counts as added, and one moved out as deleted. A renamed file counts under both
+names: the old one as deleted, the new one as touched.
+
+A file that an end state [`requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) counts for
+the sector that asks for it, wherever it is. One that git ignores is in no diff, so the nudge doesn't see an
+edit to it, and `check` does.
 
 The nudge sets git's diff options itself, so your own (`diff.noprefix`, `diff.renames`,
 `diff.algorithm`, `core.quotePath` and the like) don't change the answer. If it can't read a file's
@@ -25,6 +30,12 @@ header in the diff, it fails and names the line rather than passing.
 For a file git treats as binary, or that `.gitattributes` marks `-diff`, git doesn't say which lines
 changed. **Any edit to such a file counts as touching all of it**, so under `onTouch: paydown` an
 edit anywhere in it counts as editing every holdout it carries.
+
+An end state may read a file outside its sector: one that
+[`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings) asks for, or the list of a
+[`listedIn`](/goodbones/architecture-rules/manifest/members/#names-that-another-file-lists). A change of it
+counts for the sector, where git shows it. **A file that git ignores is in no diff**, and where the path is a
+link, neither is an edit of what it leads to. `goodbones check` reads both.
 
 ## Output
 

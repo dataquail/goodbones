@@ -1,0 +1,144 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "name": "kebab-case",
+        "children": {
+          "README.ts": {
+            "name": "off"
+          },
+          "*.ts": {},
+          "fixtures/": {
+            "layout": "open",
+            "name": "off",
+            "children": {
+              "**/": {
+                "layout": "open"
+              }
+            }
+          },
+          "lib/": {
+            "layout": "open"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/zzprobe/stray.ts"
+          },
+          "path": "^src/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray"
+          },
+          "folder": "^src$",
+          "files": [
+            "^README\\.ts$",
+            "^[^/]*\\.ts$"
+          ]
+        },
+        {
+          "name": "src/fixtures/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/fixtures/zzprobe-stray.ts"
+          },
+          "folder": "^src/fixtures$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/fixtures/**/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/fixtures/deep/zzprobe-stray.ts"
+          },
+          "folder": "^src/fixtures/.*$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/lib/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/lib/zzprobe-stray.ts"
+          },
+          "folder": "^src/lib$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^src/README\\.ts$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/lib/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/lib/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/lib/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

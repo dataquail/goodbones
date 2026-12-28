@@ -150,7 +150,10 @@ tree:
 "#,
     );
     refuses("{ resolve: { scopes: [] }, tree: { a/: { include: a.yaml, layout: open } } }");
-    refuses("{ resolve: { scopes: [] }, tree: { a/: { layout: closed } } }");
+    refuses("{ resolve: { scopes: [] }, tree: { a/: { layout: shut } } }");
+    accepts(
+        "{ resolve: { scopes: [] }, tree: { a/: { layout: strict, children: { b/: { layout: closed } } } } }",
+    );
     refuses("{ resolve: { scopes: [] }, tree: { a/: { layuot: open } } }");
 }
 
@@ -190,10 +193,11 @@ fn an_objective_is_held_to_its_keys_and_its_id() {
 fn the_cargo_family_is_held_to_its_keys() {
     let manifest = validator(MANIFEST);
     let valid = |text: &str| refusals(&manifest, text).is_empty();
-    for name in ["omni-cargo.yaml", "cargo-and-campaigns.yaml"] {
-        let fixture = root()
-            .join("crates/goodbones-cli/tests/fixtures")
-            .join(name);
+    for name in [
+        "goodbones-rust/tests/fixtures/omni/architecture.yaml",
+        "goodbones-cli/tests/fixtures/cargo-and-campaigns.yaml",
+    ] {
+        let fixture = root().join("crates").join(name);
         assert!(valid(&read(&fixture)), "{name}");
     }
     let with = |top: &str, node: &str| {

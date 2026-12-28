@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:8:27  tree[\"src/\"].lines[0].max: Expected a whole number, got 1.5"
+}

@@ -13,11 +13,11 @@ use crate::kernel::ordering::compare_utf16;
 use crate::modules::manifest::domain::rules::AllowanceKind;
 use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::graph::CompiledGraph;
-use crate::modules::policy::domain::imports::CompiledImportRule;
+use crate::modules::policy::domain::imports::{CompiledImportRule, is_allowlist};
 use crate::modules::policy::domain::members::CompiledMemberRule;
-use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
+use crate::modules::policy::domain::patterns::{Pattern, any_matches, first_from_match};
 use crate::modules::policy::domain::report::{Residue, SnapshotVacancy};
-use crate::modules::policy::domain::structure::CompiledStructure;
+use crate::modules::policy::domain::structure::{CompiledStructure, owes};
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
 /// `OPEN_LAYOUT`: the pattern `layout: open` lowers a folder's files to.
@@ -89,18 +89,12 @@ pub struct Reach {
     pub graph: bool,
 }
 
-/// An allowlist names no `to`: it fires when the target matches none of its `toNot`. Only an
-/// allowlist bounds a file.
-fn is_allowlist(rule: &CompiledImportRule) -> bool {
-    rule.to.is_empty() && !rule.to_not.is_empty()
-}
-
 /// The folder of a repo-relative file, `""` at the root.
 fn dirname_of(file: &str) -> &str {
     file.rfind('/').and_then(|at| file.get(..at)).unwrap_or("")
 }
 
-fn selects(from: &[JsRegex], from_not: &[JsRegex], file: &str) -> bool {
+fn selects(from: &[JsRegex], from_not: &[Pattern], file: &str) -> bool {
     first_from_match(from, from_not, file).is_some()
 }
 
@@ -322,6 +316,130 @@ pub fn vacancy_of(rules: &[CompiledImportRule], files: &[String]) -> Vec<Snapsho
         .map(|(node, written)| SnapshotVacancy {
             node: node.to_owned(),
             allowances: written.len(),
+            ..SnapshotVacancy::default()
+        })
+        .collect()
+}
+
+/// The node of a place, `<node>/<family>-<index>`.
+fn node_of<'p>(place: &'p str, family: &str) -> &'p str {
+    place
+        .rsplit_once(&format!("/{family}-"))
+        .map_or(place, |(node, _)| node)
+}
+
+/// Every entry of `requires`, and then of `lines`, that is about no walked file, each in the order the
+/// manifest has them.
+pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec<SnapshotVacancy> {
+    let entries = structure.parity.iter().filter(|rule| rule.from_root);
+    let requires = entries
+        .filter(|rule| !files.iter().any(|file| owes(rule, file)))
+        .map(|rule| SnapshotVacancy {
+            node: node_of(&rule.place, "requires").to_owned(),
+            allowances: 0,
+            requires: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    let ceilings = structure.lines.iter();
+    let lines = ceilings
+        .filter(|rule| !files.iter().any(|file| rule.selects(file)))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone(),
+            lines: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    requires.chain(lines).collect()
+}
+
+/// Every entry of `members` and of `surface` whose `files` select no walked file that its `except`
+/// leaves in, in the order the manifest has them. One without `files` is about its node.
+pub fn vacant_files_of(rules: CoverageInputs<'_>, files: &[String]) -> Vec<SnapshotVacancy> {
+    let is_vacant = |of_files: bool, from: &[JsRegex], from_not: &[Pattern]| {
+        of_files && !files.iter().any(|file| selects(from, from_not, file))
+    };
+    let members = rules
+        .members
+        .iter()
+        .filter(|rule| is_vacant(rule.of_files, &rule.from, &rule.from_not))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone().unwrap_or_default(),
+            members: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    let surface = rules
+        .surface
+        .iter()
+        .filter(|rule| is_vacant(rule.of_files, &rule.from, &rule.from_not))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone().unwrap_or_default(),
+            surface: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    members.chain(surface).collect()
+}
+
+/// Every rule of `graph` that can report nothing over the walked files, by the key that selects none of
+/// them. Its probe does not show that: it is a graph made of the rule's own patterns.
+pub fn vacant_graph_rules_of(graph: &CompiledGraph, files: &[String]) -> Vec<SnapshotVacancy> {
+    let selects = |of: &[JsRegex], not: &[JsRegex]| {
+        files
+            .iter()
+            .any(|file| any_matches(of, file) && !any_matches(not, file))
+    };
+    let cycles = graph.cycles.iter().map(|rule| {
+        (
+            "graph.cycles.within",
+            &rule.name,
+            selects(&rule.within, &rule.within_not),
+        )
+    });
+    let orphans = graph.orphans.iter().map(|rule| {
+        (
+            "graph.orphans.within",
+            &rule.name,
+            selects(&rule.within, &rule.within_not),
+        )
+    });
+    // Where the rule selects no file at all, that is what is said.
+    let knows_targets = |file: &str| {
+        let mut scopes = graph.target_scopes.iter();
+        scopes
+            .find(|one| one.files.test(file))
+            .is_some_and(|one| one.knows_targets)
+    };
+    let targets = graph.orphans.iter().filter(|rule| rule.build_targets);
+    let targets = targets.map(|rule| {
+        let mut selected = files
+            .iter()
+            .filter(|file| any_matches(&rule.within, file) && !any_matches(&rule.within_not, file))
+            .peekable();
+        let known = selected.peek().is_none() || selected.any(|file| knows_targets(file));
+        ("graph.orphans.buildTargets", &rule.name, known)
+    });
+    let reach = graph.reach.iter().flat_map(|rule| {
+        [
+            (
+                "graph.reach.from",
+                &rule.name,
+                selects(&rule.from, &rule.from_not),
+            ),
+            (
+                "graph.reach.to",
+                &rule.name,
+                selects(&rule.to, &rule.to_not),
+            ),
+        ]
+    });
+    cycles
+        .chain(orphans)
+        .chain(targets)
+        .chain(reach)
+        .filter(|(_, _, selects)| !selects)
+        .map(|(key, name, _)| SnapshotVacancy {
+            node: key.to_owned(),
+            allowances: 0,
+            graph: Some(name.clone()),
+            ..SnapshotVacancy::default()
         })
         .collect()
 }

@@ -38,6 +38,18 @@ export type AtlasAllowance = {
   readonly used: boolean;
 };
 
+// An entry of `imports.deny`: its targets by one of the first three, and the
+// names it judges of what is imported from there.
+export type AtlasDenial = {
+  readonly match: ReadonlyArray<string>;
+  readonly external?: ReadonlyArray<string>;
+  readonly builtin?: ReadonlyArray<string>;
+  readonly symbols?: ReadonlyArray<string>;
+  readonly symbolsNot?: ReadonlyArray<string>;
+  readonly files?: ReadonlyArray<string>;
+  readonly message: string;
+};
+
 export type AtlasNode = {
   // The slug rule names carry (`core/src/core`): the join key between a node
   // and every compiled rule lowered from it.
@@ -49,7 +61,7 @@ export type AtlasNode = {
   readonly depth: number;
   readonly folder: boolean;
   readonly message: string | null;
-  readonly layout: "open" | "enumerated";
+  readonly layout: "open" | "enumerated" | "strict";
   readonly partial: boolean;
   readonly position: AtlasPosition | null;
   readonly imports: {
@@ -57,10 +69,7 @@ export type AtlasNode = {
     readonly reset: boolean;
     readonly unrestricted: boolean;
     readonly allowances: ReadonlyArray<AtlasAllowance>;
-    readonly deny: ReadonlyArray<{
-      readonly match: ReadonlyArray<string>;
-      readonly message: string;
-    }>;
+    readonly deny: ReadonlyArray<AtlasDenial>;
   } | null;
   readonly importedBy: {
     readonly message: string;
@@ -68,7 +77,23 @@ export type AtlasNode = {
   } | null;
   readonly members: ReadonlyArray<{ readonly subject: string; readonly message: string }>;
   readonly surface: ReadonlyArray<{ readonly message: string }>;
+  // The ceilings on the lines of its files, left out where there are none.
+  readonly lines?: ReadonlyArray<{
+    readonly message: string;
+    readonly files: ReadonlyArray<string>;
+    readonly except: ReadonlyArray<string>;
+    readonly max: number;
+  }>;
   readonly requires: ReadonlyArray<string>;
+  // The entries of `requires`, left out where there are none.
+  readonly requiresEntries?: ReadonlyArray<{
+    readonly message: string;
+    readonly files: ReadonlyArray<string>;
+    readonly except: ReadonlyArray<string>;
+    readonly paths: ReadonlyArray<string>;
+    // The regular expression each path's text must match, left out where there is none.
+    readonly content?: string;
+  }>;
   readonly children: ReadonlyArray<string>;
   // The compiled rules lowered from this node, by name.
   readonly rules: ReadonlyArray<string>;
@@ -100,6 +125,8 @@ export type AtlasFile = {
   readonly requires: ReadonlyArray<{
     readonly sibling: string;
     readonly present: boolean;
+    // Whether its text matches what the rule asks for, left out where that is nothing.
+    readonly holds?: boolean;
     readonly rule: string;
   }>;
   readonly externals: ReadonlyArray<AtlasExternal>;
@@ -137,7 +164,12 @@ export type AtlasViolation = {
   readonly fingerprint: string;
   readonly kind: ViolationKind;
   readonly rule: string;
+  // The nodes whose entries report it, by id. More than one may share a rule's
+  // `id`, so the rule alone does not say.
+  readonly nodes: ReadonlyArray<string>;
   readonly file: string;
+  // The file whose row counts it, where `file` has none: the one that requires it.
+  readonly shownOn?: string;
   readonly subject: string | null;
   readonly message: string;
   readonly baselined: boolean;
@@ -173,7 +205,18 @@ export type Atlas = {
   }>;
   // The files goodbones could not parse: nothing they import or declare is here.
   readonly unparsed: ReadonlyArray<string>;
+  // The files a node states a rule over and no pack reads, by folder and node.
+  readonly unread: ReadonlyArray<AtlasUnread>;
   readonly cycles: number;
+};
+
+export type AtlasUnread = {
+  readonly folder: string;
+  readonly node: string;
+  readonly rules: ReadonlyArray<string>;
+  // The pack a scope hands the files to. Absent where no scope covers them.
+  readonly language?: string;
+  readonly files: ReadonlyArray<string>;
 };
 
 // `campaigns.json`: every campaign the manifest declares.

@@ -17,6 +17,7 @@ use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::{Adoption, AllowanceKind};
 use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::edges::UnresolvedEdge;
+use crate::modules::policy::domain::unread::UnreadFolder;
 
 /// `SNAPSHOT_VERSION`.
 pub const SNAPSHOT_VERSION: u32 = 2;
@@ -186,6 +187,8 @@ pub struct CheckReport {
     pub unresolved: Vec<UnresolvedEdge>,
     /// The files a pack was to read and could not parse. `stale` names nothing while there is one.
     pub unparsed: Vec<String>,
+    /// The files a node states a rule over and no pack reads. `stale` names nothing then either.
+    pub unread: Vec<UnreadFolder>,
     pub stale: Vec<String>,
     pub coverage: CoverageReport,
     pub conformance: ConformanceReport,
@@ -200,12 +203,28 @@ pub struct Residue {
     pub folders: Vec<String>,
 }
 
-/// A node that states an import allowlist and selects no walked file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A node that states an import allowlist, an entry of `requires`, `members`, `surface` or `lines`, or a
+/// rule of `graph`, that selects no walked file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotVacancy {
     pub node: String,
     /// Distinct entries the node wrote, `allow` and `external` together.
     pub allowances: usize,
+    /// The place of the entry of `requires`, where that is what selects no file: two may share a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<String>,
+    /// The place of the entry of `members`, where the `files` of that select none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<String>,
+    /// The place of the entry of `surface`, where the `files` of that select none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
+    /// The place of the entry of `lines`, where that is what selects no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<String>,
+    /// The rule of `graph`, where that is what selects no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<String>,
 }
 
 /// An allowance no observed edge uses.
@@ -368,6 +387,8 @@ pub struct Snapshot {
     /// As `check` names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unparsed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<UnreadFolder>,
     pub stale: Vec<String>,
     pub baseline: SnapshotBaseline,
     pub cycles: usize,

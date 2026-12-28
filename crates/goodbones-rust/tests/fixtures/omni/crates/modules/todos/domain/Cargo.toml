@@ -1,12 +1,23 @@
 [package]
 name = "todos-domain"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
-
-[dependencies]
-kernel = { path = "../../../../crates/kernel" }
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+async-trait.workspace = true
+kernel = { path = "../../../kernel" }
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+proptest.workspace = true
+time = { workspace = true, features = ["macros"] }

@@ -1,0 +1,4 @@
+{
+  "error": "\"{module|pascal}\" puts a capture through a filter, and it reads the name: a pattern cannot undo a filter. Capture the name as it is, and filter it where a rule refers to it.",
+  "thrown": "Error"
+}

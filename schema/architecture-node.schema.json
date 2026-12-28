@@ -21,12 +21,16 @@
       "type": "boolean"
     },
     "layout": {
+      "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
       "type": "string",
       "enum": [
-        "open"
+        "open",
+        "closed",
+        "strict"
       ]
     },
     "name": {
+      "description": "The shape of a name. On a folder: its own segment where the key captures it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key says of the same file still holds.",
       "anyOf": [
         {
           "type": "string",
@@ -34,7 +38,8 @@
             "kebab-case",
             "camelCase",
             "PascalCase",
-            "snake_case"
+            "snake_case",
+            "off"
           ]
         },
         {
@@ -48,11 +53,20 @@
             {
               "type": "object",
               "properties": {
+                "id": {
+                  "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                  "type": "string",
+                  "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                },
                 "regex": {
                   "type": "string"
                 },
                 "message": {
                   "type": "string"
+                },
+                "whole": {
+                  "description": "Judge a file's name up to its last dot. Left out, up to its first.",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -73,6 +87,11 @@
             {
               "type": "object",
               "properties": {
+                "id": {
+                  "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                  "type": "string",
+                  "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                },
                 "like": {
                   "type": "string"
                 },
@@ -154,7 +173,34 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
                           "match": {
+                            "description": "The targets, by path. An entry states one of `match`, `external` and `builtin`.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -194,7 +240,68 @@
                               }
                             ]
                           },
+                          "external": {
+                            "description": "The packages, each by its whole name, as npm or its `Cargo.toml` has it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the package. A package in this repository is a path: write its `match`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "builtin": {
+                            "description": "The modules of the runtime, each by its whole name: `node:fs`, which is not `node:fs/promises`, or a crate the compiler ships, such as `std`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "symbols": {
+                            "description": "The names that may not be imported from the target; without it, the import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: `time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an import that does not say which names it uses, as `import * as` does not, is refused.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "symbolsNot": {
+                            "description": "The only names that may be imported from the target. Lets go what a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own namespace is never let go.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
                           "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -219,7 +326,6 @@
                           }
                         },
                         "required": [
-                          "match",
                           "message"
                         ],
                         "additionalProperties": false
@@ -321,17 +427,116 @@
               {
                 "type": "object",
                 "properties": {
+                  "id": {
+                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                    "type": "string",
+                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                  },
                   "message": {
                     "type": "string"
                   },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "subject": {
+                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has the last seven.",
                     "type": "string",
                     "enum": [
                       "members",
-                      "calls"
+                      "calls",
+                      "keywords",
+                      "attributes",
+                      "cfg",
+                      "modules",
+                      "implementations",
+                      "macroNames",
+                      "literals"
                     ]
                   },
+                  "kinds": {
+                    "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does not tell them apart.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "function",
+                            "field",
+                            "type",
+                            "constant",
+                            "method",
+                            "path",
+                            "macro",
+                            "block",
+                            "closure",
+                            "impl",
+                            "trait",
+                            "extern",
+                            "attribute",
+                            "inner",
+                            "outer",
+                            "predicate",
+                            "file",
+                            "inline",
+                            "code",
+                            "doc",
+                            "nameValue",
+                            "list"
+                          ]
+                        },
+                        "minItems": 1
+                      }
+                    ]
+                  },
+                  "tests": {
+                    "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
+                    "type": "boolean"
+                  },
                   "in": {
+                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -375,6 +580,7 @@
                     ]
                   },
                   "match": {
+                    "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -415,6 +621,7 @@
                     ]
                   },
                   "allow": {
+                    "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -431,6 +638,239 @@
                             }
                           }
                         ]
+                      }
+                    ]
+                  },
+                  "listedIn": {
+                    "description": "Another file that has to list each name the rule is about: one it does not list is a violation, in the file that has the name. In the place of `allow`.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "description": "The path of that file from the root of the repository, with the captures of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.",
+                            "type": "string"
+                          },
+                          "subject": {
+                            "description": "Which names of that file are the list, as the `subject` of an entry.",
+                            "type": "string",
+                            "enum": [
+                              "members",
+                              "calls",
+                              "keywords",
+                              "attributes",
+                              "cfg",
+                              "modules",
+                              "implementations",
+                              "macroNames",
+                              "literals"
+                            ]
+                          },
+                          "in": {
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "subject"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "extract": {
+                    "description": "How the text of a string becomes the names that `match`, `matchNot` and `allow` judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path does not stand in one.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "when": {
+                            "description": "Which texts are read. Left out, every one.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  }
+                                },
+                                "required": [
+                                  "regex"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "drop": {
+                            "description": "What is cut from the text before a name is looked for: each match, one regex after the other.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/Use"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/Include"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "regex": {
+                                          "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                          "type": "string"
+                                        },
+                                        "flags": {
+                                          "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                          "type": "string",
+                                          "pattern": "^[ims]+$"
+                                        }
+                                      },
+                                      "required": [
+                                        "regex"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "find": {
+                            "description": "Where the names are: each match gives one. A name counts once a file.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  },
+                                  "unless": {
+                                    "description": "Groups of the regex. A match in which every one of them took part gives no name.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "as": {
+                                    "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "regex",
+                                  "as"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "known": {
+                            "description": "What the same text declares by itself: a name found that is one of these is passed over.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  },
+                                  "as": {
+                                    "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "regex",
+                                  "as"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "find"
+                        ],
+                        "additionalProperties": false
                       }
                     ]
                   },
@@ -490,8 +930,34 @@
               {
                 "type": "object",
                 "properties": {
+                  "id": {
+                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                    "type": "string",
+                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                  },
                   "message": {
                     "type": "string"
+                  },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   },
                   "kinds": {
                     "anyOf": [
@@ -537,7 +1003,98 @@
                   "reexport": {
                     "type": "boolean"
                   },
+                  "items": {
+                    "description": "The kinds of top-level item the rule speaks of, private ones too. With `items`, `itemsNot` or `visibility` an entry is about every top-level item of a file and not about its exports, so it takes no `kinds`, `declares` or `reexport`. `macro` is a call of one, and `macroDefinition` a `macro_rules!`. A `use` is an item for each name it binds.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "function",
+                            "struct",
+                            "union",
+                            "enum",
+                            "trait",
+                            "type",
+                            "constant",
+                            "static",
+                            "module",
+                            "use",
+                            "impl",
+                            "macro",
+                            "macroDefinition",
+                            "externCrate",
+                            "externBlock",
+                            "other"
+                          ]
+                        },
+                        "minItems": 1
+                      }
+                    ]
+                  },
+                  "itemsNot": {
+                    "description": "The rule speaks of every kind of top-level item but these. In the place of `items`.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "function",
+                            "struct",
+                            "union",
+                            "enum",
+                            "trait",
+                            "type",
+                            "constant",
+                            "static",
+                            "module",
+                            "use",
+                            "impl",
+                            "macro",
+                            "macroDefinition",
+                            "externCrate",
+                            "externBlock",
+                            "other"
+                          ]
+                        },
+                        "minItems": 1
+                      }
+                    ]
+                  },
+                  "visibility": {
+                    "description": "The items it speaks of: `public` is a plain `pub`, `restricted` a `pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "restricted",
+                            "private"
+                          ]
+                        },
+                        "minItems": 1
+                      }
+                    ]
+                  },
+                  "tests": {
+                    "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
+                    "type": "boolean"
+                  },
                   "match": {
+                    "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -581,6 +1138,7 @@
                     "type": "boolean"
                   },
                   "allow": {
+                    "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -623,6 +1181,7 @@
                             "type": "object",
                             "properties": {
                               "regex": {
+                                "description": "The shape of a name. A `{capture}` of the path stands for its value, and may go through a filter; write a brace that is the regex's own as `\\{`.",
                                 "type": "string"
                               }
                             },
@@ -658,6 +1217,7 @@
                     ]
                   },
                   "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -710,7 +1270,8 @@
         }
       ]
     },
-    "requires": {
+    "lines": {
+      "description": "Ceilings on how many lines a file has. The last line counts whether or not a line end follows it, and an empty file has none.",
       "anyOf": [
         {
           "$ref": "#/$defs/Include"
@@ -718,7 +1279,212 @@
         {
           "type": "array",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Use"
+              },
+              {
+                "$ref": "#/$defs/Include"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                    "type": "string",
+                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "max": {
+                    "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
+                    "type": "number",
+                    "multipleOf": 1,
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "required": [
+                  "message",
+                  "max"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "requires": {
+      "description": "The files that a file owes. A string is about the files of a file key, and is a path from the file's own folder, where `{base}` is the file's name without its last ending. An entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Include"
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Use"
+                  },
+                  {
+                    "$ref": "#/$defs/Include"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                        "type": "string",
+                        "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "files": {
+                        "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "except": {
+                        "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "paths": {
+                        "description": "What each file owes, from the repository's root. `{dir}` is the file's folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of the tree.",
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      "content": {
+                        "description": "What the text of each file of `paths` must hold. A file that is there and does not hold it is reported itself, by the file that asks for it. One that an empty file has already is refused.",
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Use"
+                          },
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "regex": {
+                                "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                "type": "string"
+                              },
+                              "flags": {
+                                "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                "type": "string",
+                                "pattern": "^[ims]+$"
+                              }
+                            },
+                            "required": [
+                              "regex"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "message",
+                      "paths"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -743,7 +1509,7 @@
       }
     },
     "cargo": {
-      "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.",
+      "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, the features it may turn on, and the platforms its tables may ask for.",
       "anyOf": [
         {
           "$ref": "#/$defs/Use"
@@ -865,6 +1631,11 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
                           "dependency": {
                             "type": "string"
                           },
@@ -888,6 +1659,80 @@
                         "required": [
                           "dependency",
                           "forbid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "cfg": {
+              "description": "The predicates that no `[target.'cfg(…)']` table of these crates may name, whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Include"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
+                          "forbid": {
+                            "description": "The names of predicates, as globs: `target_os`, `target_*`, `unix`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "except": {
+                            "description": "The crates the rule is not about, by folder, as globs from the repository's root: `crates/worker` is the crate there and any beneath it.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "forbid",
+                          "message"
                         ],
                         "additionalProperties": false
                       }
@@ -925,12 +1770,16 @@
               "type": "boolean"
             },
             "layout": {
+              "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
               "type": "string",
               "enum": [
-                "open"
+                "open",
+                "closed",
+                "strict"
               ]
             },
             "name": {
+              "description": "The shape of a name. On a folder: its own segment where the key captures it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key says of the same file still holds.",
               "anyOf": [
                 {
                   "type": "string",
@@ -938,7 +1787,8 @@
                     "kebab-case",
                     "camelCase",
                     "PascalCase",
-                    "snake_case"
+                    "snake_case",
+                    "off"
                   ]
                 },
                 {
@@ -952,11 +1802,20 @@
                     {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                          "type": "string",
+                          "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                        },
                         "regex": {
                           "type": "string"
                         },
                         "message": {
                           "type": "string"
+                        },
+                        "whole": {
+                          "description": "Judge a file's name up to its last dot. Left out, up to its first.",
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -977,6 +1836,11 @@
                     {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                          "type": "string",
+                          "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                        },
                         "like": {
                           "type": "string"
                         },
@@ -1058,7 +1922,34 @@
                               {
                                 "type": "object",
                                 "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                                  },
+                                  "files": {
+                                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
                                   "match": {
+                                    "description": "The targets, by path. An entry states one of `match`, `external` and `builtin`.",
                                     "anyOf": [
                                       {
                                         "type": "string"
@@ -1098,7 +1989,68 @@
                                       }
                                     ]
                                   },
+                                  "external": {
+                                    "description": "The packages, each by its whole name, as npm or its `Cargo.toml` has it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the package. A package in this repository is a path: write its `match`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "builtin": {
+                                    "description": "The modules of the runtime, each by its whole name: `node:fs`, which is not `node:fs/promises`, or a crate the compiler ships, such as `std`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "symbols": {
+                                    "description": "The names that may not be imported from the target; without it, the import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: `time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an import that does not say which names it uses, as `import * as` does not, is refused.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "symbolsNot": {
+                                    "description": "The only names that may be imported from the target. Lets go what a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own namespace is never let go.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
                                   "except": {
+                                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                                     "anyOf": [
                                       {
                                         "type": "string"
@@ -1123,7 +2075,6 @@
                                   }
                                 },
                                 "required": [
-                                  "match",
                                   "message"
                                 ],
                                 "additionalProperties": false
@@ -1225,17 +2176,116 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
                           "message": {
                             "type": "string"
                           },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
                           "subject": {
+                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has the last seven.",
                             "type": "string",
                             "enum": [
                               "members",
-                              "calls"
+                              "calls",
+                              "keywords",
+                              "attributes",
+                              "cfg",
+                              "modules",
+                              "implementations",
+                              "macroNames",
+                              "literals"
                             ]
                           },
+                          "kinds": {
+                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does not tell them apart.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "field",
+                                    "type",
+                                    "constant",
+                                    "method",
+                                    "path",
+                                    "macro",
+                                    "block",
+                                    "closure",
+                                    "impl",
+                                    "trait",
+                                    "extern",
+                                    "attribute",
+                                    "inner",
+                                    "outer",
+                                    "predicate",
+                                    "file",
+                                    "inline",
+                                    "code",
+                                    "doc",
+                                    "nameValue",
+                                    "list"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "tests": {
+                            "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
+                            "type": "boolean"
+                          },
                           "in": {
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1279,6 +2329,7 @@
                             ]
                           },
                           "match": {
+                            "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1319,6 +2370,7 @@
                             ]
                           },
                           "allow": {
+                            "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1335,6 +2387,239 @@
                                     }
                                   }
                                 ]
+                              }
+                            ]
+                          },
+                          "listedIn": {
+                            "description": "Another file that has to list each name the rule is about: one it does not list is a violation, in the file that has the name. In the place of `allow`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "file": {
+                                    "description": "The path of that file from the root of the repository, with the captures of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.",
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "description": "Which names of that file are the list, as the `subject` of an entry.",
+                                    "type": "string",
+                                    "enum": [
+                                      "members",
+                                      "calls",
+                                      "keywords",
+                                      "attributes",
+                                      "cfg",
+                                      "modules",
+                                      "implementations",
+                                      "macroNames",
+                                      "literals"
+                                    ]
+                                  },
+                                  "in": {
+                                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "file",
+                                  "subject"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "extract": {
+                            "description": "How the text of a string becomes the names that `match`, `matchNot` and `allow` judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path does not stand in one.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "description": "Which texts are read. Left out, every one.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "drop": {
+                                    "description": "What is cut from the text before a name is looked for: each match, one regex after the other.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "$ref": "#/$defs/Use"
+                                            },
+                                            {
+                                              "$ref": "#/$defs/Include"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "regex": {
+                                                  "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                                  "type": "string"
+                                                },
+                                                "flags": {
+                                                  "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                                  "type": "string",
+                                                  "pattern": "^[ims]+$"
+                                                }
+                                              },
+                                              "required": [
+                                                "regex"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "find": {
+                                    "description": "Where the names are: each match gives one. A name counts once a file.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          },
+                                          "unless": {
+                                            "description": "Groups of the regex. A match in which every one of them took part gives no name.",
+                                            "anyOf": [
+                                              {
+                                                "$ref": "#/$defs/Include"
+                                              },
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "minItems": 1
+                                              }
+                                            ]
+                                          },
+                                          "as": {
+                                            "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex",
+                                          "as"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "known": {
+                                    "description": "What the same text declares by itself: a name found that is one of these is passed over.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          },
+                                          "as": {
+                                            "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex",
+                                          "as"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "find"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -1394,8 +2679,34 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
                           "message": {
                             "type": "string"
+                          },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
                           },
                           "kinds": {
                             "anyOf": [
@@ -1441,7 +2752,98 @@
                           "reexport": {
                             "type": "boolean"
                           },
+                          "items": {
+                            "description": "The kinds of top-level item the rule speaks of, private ones too. With `items`, `itemsNot` or `visibility` an entry is about every top-level item of a file and not about its exports, so it takes no `kinds`, `declares` or `reexport`. `macro` is a call of one, and `macroDefinition` a `macro_rules!`. A `use` is an item for each name it binds.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "type",
+                                    "constant",
+                                    "static",
+                                    "module",
+                                    "use",
+                                    "impl",
+                                    "macro",
+                                    "macroDefinition",
+                                    "externCrate",
+                                    "externBlock",
+                                    "other"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "itemsNot": {
+                            "description": "The rule speaks of every kind of top-level item but these. In the place of `items`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "type",
+                                    "constant",
+                                    "static",
+                                    "module",
+                                    "use",
+                                    "impl",
+                                    "macro",
+                                    "macroDefinition",
+                                    "externCrate",
+                                    "externBlock",
+                                    "other"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "visibility": {
+                            "description": "The items it speaks of: `public` is a plain `pub`, `restricted` a `pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "restricted",
+                                    "private"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "tests": {
+                            "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
+                            "type": "boolean"
+                          },
                           "match": {
+                            "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1485,6 +2887,7 @@
                             "type": "boolean"
                           },
                           "allow": {
+                            "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1527,6 +2930,7 @@
                                     "type": "object",
                                     "properties": {
                                       "regex": {
+                                        "description": "The shape of a name. A `{capture}` of the path stands for its value, and may go through a filter; write a brace that is the regex's own as `\\{`.",
                                         "type": "string"
                                       }
                                     },
@@ -1562,6 +2966,7 @@
                             ]
                           },
                           "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1614,7 +3019,8 @@
                 }
               ]
             },
-            "requires": {
+            "lines": {
+              "description": "Ceilings on how many lines a file has. The last line counts whether or not a line end follows it, and an empty file has none.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Include"
@@ -1622,7 +3028,212 @@
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "max": {
+                            "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
+                            "type": "number",
+                            "multipleOf": 1,
+                            "minimum": 0,
+                            "maximum": 4294967295
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "max"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "requires": {
+              "description": "The files that a file owes. A string is about the files of a file key, and is a path from the file's own folder, where `{base}` is the file's name without its last ending. An entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Include"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Use"
+                          },
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                "type": "string",
+                                "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "files": {
+                                "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "except": {
+                                "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "paths": {
+                                "description": "What each file owes, from the repository's root. `{dir}` is the file's folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of the tree.",
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              },
+                              "content": {
+                                "description": "What the text of each file of `paths` must hold. A file that is there and does not hold it is reported itself, by the file that asks for it. One that an empty file has already is refused.",
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Use"
+                                  },
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "regex": {
+                                        "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                        "type": "string"
+                                      },
+                                      "flags": {
+                                        "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                        "type": "string",
+                                        "pattern": "^[ims]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "regex"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "message",
+                              "paths"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    ]
                   }
                 }
               ]
@@ -1647,7 +3258,7 @@
               }
             },
             "cargo": {
-              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.",
+              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, the features it may turn on, and the platforms its tables may ask for.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Use"
@@ -1769,6 +3380,11 @@
                               {
                                 "type": "object",
                                 "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                                  },
                                   "dependency": {
                                     "type": "string"
                                   },
@@ -1792,6 +3408,80 @@
                                 "required": [
                                   "dependency",
                                   "forbid"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "cfg": {
+                      "description": "The predicates that no `[target.'cfg(…)']` table of these crates may name, whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Include"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                                  },
+                                  "forbid": {
+                                    "description": "The names of predicates, as globs: `target_os`, `target_*`, `unix`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "except": {
+                                    "description": "The crates the rule is not about, by folder, as globs from the repository's root: `crates/worker` is the crate there and any beneath it.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "forbid",
+                                  "message"
                                 ],
                                 "additionalProperties": false
                               }

@@ -1,12 +1,59 @@
 [package]
 name = "platform-infra"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
-
-[dependencies]
-axum = { path = "../../vendor/axum" }
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+testing = ["kernel/testing", "kernel/application", "omni-unit-of-work/testing", "omni-cqrs/testing", "database/testing"]
+# OTLP export from a process (`observability`); a Worker exports its spans itself.
+otlp = ["dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:reqwest", "dep:tracing-subscriber"]
+
+[dependencies]
+async-trait.workspace = true
+omni-authz.workspace = true
+axum.workspace = true
+base64.workspace = true
+contracts = { path = "../contracts" }
+cookie.workspace = true
+omni-cqrs.workspace = true
+database = { path = "../database" }
+futures.workspace = true
+hmac.workspace = true
+kernel = { path = "../kernel", features = ["application"] }
+opentelemetry.workspace = true
+opentelemetry-otlp = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+omni-native.workspace = true
+omni-postgres.workspace = true
+omni-runtime.workspace = true
+omni-workers.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber = { workspace = true, optional = true }
+omni-unit-of-work.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+axum = { workspace = true, features = ["http1", "tokio"] }
+omni-cqrs = { workspace = true, features = ["testing"] }
+kernel = { path = "../kernel", features = ["application", "testing"] }
+database = { path = "../database", features = ["testing"] }
+pretty_assertions.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tower.workspace = true
+omni-unit-of-work = { workspace = true, features = ["testing"] }

@@ -7,11 +7,13 @@ use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::modules::manifest::domain::filters::FilterTables;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, glob_to_regex_source, prefixed,
+    CaptureIndex, GlobOptions, anchored, expand_aliases_as_text, glob_to_regex_source,
+    literal_glob, prefixed,
 };
 use goodbones_core::modules::manifest::domain::lower::{
-    ProbeLanguage, Thrown, convention_source, expand_aliases, lower_manifest,
+    ProbeLanguage, Thrown, convention_source, lower_manifest,
 };
 use goodbones_core::modules::manifest::domain::manifest::{
     Manifest, ResolveConfig, decode_manifest_tree,
@@ -47,9 +49,12 @@ pub fn end_state_objective_id(family: &str) -> String {
 /// What the lowering is handed of the rest of the manifest and the host.
 pub struct LowerContext<'c> {
     pub aliases: &'c IndexMap<String, String>,
+    pub filters: Option<&'c FilterTables>,
     pub resolve: &'c ResolveConfig,
     pub scopes: &'c [ResolveScope],
     pub languages: &'c [ProbeLanguage],
+    /// Whether an end state is known to report, as it is before it is lowered for a sector.
+    pub is_shown: bool,
 }
 
 fn spec_leaf_terms(detector: &Value) -> Vec<String> {
@@ -66,7 +71,8 @@ fn spec_leaf_terms(detector: &Value) -> Vec<String> {
         .map_or_default(|one| one.keys().cloned().collect())
 }
 
-/// A sector-relative tree lowered for one sector: every `~/` becomes the sector's root, and an
+/// A sector-relative tree lowered for one sector: every `~/` becomes the sector's root, which is a
+/// path and no glob, so that the `[slug]` in it is that folder and not a class. An
 /// allow entry `{ sector, via }` becomes that sector's `via` path for each sector it selects.
 pub fn lower_end_state(
     tree: &Value,
@@ -75,7 +81,18 @@ pub fn lower_end_state(
     context: &LowerContext<'_>,
     aliases: &IndexMap<String, String>,
 ) -> Result<LoweredRules, Thrown> {
-    let rebased = rebase_end_state(tree, root, sectors);
+    let sectors: Vec<(String, String)> = sectors
+        .iter()
+        .map(|(name, root)| (name.clone(), literal_glob(root)))
+        .collect();
+    if root.contains(['{', '}'])
+        && let Some((key, path)) = asked_in_the_sector(tree, "")
+    {
+        return Err(Thrown(format!(
+            "an entry of the end state names the file \"{path}\", and the folder \"{root}\" has a brace in its path, which `{key}` would read as a capture. Rename the folder, or leave it out of the perimeter."
+        )));
+    }
+    let rebased = rebase_end_state(tree, root, &sectors);
     let decoded = decode_manifest_tree(&rebased).map_err(|failure| {
         Thrown(format!(
             "the endState does not decode as a tree:\n{failure}"
@@ -89,9 +106,25 @@ pub fn lower_end_state(
         graph: None,
         limits: None,
         aliases: Some(aliases.clone()),
+        filters: context.filters.cloned(),
         tree: decoded,
     };
-    lower_manifest(&manifest, context.scopes, context.languages, &[])
+    let mut lowered = lower_manifest(
+        &manifest,
+        context.scopes,
+        context.languages,
+        &[],
+        context.is_shown,
+    )?;
+    let mut folders = lowered.structure.folders.iter();
+    if let Some(strict) = folders.find(|one| one.strict.is_some()) {
+        let folder = strict.name.strip_suffix("layout").unwrap_or(&strict.name);
+        let refusal = format!(
+            "\"~{folder}\" is `layout: strict`, and a campaign sees only the files of its own walk, so one that is no source would pass unseen. Say `layout: closed`, or see https://github.com/dataquail/goodbones/issues/385."
+        );
+        lowered.refusals.push(refusal);
+    }
+    Ok(lowered)
 }
 
 fn rebase_glob(glob: &str, root: &str) -> String {
@@ -104,8 +137,34 @@ fn rebase_glob(glob: &str, root: &str) -> String {
     }
 }
 
-fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> Value {
-    fn walk(value: &Value, key: &str, root: &str, sectors: &[(String, String)]) -> Value {
+/// Whether what a key holds is a path and no glob: what an entry of `requires` asks for, and the file of
+/// a `listedIn`.
+fn holds_a_path(key: &str) -> bool {
+    matches!(key, "paths" | "file")
+}
+
+/// The first path in the sector that an entry names, and the key it is under.
+fn asked_in_the_sector<'t>(value: &'t Value, key: &'t str) -> Option<(&'t str, &'t str)> {
+    match value {
+        Value::Array(items) => items.iter().find_map(|one| asked_in_the_sector(one, key)),
+        Value::Object(object) => object
+            .iter()
+            .find_map(|(key, one)| asked_in_the_sector(one, key)),
+        Value::String(text) => {
+            let is_in_it = text == "~" || text.starts_with("~/");
+            (holds_a_path(key) && is_in_it).then_some((key, text))
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => None,
+    }
+}
+
+fn rebase_end_state(tree: &Value, path: &str, sectors: &[(String, String)]) -> Value {
+    fn walk(
+        value: &Value,
+        key: &str,
+        (path, root): (&str, &str),
+        sectors: &[(String, String)],
+    ) -> Value {
         match value {
             Value::Array(items) => {
                 let mut out = Vec::new();
@@ -131,7 +190,7 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                         }
                         continue;
                     }
-                    out.push(walk(item, key, root, sectors));
+                    out.push(walk(item, key, (path, root), sectors));
                 }
                 Value::Array(out)
             }
@@ -143,15 +202,18 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                     } else {
                         child_key.clone()
                     };
-                    out.insert(renamed, walk(child, child_key, root, sectors));
+                    out.insert(renamed, walk(child, child_key, (path, root), sectors));
                 }
                 Value::Object(out)
             }
+            // A regular expression, and its flags, are about a text or a name, and no path.
+            Value::String(text) if key == "regex" || key == "flags" => Value::String(text.clone()),
+            Value::String(text) if holds_a_path(key) => Value::String(rebase_glob(text, path)),
             Value::String(text) => Value::String(rebase_glob(text, root)),
             other @ (Value::Null | Value::Bool(_) | Value::Number(_)) => other.clone(),
         }
     }
-    walk(tree, "", root, sectors)
+    walk(tree, "", (path, &literal_glob(path)), sectors)
 }
 
 fn end_state_families_of(
@@ -163,7 +225,8 @@ fn end_state_families_of(
     let structure = lowered.structure.roots.len()
         + lowered.structure.folders.len()
         + lowered.structure.parity.len()
-        + lowered.structure.naming.len();
+        + lowered.structure.naming.len()
+        + lowered.structure.lines.len();
     Ok(END_STATE_FAMILIES
         .iter()
         .copied()
@@ -239,15 +302,11 @@ impl Lowering<'_, '_> {
 
     fn source(&self, glob: &str, aliased: bool) -> Result<String, Thrown> {
         let expanded = if aliased {
-            expand_aliases(glob, self.context.aliases)
+            expand_aliases_as_text(glob, self.context.aliases)
         } else {
             glob.to_owned()
         };
-        let options = GlobOptions {
-            declaring: false,
-            next_group: 1,
-            capturing: false,
-        };
+        let options = GlobOptions::referring(1);
         Ok(glob_to_regex_source(&expanded, &CaptureIndex::new(), options)?.source)
     }
 
@@ -660,7 +719,41 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
     }
 }
 
-fn phase_definition(phase: &PhaseRule, objectives: &[ObjectiveRule]) -> Value {
+/// The tables of the manifest's `filters` that an end state names: they say what it asks, and are
+/// written outside of it.
+fn tables_named_in(end_state: &Value, tables: &FilterTables) -> Option<Value> {
+    fn is_named(value: &Value, name: &str) -> bool {
+        let in_text = |text: &str| {
+            text.split('{').skip(1).any(|one| {
+                let inside = one.split_once('}').map(|(inside, _)| inside);
+                let filter = inside.and_then(|one| one.split_once('|'));
+                filter.is_some_and(|(_, filter)| filter == name)
+            })
+        };
+        match value {
+            Value::String(_) => value.as_str().is_some_and(in_text),
+            Value::Array(items) => items.iter().any(|one| is_named(one, name)),
+            Value::Object(fields) => fields.iter().any(|(_, one)| is_named(one, name)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+    let named: Vec<(&str, Option<Value>)> = tables
+        .iter()
+        .filter(|(name, _)| is_named(end_state, name))
+        .map(|(name, table)| {
+            let entries = table.iter();
+            let entries = entries.map(|(from, to)| (from.as_str(), Some(string(to))));
+            (name.as_str(), Some(object(entries.collect())))
+        })
+        .collect();
+    (!named.is_empty()).then(|| object(named))
+}
+
+fn phase_definition(
+    phase: &PhaseRule,
+    objectives: &[ObjectiveRule],
+    tables: Option<&FilterTables>,
+) -> Value {
     let mut grows = phase.grows.clone();
     if let Some(grows) = grows.as_mut() {
         grows.sort_by(|left, right| compare_utf16(left, right));
@@ -740,6 +833,13 @@ fn phase_definition(phase: &PhaseRule, objectives: &[ObjectiveRule]) -> Value {
         (
             "endState",
             Some(phase.end_state.clone().unwrap_or(Value::Null)),
+        ),
+        (
+            "filters",
+            phase
+                .end_state
+                .as_ref()
+                .and_then(|one| tables_named_in(one, tables?)),
         ),
         ("grows", grows.as_deref().map(strings)),
         ("objectives", Some(Value::Array(listed))),
@@ -1040,7 +1140,7 @@ fn lower_campaign(
 
     let definitions: Vec<Value> = phases
         .iter()
-        .map(|phase| phase_definition(phase, &objectives))
+        .map(|phase| phase_definition(phase, &objectives, lowering.context.filters))
         .collect();
     for (phase, definition) in phases.iter_mut().zip(definitions) {
         phase.hash = digest(&definition);

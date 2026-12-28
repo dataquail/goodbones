@@ -1,10 +1,13 @@
 //! `check`'s text and `--json` (`check.command.ts`).
 
+use std::collections::BTreeSet;
+
 use goodbones_campaigns::presentation::campaign_reports::{PresentedHit, render_campaign_reports};
 use goodbones_core::kernel::violation::ViolationKind;
 use goodbones_core::modules::policy::domain::conformance::{ConformanceMeasure, Excess};
 use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
 use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
+use goodbones_core::modules::policy::domain::unread::{unread_line, ways_out};
 
 use crate::domain::CliFailure;
 use crate::domain::text::{count, count_s, describe, number, percent};
@@ -34,7 +37,10 @@ pub(crate) fn measure_name(measure: ConformanceMeasure) -> &'static str {
 fn measure_nouns(measure: ConformanceMeasure) -> (&'static str, &'static str) {
     match measure {
         ConformanceMeasure::Residue => ("file no family reaches", "files no family reaches"),
-        ConformanceMeasure::Vacant => ("node no file is under", "nodes no file is under"),
+        ConformanceMeasure::Vacant => (
+            "node, graph pattern or entry of requires, members or surface that selects no file",
+            "nodes, graph patterns or entries of requires, members or surface that select no file",
+        ),
         ConformanceMeasure::Slack => (
             "allowance nothing imports through",
             "allowances nothing imports through",
@@ -81,6 +87,8 @@ pub(crate) fn failure_of(checked: &Checked) -> Option<CliFailure> {
     let report = &outcome.report;
     let sentence = if !report.unparsed.is_empty() {
         "files could not be parsed"
+    } else if !report.unread.is_empty() {
+        "files under a rule that no pack reads"
     } else if !report.stale.is_empty() {
         "stale baseline entries"
     } else if let Some(failure) = checked.campaign_failures.first() {
@@ -156,10 +164,30 @@ pub(crate) fn render_text(checked: &Checked) -> String {
     if !report.unparsed.is_empty() {
         out.push(String::new());
         out.push(format!(
-            "goodbones could not parse {}, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:",
+            "goodbones could not parse {}, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead, and out of the rules of the nodes over it:",
             count_s(report.unparsed.len(), "file")
         ));
-        out.extend(report.unparsed.iter().map(|file| format!("  {file}")));
+        out.extend(report.unparsed.iter().map(|file| {
+            checked.handed_wrong.get(file).map_or_else(
+                || format!("  {file}"),
+                |why| format!("  {file}: {why}. Put a scope of its language before that one"),
+            )
+        }));
+    }
+    if !report.unread.is_empty() {
+        let files: BTreeSet<&String> = report.unread.iter().flat_map(|one| &one.files).collect();
+        out.push(String::new());
+        out.push(format!(
+            "no pack reads {} that a node states a rule over, so the rule judged nothing there. {}",
+            count_s(files.len(), "file"),
+            ways_out(&report.unread)
+        ));
+        out.extend(
+            report
+                .unread
+                .iter()
+                .map(|one| format!("  {}", unread_line(one))),
+        );
     }
     // The ratchet: a fixed violation must leave the baseline, or the floor never rises.
     if !report.stale.is_empty() {

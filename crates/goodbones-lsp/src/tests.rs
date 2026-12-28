@@ -29,7 +29,9 @@ use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
     ReportedCampaigns, report_campaigns_use_case,
 };
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
-use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
+use goodbones_core::infrastructure::{
+    FileSystemLive, list_entries, list_source_files, list_unreached_files,
+};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
@@ -39,6 +41,7 @@ use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifes
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsCache, evaluate_tree_use_case,
 };
@@ -53,7 +56,7 @@ use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     CodeActionOrCommand, Diagnostic, DiagnosticSeverity, FileChangeType, GotoDefinitionResponse,
-    Hover, HoverContents, PublishDiagnosticsParams,
+    Hover, HoverContents, Position, PublishDiagnosticsParams, Range,
 };
 use serde_json::{Value, json};
 
@@ -233,9 +236,20 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         CollectOptions::default(),
     )
     .unwrap();
+    let unreached = list_unreached_files(root, roots, policy.walked_for_unread()).unwrap();
+    evaluated.findings.unread = policy.unread_among(
+        evaluated.files.iter().chain(&unreached),
+        &evaluated.findings.unparsed,
+    );
+    let entries = list_entries(root, roots, &policy.structure.strict_folders(), &|folder| {
+        policy.structure.refuses_unentered(folder)
+    })
+    .unwrap();
+    let strays = evaluate_entries_use_case(&policy, &entries.found, &evaluated.files);
+    evaluated.findings.violations.extend(strays);
     if let Some(cargo) = cargo_of(&policy) {
         let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
-        evaluated.findings.violations.extend(found);
+        evaluated.findings.violations.extend(found.violations);
     }
 
     let family = policy
@@ -256,6 +270,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         },
         &Readers {
             text_of: &|file| cache.text_of(file),
+            as_is_of: &|file| cache.text_of(file),
             facts_of: &|file| cache.facts_of(file),
             is_unparsed: &|file| cache.is_unparsed(file),
             is_unsure: &|file| cache.is_unsure(file),
@@ -322,6 +337,7 @@ fn keyed_as_diagnostics(
     assert_eq!(
         ratchets.len(),
         outcome.report.stale.len()
+            + outcome.report.unread.len()
             + outcome.shortfalls.len()
             + outcome.overruns.len()
             + outcome.excesses.len()
@@ -330,7 +346,7 @@ fn keyed_as_diagnostics(
     out.extend(ratchets.into_iter().map(|one| {
         let file = match one.place {
             Place::Baseline(_) => baseline.clone().unwrap(),
-            Place::Manifest(_) => config_path.to_owned(),
+            Place::Manifest(_) | Place::Rule(_) => config_path.to_owned(),
         };
         (file, one.key)
     }));
@@ -657,6 +673,29 @@ fn publishes_what_check_reports_over_every_family() {
             broken
                 .iter()
                 .any(|one| one.severity == Some(DiagnosticSeverity::WARNING))
+        );
+    });
+}
+
+#[test]
+fn a_name_on_a_file_key_is_published_as_check_reports_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/ports/:\n    layout: open\n    name: { regex: \"^[a-z.]+$\", whole: true }\n    children:\n      \"*.repository.ts\": { name: PascalCase }\n      \"stray.ts\": { name: off }\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/ports/thing.repository.ts");
+        assert!(
+            shown[0]
+                .message
+                .starts_with("[src-ports/*.repository.ts/naming]")
         );
     });
 }
@@ -1129,6 +1168,97 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
     });
 }
 
+#[test]
+fn a_file_that_owes_another_is_shown_with_the_entry_that_asks_for_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/:\n    layout: open\n    requires:\n\
+         \x20     - { message: A port owes a page., files: \"ports/{port}.repository.ts\", paths: [\"docs/{port}.md\"] }\n\
+         \x20     - { id: adapter, message: A port owes its adapter., files: \"ports/{port}.repository.ts\", paths: [\"{dir}/{port}-live.ts\"] }\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let port = "src/ports/thing.repository.ts";
+        let mut stated: Vec<(String, u32)> = client
+            .at(&root, port)
+            .iter()
+            .map(|one| {
+                let entry = &one.related_information.as_ref().unwrap()[0].location;
+                (one.message.clone(), entry.range.start.line)
+            })
+            .collect();
+        stated.sort();
+        assert!(stated[0].0.starts_with("[adapter]"), "{stated:?}");
+        assert!(stated[1].0.starts_with("[src/requires-0]"), "{stated:?}");
+        assert_eq!((stated[0].1, stated[1].1), (6, 5));
+
+        let hover = client.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": Client::uri(&root, port) }, "position": { "line": 0, "character": 25 } }),
+        );
+        let hover: Hover = serde_json::from_value(hover.response_result.unwrap()).unwrap();
+        let HoverContents::Markup(markup) = hover.contents else {
+            panic!("markdown")
+        };
+        assert!(
+            markup
+                .value
+                .contains("- `src/ports/thing-live.ts`, by `adapter`: A port owes its adapter."),
+            "{}",
+            markup.value
+        );
+
+        // The adapter appears, and the finding goes.
+        write(&root, "src/ports/thing-live.ts", "export {};\n");
+        watched(
+            client,
+            &root,
+            "src/ports/thing-live.ts",
+            FileChangeType::CREATED,
+        );
+        client.sync();
+        assert_eq!(client.at(&root, port).len(), 1);
+    });
+}
+
+#[test]
+fn entries_that_share_an_id_are_one_finding_shown_at_each_site_with_the_entry_that_made_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/:\n    layout: open\n    members:\n\
+         \x20     - { id: no-hooks, message: No hooks., subject: calls, match: \"zz*\" }\n\
+         \x20     - { id: no-hooks, message: No hooks., subject: calls, match: \"use*\" }\n",
+    );
+    write(
+        &root,
+        "src/thing.view.ts",
+        "import { useState } from \"./pure/react.ts\";\nexport const V = () => useState();\n\nexport const W = () => useState();\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/thing.view.ts");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [1, 3]);
+        for one in shown {
+            let stated = &one.related_information.as_ref().unwrap()[0].location;
+            assert_eq!(stated.range.start.line, 6, "the entry that matches");
+        }
+    });
+}
+
 pub(crate) fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
     client
         .at(root, file)
@@ -1222,6 +1352,224 @@ fn a_site_the_rule_does_not_report_is_not_where_its_finding_is_shown() {
 }
 
 #[test]
+fn a_name_built_from_a_capture_is_shown_at_the_site_that_breaks_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  \"src/{module}/\":\n    layout: open\n    surface:\n\
+         \x20     - { id: root, message: \"Not `{name}`.\", match: \"*Root\", allow: \"{module|pascal}Root\" }\n\
+         \x20   members:\n\
+         \x20     - { id: reset, message: No resets., subject: calls, match: \"{module|camel}Reset\" }\n",
+    );
+    write(
+        &root,
+        "src/todo_item/root.ts",
+        "declare const f: () => void;\nexport class TodoItemRoot {}\nexport class TagRoot {}\nexport const otherReset = f, todoItemReset = f;\notherReset();\ntodoItemReset();\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/todo_item/root.ts");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [2, 5]);
+    });
+}
+
+#[test]
+fn an_item_and_a_name_in_test_code_are_shown_where_they_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    surface:\n\
+         \x20     - { id: only-uses, message: \"Not `{name}`.\", itemsNot: [use], tests: true }\n\
+         \x20   members:\n\
+         \x20     - { id: no-calls, message: No calls., subject: calls, kinds: [method], tests: true }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "pub use std::fmt;\n\nimpl Zz {}\n#[cfg(test)]\nmod tests {\n    fn f() {\n        g();\n        x.h();\n    }\n}\n",
+    );
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 3, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/lib.rs");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [2, 4, 7]);
+    });
+}
+
+#[test]
+fn a_keyword_and_an_attribute_are_shown_where_they_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    members:\n\
+         \x20     - { id: no-unsafe, message: No., subject: keywords, match: unsafe, tests: true }\n\
+         \x20     - { id: doc-alone, message: No., subject: attributes, allow: doc, files: \"*.rs\", except: src/main.rs }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "/// Doc.\n#[a::b]\nfn f() {}\nmacro_rules! m {\n    () => { unsafe {} };\n}\n",
+    );
+    write(&root, "src/main.rs", "#[a]\nfn main() {}\n");
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/lib.rs");
+        let mut starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [(1, 2), (4, 12)]);
+    });
+}
+
+#[test]
+fn a_denied_name_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\\\\.rs$\", language: rust }, { files: \"\\\\.ts$\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  \"rs/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: io, message: No., builtin: [std], symbols: [\"fs::**\", \"time::Instant::now\"] }\n\
+         \x20 \"ts/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: node, message: No., builtin: [\"node:fs\"], symbols: [readFile] }\n",
+    );
+    write(&root, "tsconfig.json", "{}");
+    write(
+        &root,
+        "Cargo.toml",
+        "[package]\nname = \"a\"\n[lib]\npath = \"rs/lib.rs\"\n",
+    );
+    write(
+        &root,
+        "rs/lib.rs",
+        "use std::{fmt, time};\nfn f() {\n    time::Instant::now();\n    std::fs::read(\"\");\n}\n",
+    );
+    write(
+        &root,
+        "ts/a.ts",
+        "import { writeFile, readFile } from \"node:fs\";\nimport \"node:fs\";\n",
+    );
+    let expected = expected(&root, &owned(&["rs", "ts"]));
+    assert_eq!(expected.len(), 4, "{expected:?}");
+    serve(&root, &["rs", "ts"], |client| {
+        assert_eq!(client.published(), expected);
+        let starts = |file: &str| {
+            let shown = client.at(&root, file);
+            let starts = shown.iter().map(|one| one.range.start);
+            let mut starts: Vec<(u32, u32)> = starts.map(|one| (one.line, one.character)).collect();
+            starts.sort_unstable();
+            starts
+        };
+        assert_eq!(starts("rs/lib.rs"), [(2, 4), (3, 4)]);
+        assert_eq!(starts("ts/a.ts"), [(0, 20), (1, 0)]);
+    });
+}
+
+#[test]
+fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"app/\":\n    layout: open\n\
+         \x20   members: [{ id: one-host, message: No., subject: cfg, match: target_os }]\n\
+         \x20   cargo: { cfg: [{ id: one-host, message: No., forbid: [target_os] }] }\n",
+    );
+    write(&root, "Cargo.toml", "[workspace]\nmembers = [\"app\"]\n");
+    write(
+        &root,
+        "app/Cargo.toml",
+        "[package]\nname = \"a\"\n\n[target.'cfg(target_os = \"x\")'.dependencies]\n",
+    );
+    write(
+        &root,
+        "app/src/lib.rs",
+        "#[cfg(not(target_os = \"x\"))]\nfn f() {}\n",
+    );
+    let expected = expected(&root, &owned(&["app"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["app"], |client| {
+        assert_eq!(client.published(), expected);
+        for (file, start) in [("app/src/lib.rs", (0, 10)), ("app/Cargo.toml", (3, 0))] {
+            let shown = client.at(&root, file);
+            let starts: Vec<(u32, u32)> = shown
+                .iter()
+                .map(|one| (one.range.start.line, one.range.start.character))
+                .collect();
+            assert_eq!(starts, [start], "{file}");
+        }
+    });
+}
+
+#[test]
+fn an_orphan_goes_as_its_mod_is_typed_and_as_a_cargo_toml_makes_it_a_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         graph: { orphans: [{ name: declared, message: No., within: \"a/**\", buildTargets: true }] }\n\
+         tree: { \"a/\": { layout: open, children: {} } }\n",
+    );
+    let package = "[package]\nname = \"a\"\nedition = \"2024\"\n";
+    write(&root, "Cargo.toml", "[workspace]\nmembers = [\"a\"]\n");
+    write(&root, "a/Cargo.toml", package);
+    write(&root, "a/src/lib.rs", "");
+    write(&root, "a/src/x.rs", "fn main() {}\n");
+    let roots = owned(&["a"]);
+    assert_eq!(expected(&root, &roots).len(), 1);
+    serve(&root, &["a"], |client| {
+        let orphans = |client: &mut Client| {
+            client.sync();
+            client.at(&root, "a/src/x.rs").len()
+        };
+        assert_eq!(client.published(), expected(&root, &roots));
+        assert_eq!(orphans(client), 1);
+
+        let lib = Client::uri(&root, "a/src/lib.rs");
+        opened(client, &lib, "mod x;\n");
+        assert_eq!(orphans(client), 0);
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": lib } }),
+        );
+        assert_eq!(orphans(client), 1);
+
+        let bin = "[[bin]]\nname = \"x\"\npath = \"src/x.rs\"\n";
+        write(&root, "a/Cargo.toml", &format!("{package}{bin}"));
+        watched(client, &root, "a/Cargo.toml", FileChangeType::CHANGED);
+        assert_eq!(orphans(client), 0);
+        assert_eq!(client.published(), expected(&root, &roots));
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);
@@ -1298,6 +1646,51 @@ fn a_stray_javascript_file_is_judged_until_git_leaves_it_out() {
             assert_eq!(is_judged(client), expects, "{ignored}");
             assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
         }
+    });
+}
+
+#[test]
+fn a_file_no_pack_reads_is_shown_on_the_rule_stated_over_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let file = "src/pure/native.rs";
+    write(&root, file, "pub fn native() {}\n");
+    serve(&root, &ROOTS, |client| {
+        let unread = |client: &Client| -> Vec<Diagnostic> {
+            let all = client.at(&root, "architecture.yaml").iter();
+            all.filter(|one| one.message.contains(file))
+                .cloned()
+                .collect()
+        };
+        let shown = unread(client);
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert!(shown[0].message.contains("under src/imports"));
+        let line = MANIFEST
+            .lines()
+            .position(|one| one == "      message: src/ may reach only itself.")
+            .unwrap();
+        // The rule is the node's, and its `imports` begins the line above.
+        assert!(shown[0].range.start.line as usize <= line);
+        assert!(shown[0].range.start.line > 0);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        std::fs::remove_file(root.join(file)).unwrap();
+        watched(client, &root, file, FileChangeType::DELETED);
+        client.sync();
+        assert!(unread(client).is_empty());
+
+        write(&root, file, "pub fn native() {}\n");
+        watched(client, &root, file, FileChangeType::CREATED);
+        client.sync();
+        assert_eq!(unread(client).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        // Generated, as far as this manifest can tell.
+        write(&root, ".gitignore", "*.rs\n");
+        watched(client, &root, ".gitignore", FileChangeType::CHANGED);
+        client.sync();
+        assert!(unread(client).is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
     });
 }
 
@@ -1420,5 +1813,574 @@ fn a_uri_with_raw_brackets_names_its_file() {
         opened(client, &raw, "export const named = 1;\n");
         client.sync();
         assert_eq!(client.at(&root, "src/[slug].view.ts").len(), 1);
+    });
+}
+
+/// A ceiling on lines, and a file that no pack walks, which each module owes with some text in it.
+const TEXTS: &str = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 2 }]
+    requires:
+      - { id: says-why, message: Say why., files: "{m}/index.ts", paths: ["{dir}/WHY.md"], content: { regex: "^because", flags: i } }
+"#;
+
+fn texts() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "architecture.yaml", TEXTS);
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/a/index.ts", "export const a = 1;\n");
+    write(root, "src/a/WHY.md", "Because.\n");
+    dir
+}
+
+#[test]
+fn a_file_over_its_ceiling_is_shown_on_the_first_line_past_it_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let file = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        let uri = Client::uri(&root, file);
+        opened(
+            client,
+            &uri,
+            "const a = 1;\nconst b = 2;\nconst c = 3;\n// d\n",
+        );
+        client.sync();
+        let shown = client.at(&root, file);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(
+            shown[0].range,
+            Range::new(Position::new(2, 0), Position::new(2, 12))
+        );
+        assert!(
+            shown[0]
+                .message
+                .contains("Split it. (4 lines, and the most is 2)"),
+            "{}",
+            shown[0].message
+        );
+        opened(client, &uri, "const a = 1;\nconst b = 2;\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+    });
+}
+
+#[test]
+fn a_required_file_that_no_pack_walks_is_followed_on_the_disk_and_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let why = "src/a/WHY.md";
+    let index = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        // Only its appearing and its going are heard of without this.
+        let patterns = client.registered["goodbones-campaign-files"]["watchers"].to_string();
+        assert!(patterns.contains("**/*.md"), "{patterns}");
+
+        write(&root, why, "No reason.\n");
+        watched(client, &root, why, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+
+        let uri = Client::uri(&root, why);
+        opened(client, &uri, "because I say so\n");
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+
+        std::fs::remove_file(root.join(why)).unwrap();
+        watched(client, &root, why, FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        assert_eq!(client.at(&root, index).len(), 1);
+        write(&root, why, "Because.\n");
+        watched(client, &root, why, FileChangeType::CREATED);
+        client.sync();
+        assert!(client.published().is_empty(), "{:?}", client.published());
+    });
+}
+
+/// Two messages, whose groups are outside the root that is walked.
+fn groups() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = r#"resolve: { scopes: [{ files: "", language: rust }], unresolved: off }
+tree:
+  src/:
+    layout: open
+    members:
+      - { id: listed, message: Lost., files: "{side}/**", subject: implementations, in: Message, listedIn: { file: "lists/{side}.rs", subject: macroNames, in: "*_group" } }
+"#;
+    write(dir.path(), "architecture.yaml", manifest);
+    write(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"a\"\nedition = \"2024\"\n",
+    );
+    write(dir.path(), "src/lib.rs", "");
+    write(
+        dir.path(),
+        "src/s/a.rs",
+        "struct A;\nimpl Message for A {}\n",
+    );
+    write(dir.path(), "lists/s.rs", "my_group! { A }\n");
+    dir
+}
+
+#[test]
+fn a_list_outside_the_walk_is_followed_on_the_disk_and_as_it_is_typed() {
+    let dir = groups();
+    let root = root_of(&dir);
+    let (list, file) = ("lists/s.rs", "src/s/a.rs");
+    let roots = owned(&["src"]);
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+
+        write(&root, list, "my_group! { B }\n");
+        watched(client, &root, list, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.published(), expected(&root, &roots));
+        let shown = client.at(&root, file);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].range.start.line, 1);
+        assert!(shown[0].message.contains("(lists/s.rs does not list it)"));
+
+        let uri = Client::uri(&root, list);
+        opened(client, &uri, "my_group! { B, A }\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        // What does not parse as it is typed lists what it last did.
+        opened(client, &uri, "my_group! { B, A, \n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        opened(client, &uri, "my_group! { B, }\n");
+        client.sync();
+        assert_eq!(client.at(&root, file).len(), 1);
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, file).len(), 1);
+
+        // Saved as it does not parse, and closed: it is what the disk says, as `check` reads it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        write(&root, list, "my_group! { A\n");
+        watched(client, &root, list, FileChangeType::CHANGED);
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        assert_eq!(client.published(), expected(&root, &roots));
+
+        // Nor is what it last listed kept where it is opened again before anything asks for it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+
+        std::fs::remove_file(root.join(list)).unwrap();
+        watched(client, &root, list, FileChangeType::DELETED);
+        client.sync();
+        assert!(
+            client.at(&root, file)[0]
+                .message
+                .contains("there is no lists/s.rs")
+        );
+        assert_eq!(client.published(), expected(&root, &roots));
+        write(&root, list, "my_group! { A }\n");
+        watched(client, &root, list, FileChangeType::CREATED);
+        client.sync();
+        assert!(client.published().is_empty(), "{:?}", client.published());
+    });
+}
+
+#[test]
+fn an_end_state_reads_a_required_file_that_no_pack_walks() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: open } }
+campaigns:
+  explained:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState:
+      "~/":
+        layout: open
+        requires: [{ message: Say why., files: index.ts, paths: ["~/WHY.md"], content: { regex: "^because", flags: i } }]
+"#;
+    write(&root, "architecture.yaml", manifest);
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        write(&root, "src/a/WHY.md", "No reason.\n");
+        watched(client, &root, "src/a/WHY.md", FileChangeType::CHANGED);
+        client.sync();
+        assert!(!client.published().is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+    });
+}
+
+#[test]
+fn a_file_of_any_ending_is_shown_as_it_comes_to_a_strict_folder_and_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {}, "part/": {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/first.md", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            for file in files {
+                assert_eq!(client.at(&root, file).len(), 1, "{file}");
+            }
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/first.md"]);
+        for file in ["src/notes.md", "src/part/deep/.hidden", "src/dist/x.bin"] {
+            write(&root, file, "");
+            watched(client, &root, file, FileChangeType::CREATED);
+        }
+        // What is in a folder no walk enters is one finding, on the folder.
+        let shown = [
+            "src/first.md",
+            "src/notes.md",
+            "src/part/deep/.hidden",
+            "src/dist",
+        ];
+        agrees(client, &shown);
+
+        write(&root, ".gitignore", "*.md\n");
+        watched(client, &root, ".gitignore", FileChangeType::CREATED);
+        agrees(client, &["src/part/deep/.hidden", "src/dist"]);
+
+        std::fs::remove_file(root.join("src/part/deep/.hidden")).unwrap();
+        watched(
+            client,
+            &root,
+            "src/part/deep/.hidden",
+            FileChangeType::DELETED,
+        );
+        std::fs::remove_file(root.join("src/dist/x.bin")).unwrap();
+        watched(client, &root, "src/dist/x.bin", FileChangeType::DELETED);
+        agrees(client, &[]);
+    });
+}
+
+#[test]
+fn the_hover_says_what_a_file_owes_with_which_text_and_how_long_it_may_be() {
+    let dir = texts();
+    let root = root_of(&dir);
+    serve(&root, &["src"], |client| {
+        let mut hover = |file: &str| {
+            let uri = Client::uri(&root, file);
+            let answer = client.request(
+                "textDocument/hover",
+                json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
+            );
+            answer.response_result.unwrap().to_string()
+        };
+        let index = hover("src/a/index.ts");
+        for said in [
+            "- `src/a/WHY.md`, with `/^because/i` in it, by `says-why`: Say why.",
+            "**Has at most**\\n\\n- 2 lines, by `short`: Split it.",
+        ] {
+            assert!(index.contains(said), "{index}");
+        }
+    });
+}
+
+/// A file is as long as it stands, whatever its facts are still of.
+#[test]
+fn a_text_that_does_not_parse_is_judged_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let asked = r#"paths: ["{dir}/WHY.md"]"#;
+    let itself = TEXTS.replace(asked, r#"paths: ["{dir}/{base}.ts"]"#);
+    write(&root, "architecture.yaml", &itself);
+    let file = "src/a/index.ts";
+    write(&root, file, "because = 1;\n");
+    serve(&root, &["src"], |client| {
+        let codes = |client: &Client| {
+            let shown = client.at(&root, file);
+            let mut said: Vec<String> = shown.iter().map(|one| one.message.clone()).collect();
+            said.sort();
+            said
+        };
+        assert_eq!(codes(client), Vec::<String>::new());
+        let uri = Client::uri(&root, file);
+        opened(client, &uri, "because = (\n1\n2\n3\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[short] Split it. (4 lines, and the most is 2)"]
+        );
+        let range = client.at(&root, file)[0].range;
+        assert_eq!(range, Range::new(Position::new(2, 0), Position::new(2, 1)));
+        opened(client, &uri, "no = (\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[says-why] Say why. (src/a/index.ts asks it for /^because/i)"]
+        );
+        opened(client, &uri, "because = (\n");
+        client.sync();
+        assert_eq!(codes(client), Vec::<String>::new());
+    });
+}
+
+/// The end state of a campaign reads the same text as the tree does.
+#[test]
+fn an_end_state_judges_a_text_that_does_not_parse_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: Split it.
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState: { "~/": { layout: open, lines: [{ id: short, message: m, max: 2 }] } }
+"#,
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "export {};\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let is_long = |client: &Client| {
+            let shown = client.at(&root, file);
+            shown.iter().any(|one| one.message.contains("4 lines"))
+        };
+        assert!(!is_long(client));
+        opened(client, &uri, "x = (\n1\n2\n3\n");
+        client.sync();
+        assert!(is_long(client), "{:?}", client.at(&root, file));
+        opened(client, &uri, "x = (\n");
+        client.sync();
+        assert!(!is_long(client));
+    });
+}
+
+/// The server holds the facts of a file by its text, and those it read without the strings are of no
+/// use to a rule that asks for them.
+#[test]
+fn a_rule_over_strings_that_comes_with_a_reload_is_shown_at_each_string() {
+    const OPEN: &str = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\ntree:\n  src/:\n    layout: open\n";
+    let rule = r#"    members: [{ message: "Not {name}.", subject: literals, extract: { find: { regex: "@(?<who>[a-z]+)", as: "@{who}" } }, probe: { source: "const A: &str = \"@zz\";", name: "@zz" } }]
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(&root, "architecture.yaml", OPEN);
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "const A: &str = \"é @cd @cd\n  @ef\";\n#[a(\"@cd\")]\nstruct S;\nfn f() { g(\"none\") }\n",
+    );
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        write(&root, "architecture.yaml", &format!("{OPEN}{rule}"));
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        let shown = client.at(&root, "src/lib.rs");
+        let mut ranges: Vec<_> = shown
+            .iter()
+            .map(|one| {
+                let (start, end) = (one.range.start, one.range.end);
+                let is_of_cd = one.message.contains("@cd");
+                assert!(is_of_cd || one.message.contains("@ef"), "{}", one.message);
+                let from = (start.line, start.character);
+                (is_of_cd, from, (end.line, end.character))
+            })
+            .collect();
+        ranges.sort_unstable();
+        let whole = ((0, 16), (1, 6));
+        assert_eq!(
+            ranges,
+            [
+                (false, whole.0, whole.1),
+                (true, whole.0, whole.1),
+                (true, (2, 4), (2, 9)),
+            ]
+        );
+        write(&root, "architecture.yaml", OPEN);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert!(client.at(&root, "src/lib.rs").is_empty());
+    });
+}
+
+#[test]
+fn a_folder_no_walk_enters_is_followed_as_it_appears_goes_and_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/dist/x.bin", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            let shown = files.iter().map(|one| client.at(&root, one).len());
+            assert_eq!(shown.sum::<usize>(), files.len(), "{files:?}");
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/dist"]);
+        for (text, shown) in [("*\n", &[][..]), ("no\n", &["src/dist"]), ("*\n", &[])] {
+            write(&root, "src/dist/.gitignore", text);
+            watched(
+                client,
+                &root,
+                "src/dist/.gitignore",
+                FileChangeType::CREATED,
+            );
+            agrees(client, shown);
+        }
+
+        let package = "src/node_modules/p/x.txt";
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        let second = "src/node_modules/q.txt";
+        write(&root, second, "");
+        watched(client, &root, second, FileChangeType::CREATED);
+        std::fs::remove_file(root.join(package)).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &["src/node_modules"]);
+        // Emptied, its folders are still there, and git holds none.
+        std::fs::remove_file(root.join(second)).unwrap();
+        watched(client, &root, second, FileChangeType::DELETED);
+        agrees(client, &[]);
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        std::fs::remove_dir_all(root.join("src/node_modules")).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &[]);
+    });
+}
+
+/// What an objective says of the text alone, it says of the text as it stands: as `check` does once
+/// that is saved, and as the end state beside it does.
+#[test]
+fn an_objective_on_the_text_alone_reads_it_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives:
+      todo:
+        holdout: file
+        match: { content: { regex: TODO } }
+        probes: { fires: [{ path: src/a/x.ts, source: "// TODO" }] }
+      size: { measure: { lines: true }, direction: down }
+"#,
+    );
+    let at = "2026-12-01T00:00:00.000Z";
+    let ledger = |objective: &str, more: Value, sector: Value| {
+        let mut ledger = json!({
+            "version": 2, "campaign": "brief", "objective": objective, "created": at,
+            "sectors": { "src/a": sector }, "concessions": [],
+        });
+        let keys = more.as_object().unwrap().clone();
+        ledger.as_object_mut().unwrap().extend(keys);
+        let file = format!(".architecture-campaigns/brief/{objective}.json");
+        write(&root, &file, &ledger.to_string());
+    };
+    ledger(
+        "todo",
+        json!({}),
+        json!({ "entered": at, "initial": 1, "cleared": 0, "closed": 0, "lastCleared": at, "holdouts": ["index.ts"] }),
+    );
+    ledger(
+        "size",
+        json!({ "kind": "measure", "direction": "down" }),
+        json!({ "entered": at, "initial": 4, "recorded": 4, "improved": 0, "closed": null, "lastImproved": at }),
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "// TODO\nx();\ny();\nz();\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let said = |client: &Client| -> BTreeSet<String> {
+            let shown = client.at(&root, "architecture.yaml").iter();
+            shown.map(|one| one.message.clone()).collect()
+        };
+        let before = said(client);
+        opened(client, &uri, "x = [\n1,\n2,\n3,\n4,\n5,\n6,\n7,\n8]\n");
+        client.sync();
+        let parsed = said(client);
+        let says = |what: &str| parsed.iter().any(|one| one.contains(what));
+        assert!(says("measured 9") && says("no longer fire"), "{parsed:?}");
+        opened(client, &uri, "// TODO\nx();\ny();\nz();\n");
+        client.sync();
+        assert_eq!(said(client), before);
+        opened(client, &uri, "x = (\n1\n2\n3\n4\n5\n6\n7\n8\n");
+        client.sync();
+        let unparsed = said(client);
+        assert!(parsed.is_subset(&unparsed), "{unparsed:?}");
     });
 }

@@ -111,6 +111,7 @@ impl World<'_, '_> {
         CampaignInput {
             file: &one.file,
             text: &one.text,
+            as_is: &one.text,
             facts: &one.facts,
             resolver: &self.policy.resolver,
             file_system: self.file_system,

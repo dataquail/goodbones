@@ -41,9 +41,10 @@ pub struct Diff {
     pub base: Option<String>,
     /// The commit that names.
     pub against: String,
-    /// Repo-relative paths with the hunks in each. A deleted file is not here.
+    /// Repo-relative paths with the hunks in each: none in a file that only has another name. A
+    /// deleted file is not here.
     pub touched: HashMap<String, Vec<Hunk>>,
-    /// Sorted, as `added` is.
+    /// Sorted, as `added` is. The old name of a renamed file is here.
     pub deleted: Vec<String>,
     pub added: Vec<String>,
 }
@@ -129,15 +130,9 @@ fn header_path_of(sides: &str) -> Option<String> {
 
 /// What git may say of a file between its header and the name it now has.
 fn is_before_name(line: &str) -> bool {
-    [
-        "old mode ",
-        "new mode ",
-        "similarity index ",
-        "rename from ",
-        "copy from ",
-    ]
-    .iter()
-    .any(|one| line.starts_with(one))
+    ["old mode ", "new mode ", "similarity index ", "copy from "]
+        .iter()
+        .any(|one| line.starts_with(one))
 }
 
 /// `<digits>[,<digits>]` at the head of the text, and what follows it.
@@ -202,11 +197,17 @@ impl Diff {
                 }
                 return Err(unreadable(line));
             };
+            if let Some(name) = line.strip_prefix("rename from ") {
+                deleted.insert(path_of(name).ok_or_else(|| unreadable(line))?);
+                continue;
+            }
             let named = line
                 .strip_prefix("rename to ")
                 .or_else(|| line.strip_prefix("copy to "));
             if let Some(name) = named {
-                current = Some(path_of(name).ok_or_else(|| unreadable(line))?);
+                let name = path_of(name).ok_or_else(|| unreadable(line))?;
+                touched.entry(name.clone()).or_default();
+                current = Some(name);
                 continue;
             }
             let Some(file) = current.as_deref() else {
@@ -252,6 +253,8 @@ impl Diff {
             added.remove(file);
             deleted.remove(file);
         }
+        // A name that one rename leaves and another takes is there before and after.
+        deleted.retain(|file| !touched.contains_key(file));
         Ok(Self {
             touched,
             deleted: sorted_unique(deleted),
@@ -359,9 +362,14 @@ diff --git a/z.ts b/z.ts
         assert_eq!(diff.touched["plain2.ts"], [hunk(4, 4)]);
         assert_eq!(diff.touched["z.ts"], [hunk(1, 1)]);
         assert_eq!(diff.touched["b.ts"], [Hunk::WHOLE]);
-        assert!(!diff.touches("new.ts") && !diff.touches("mode.ts"));
-        assert_eq!(diff.touched.len(), 9);
-        assert_eq!(diff.deleted, ["gone.png", "gone.ts"]);
+        assert_eq!(diff.touched["new.ts"], []);
+        assert_eq!(diff.distance("new.ts", 1, 1), None);
+        assert!(!diff.touches("mode.ts"));
+        assert_eq!(diff.touched.len(), 10);
+        assert_eq!(
+            diff.deleted,
+            ["gone.png", "gone.ts", "old.ts", "plain.ts", "x b/y"]
+        );
         assert_eq!(diff.added, ["b.ts", "empty.ts"]);
 
         let from = |start, end| diff.distance("src/a b/c.ts", start, end);
@@ -369,6 +377,18 @@ diff --git a/z.ts b/z.ts
         assert_eq!(from(8, 8), Some(0));
         assert_eq!(from(12, 14), Some(3));
         assert_eq!(diff.distance("gone.ts", 1, 1), None);
+    }
+
+    #[test]
+    fn a_name_that_one_rename_leaves_and_another_takes_is_not_deleted() {
+        let moved = |from: &str, to: &str| {
+            format!(
+                "diff --git a/{from} b/{to}\nsimilarity index 100%\nrename from {from}\nrename to {to}\n"
+            )
+        };
+        let diff = Diff::parse(&(moved("a.ts", "b.ts") + &moved("b.ts", "c.ts"))).unwrap();
+        assert_eq!(diff.deleted, ["a.ts"]);
+        assert!(diff.touches("b.ts") && diff.touches("c.ts") && diff.added.is_empty());
     }
 
     #[test]

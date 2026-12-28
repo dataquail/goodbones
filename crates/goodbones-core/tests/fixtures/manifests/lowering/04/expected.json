@@ -66,14 +66,14 @@
           "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$"
         ],
         "toNot": [
-          "^pkg/src/platform(/.*)?"
+          "^pkg/src/platform(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "platform",
             "kind": "allow",
             "entry": "pkg/src/platform/**",
-            "pattern": "^pkg/src/platform(/.*)?"
+            "pattern": "^pkg/src/platform(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -85,7 +85,7 @@
           "to": "pkg/src/db/deep"
         },
         "from": "^pkg/src/platform/[^/]*\\.test\\.ts$",
-        "to": "^pkg/src/db(/.*)?"
+        "to": "^pkg/src/db(?:/.*|\\.[^/]*)?$"
       },
       {
         "name": "platform/*.integration.test.ts/imports",
@@ -96,21 +96,21 @@
         },
         "from": "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$",
         "toNot": [
-          "^pkg/src/platform(/.*)?",
-          "^pkg/src/db(/.*)?"
+          "^pkg/src/platform(?:/.*|\\.[^/]*)?$",
+          "^pkg/src/db(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "platform",
             "kind": "allow",
             "entry": "pkg/src/platform/**",
-            "pattern": "^pkg/src/platform(/.*)?"
+            "pattern": "^pkg/src/platform(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "platform/*.integration.test.ts",
             "kind": "allow",
             "entry": "pkg/src/db/**",
-            "pattern": "^pkg/src/db(/.*)?"
+            "pattern": "^pkg/src/db(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -127,14 +127,14 @@
           "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$"
         ],
         "toNot": [
-          "^pkg/src/platform(/.*)?"
+          "^pkg/src/platform(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "platform",
             "kind": "allow",
             "entry": "pkg/src/platform/**",
-            "pattern": "^pkg/src/platform(/.*)?"
+            "pattern": "^pkg/src/platform(?:/.*|\\.[^/]*)?$"
           }
         ]
       }

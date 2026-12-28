@@ -2,7 +2,7 @@
 //! read: a file named here need not exist.
 
 use crate::kernel::errors::{ConfigInvalid, LoadError};
-use crate::kernel::facts::{Binding, BindingKind};
+use crate::kernel::facts::{Binding, BindingKind, GLOB_IMPORT};
 use crate::kernel::manifest_path::Segment;
 use crate::kernel::paths;
 use crate::kernel::violation::Violation;
@@ -10,9 +10,12 @@ use crate::kernel::walked::is_never_walked;
 use crate::modules::expectations::domain::expectations::{
     Expectations, GraphExpectation, ImportExpectation, Target, Verdict,
 };
-use crate::modules::expectations::domain::judge::{Judgement, judge_graph, judge_import};
+use crate::modules::expectations::domain::judge::{
+    Judgement, judge_graph, judge_import, judges_the_names,
+};
 use crate::modules::manifest::domain::lower::expand_aliases;
-use crate::modules::policy::load::{LoadedPolicy, route_for};
+use crate::modules::manifest::domain::symbols::is_about_paths;
+use crate::modules::policy::load::{LoadedPolicy, Reading};
 use crate::ports::{Language, ModuleResolver};
 
 /// Which rules an expectation asks.
@@ -65,6 +68,19 @@ fn no_file(to: &str) -> Option<String> {
     })
 }
 
+/// Why no import pulls a symbol that is written so.
+fn symbol_refused(symbol: &str, reads_paths: bool, language: &str) -> Option<String> {
+    if !reads_paths && is_about_paths(symbol) {
+        return Some(format!(
+            "a {language} import names one name of its target, and no path below it"
+        ));
+    }
+    let named = symbol.strip_suffix(GLOB_IMPORT).unwrap_or(symbol);
+    (named != "*" && named.contains('*')).then(|| {
+        "it is the one name that is imported, and no pattern. `*` alone is the target's own namespace, and `\\*` at the end a glob import".to_owned()
+    })
+}
+
 impl<'a> Judge<'_, 'a> {
     /// A path is matched as it is written, so one that starts with an alias is a folder of that
     /// name, which is never the one that was meant.
@@ -91,18 +107,20 @@ impl<'a> Judge<'_, 'a> {
                 "{file} is in a folder the walk never enters: `check` judges it only when the root it is given is that folder or one inside it"
             ));
         }
-        let Some(route) = route_for(&self.policy.routes, file) else {
-            return Err(format!(
-                "no resolve scope of the manifest covers {file}, so no rule is ever asked about it"
-            ));
+        let language = match self.policy.reading_of(file) {
+            Reading::By(language) => language,
+            Reading::Uncovered => {
+                return Err(format!(
+                    "no resolve scope of the manifest covers {file}, so no rule is ever asked about it"
+                ));
+            }
+            Reading::HandedTo(language) => {
+                return Err(format!(
+                    "{file} is no source file of the {} pack, so no rule is ever asked about it",
+                    language.id()
+                ));
+            }
         };
-        let language = route.language;
-        if !language.extensions().contains(&paths::extname(file)) {
-            return Err(format!(
-                "{file} is no source file of the {} pack, so no rule is ever asked about it",
-                language.id()
-            ));
-        }
         if !(self.walks)(file) {
             return Err(format!(
                 "a `.gitignore` leaves {file} out, so `check` judges it only when the root it is given is an ignored folder that holds it"
@@ -126,8 +144,30 @@ impl<'a> Judge<'_, 'a> {
             .resolver
             .stated_target(&one.from, one.to.stated())
             .map_err(|detail| at("to", detail))?;
+        let reads_paths = language.vocabulary().paths;
+        match &one.symbol {
+            Some(symbol) => symbol_refused(symbol, reads_paths, language.id()),
+            None => judges_the_names(&self.policy.import_rules, &one.from, &target).map(|rule| {
+                format!(
+                    "the rule \"{}\" judges the names that are imported from there. State the one that is, by its whole path below the target",
+                    rule.name
+                )
+            }),
+        }
+        .map_or(Ok(()), |detail| Err(at("symbol", detail)))?;
+        let pulled = one.symbol.as_deref().map(|symbol| {
+            let segments: Vec<&str> = symbol.split("::").collect();
+            let within = self.policy.modules_within(&one.from, &target, &segments);
+            Binding::at(symbol).below_modules(within)
+        });
         let kind = one.kind.unwrap_or_else(|| match one.symbol.as_deref() {
-            Some("*") => BindingKind::Namespace,
+            Some(_)
+                if pulled
+                    .as_ref()
+                    .is_some_and(|one| one.kind == BindingKind::Namespace) =>
+            {
+                BindingKind::Namespace
+            }
             // A Rust `default` is a name like any other.
             Some("default") if language.binding_kinds().contains(&BindingKind::Default) => {
                 BindingKind::Default
@@ -138,11 +178,7 @@ impl<'a> Judge<'_, 'a> {
             let detail = format!("no {} import is a {} one", language.id(), kind.as_str());
             return Err(at("kind", detail));
         }
-        let binding = one.symbol.as_ref().map(|symbol| Binding {
-            symbol: symbol.clone(),
-            kind,
-            local: None,
-        });
+        let binding = pulled.map(|pulled| Binding { kind, ..pulled });
         judge_import(
             &self.policy.import_rules,
             &self.policy.export_rules,
@@ -150,6 +186,7 @@ impl<'a> Judge<'_, 'a> {
             &one.from,
             &target,
             binding,
+            reads_paths,
         )
         .map_err(|error| at("to", error.to_string()))
     }
@@ -171,7 +208,7 @@ impl<'a> Judge<'_, 'a> {
             self.language_of(file)
                 .map_err(|detail| (vec![Segment::from("files"), Segment::from(index)], detail))?;
         }
-        Ok(judge_graph(&self.policy.graph, one))
+        Ok(judge_graph(&self.policy.graph, one, &self.policy.resolver))
     }
 
     fn knows(&self, family: ExpectationFamily, rule: &str) -> bool {

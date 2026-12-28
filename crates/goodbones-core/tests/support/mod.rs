@@ -68,6 +68,10 @@ impl FileSystem for DirectoryFileSystem {
         self.at(path).exists()
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.at(path).is_file()
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         std::fs::read(self.at(path))
             .map(|bytes| decode_text(&bytes))

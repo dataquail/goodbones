@@ -1,19 +1,26 @@
 [package]
 name = "todos-interface"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
-
-[dependencies]
-todos-application = { path = "../application" }
-todos-domain = { path = "../domain" }
-todos-infrastructure = { path = "../infrastructure" }
-todos-imports = { path = "../imports" }
-contracts = { path = "../../../../crates/contracts" }
-platform-infra = { path = "../../../../crates/platform-infra" }
-omni-cqrs = { path = "../../../../vendor/omni-cqrs" }
-axum = { path = "../../../../vendor/axum" }
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+omni-authz.workspace = true
+axum.workspace = true
+contracts = { path = "../../../contracts" }
+omni-cqrs.workspace = true
+kernel = { path = "../../../kernel", features = ["application"] }
+platform-infra = { path = "../../../platform-infra" }
+todos-application = { path = "../application" }
+todos-domain = { path = "../domain" }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+test-support = { path = "../../../test-support" }
+tokio.workspace = true
+uuid.workspace = true

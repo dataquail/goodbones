@@ -28,12 +28,16 @@ use goodbones_core::modules::policy::domain::structure::{
 use goodbones_core::modules::policy::domain::surface::{
     compile_surface_rules, surface_rules_failing_their_probe,
 };
-use goodbones_core::modules::policy::load::{ExtensionContext, LoadedExtension, PolicyExtension};
+use goodbones_core::modules::policy::load::{
+    ExtensionContext, LoadedExtension, PolicyExtension, reads_literals,
+};
+use goodbones_core::ports::Language;
 use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
 use indexmap::IndexMap;
 
 use crate::kernel::value::text_of;
 use crate::load::campaign_policy::{CAMPAIGNS_EXTENSION_ID, CampaignPolicy, matcher_in, unique};
+use crate::load::invented_sector::excused_everywhere;
 use crate::load::kind_refusals::kind_refusals_at_probes;
 use crate::load::read_ledgers::read_ledgers;
 use crate::modules::detectors::domain::compile::{
@@ -182,11 +186,13 @@ fn refused(config_path: &str, detail: String) -> LoadError {
 /// not report their own probe.
 fn end_state_failures(
     config_path: &str,
+    spec: &CampaignsSpec,
     campaign_rules: &[CompiledCampaign],
     lower_context: &LowerContext<'_>,
     context: &ExtensionContext<'_, '_, '_>,
-) -> Result<Vec<String>, LoadError> {
+) -> Result<(Vec<String>, bool), LoadError> {
     let mut end_state_failures: Vec<String> = Vec::new();
+    let mut asks_for_literals = false;
     for rule in campaign_rules {
         for phase in &rule.phases {
             let Some(tree) = &phase.end_state else {
@@ -208,9 +214,35 @@ fn end_state_failures(
                     ),
                 )
             })?;
+            let written = spec.campaigns.iter().find(|(id, _)| *id == rule.id);
+            let excused = written
+                .map_or_default(|(_, campaign)| excused_everywhere(campaign, tree, lower_context));
+            if !excused.is_empty() && lowered_end.refusals.is_empty() {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "campaign \"{}\" phase \"{}\": its endState does not lower: {} It is so in every sector that the perimeter could have.",
+                        rule.id,
+                        phase.id,
+                        excused.join("\n")
+                    ),
+                ));
+            }
+            if !lowered_end.refusals.is_empty() {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "campaign \"{}\" phase \"{}\": its endState does not lower: {}",
+                        rule.id,
+                        phase.id,
+                        lowered_end.refusals.join("\n")
+                    ),
+                ));
+            }
             let imports = compile_import_rules(&lowered_end.imports)?;
             let exports = compile_export_rules(&lowered_end.exports)?;
             let members = compile_member_rules(&lowered_end.members)?;
+            asks_for_literals |= reads_literals(&members);
             let surface = compile_surface_rules(&lowered_end.surface)?;
             let structure = compile_structure(&lowered_end.structure)?;
             let label = |name: &str| format!("{}/{}/endState {name}", rule.name, phase.id);
@@ -231,7 +263,18 @@ fn end_state_failures(
             }
         }
     }
-    Ok(end_state_failures)
+    Ok((end_state_failures, asks_for_literals))
+}
+
+/// What lowering needs of each language.
+fn probe_languages(languages: &[&dyn Language]) -> Vec<ProbeLanguage> {
+    languages
+        .iter()
+        .map(|one| ProbeLanguage {
+            id: one.id().to_owned(),
+            extensions: one.extensions().to_vec(),
+        })
+        .collect()
 }
 
 impl PolicyExtension for CampaignsExtension {
@@ -244,19 +287,14 @@ impl PolicyExtension for CampaignsExtension {
             .unwrap_or(&empty);
         let no_aliases = IndexMap::new();
         let scopes = context.capabilities.scopes();
-        let languages: Vec<ProbeLanguage> = context
-            .languages
-            .iter()
-            .map(|one| ProbeLanguage {
-                id: one.id().to_owned(),
-                extensions: one.extensions().to_vec(),
-            })
-            .collect();
+        let languages = probe_languages(context.languages);
         let lower_context = LowerContext {
             aliases: context.config.aliases.as_ref().unwrap_or(&no_aliases),
+            filters: context.config.filters.as_ref(),
             resolve: &context.config.resolve,
             scopes: &scopes,
             languages: &languages,
+            is_shown: false,
         };
 
         // Lowering refuses by throwing, as the core's own lowering does.
@@ -310,8 +348,8 @@ impl PolicyExtension for CampaignsExtension {
 
         self.every_syntax_has_a_grammar(config_path, &campaign_rules, context)?;
 
-        let end_state_failures =
-            end_state_failures(config_path, &campaign_rules, &lower_context, context)?;
+        let (end_state_failures, asks_for_literals) =
+            end_state_failures(config_path, spec, &campaign_rules, &lower_context, context)?;
 
         let capabilities = context.capabilities;
         let matchers: &[(String, Rc<dyn SyntaxMatcher>)] = &self.matchers;
@@ -356,6 +394,8 @@ impl PolicyExtension for CampaignsExtension {
         .map_err(|detail| refused(config_path, detail))?;
 
         Ok(LoadedExtension {
+            ids: Vec::new(),
+            reads_literals: asks_for_literals,
             value: Box::new(CampaignPolicy {
                 lowered,
                 campaign_rules,

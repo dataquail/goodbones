@@ -3,7 +3,7 @@
 //! sector and keyed relative to the sector's root, and each sector's phase derived from what
 //! fired. The host supplies the file reading; nothing here touches one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use goodbones_core::kernel::facts::SourceFacts;
@@ -29,7 +29,8 @@ use crate::modules::phases::domain::phases::{
 };
 use crate::modules::sectors::domain::sectors::{
     LEGACY_SECTOR, Project, SECTOR_HOLDOUT, SHARED_SECTOR, Sector, SectorDiscovery, SectorError,
-    SectorIndex, discover_sectors, entry_of, is_shared, root_of, sector_named, under,
+    SectorIndex, discover_sectors, entry_of, entry_of_required, is_shared, root_of, sector_named,
+    under,
 };
 use crate::ports::{CampaignFunctions, ReportSource};
 
@@ -42,6 +43,8 @@ pub struct ObjectiveHit {
     pub range: Option<Range>,
     pub sector: String,
     pub entry: String,
+    /// The file that asks, where the hit is on what a required file says.
+    pub asker: Option<String>,
 }
 
 /// `SectorState`.
@@ -72,6 +75,9 @@ pub struct CampaignEvaluation<'r> {
     /// Every hit, whether or not its objective is in window for its sector.
     pub hits: Vec<ObjectiveHit>,
     pub sectors: IndexMap<String, SectorState>,
+    /// The files that the sectors' end states require, there or not, each with the sectors whose
+    /// files ask for it. One may be outside of the sector, or be no file that a campaign sees.
+    pub required: BTreeMap<String, BTreeSet<String>>,
     /// The files that hold the campaign (ADR 6): it needs what files say, and these were not all
     /// parsed. Not only their own holdouts are in doubt. An import of another file may lead elsewhere
     /// through them, a sector whose holdouts were not seen may stand at a later phase, and one that a
@@ -103,6 +109,8 @@ impl CampaignEvaluation<'_> {
 /// One file as the detectors read it.
 pub struct FileReading {
     pub text: Rc<str>,
+    /// The text as it stands, which `text` and what was read of it may be behind.
+    pub as_is: Rc<str>,
     pub facts: Rc<SourceFacts>,
     pub syntax: Option<Box<dyn SyntaxTree>>,
 }
@@ -125,6 +133,7 @@ impl<'s> Surroundings<'s> {
         CampaignInput {
             file,
             text: &reading.text,
+            as_is: &reading.as_is,
             facts: &reading.facts,
             resolver: self.resolver,
             file_system: self.file_system,
@@ -181,6 +190,7 @@ fn sector_hit(objective: &CompiledObjective, sector: &Sector) -> ObjectiveHit {
         range: None,
         sector: sector.name.clone(),
         entry: SECTOR_HOLDOUT.to_owned(),
+        asker: None,
     }
 }
 
@@ -258,6 +268,7 @@ fn per_file_hits(
                     objective: hit.objective,
                     range: hit.range,
                     sector,
+                    asker: None,
                 });
             }
         }
@@ -337,8 +348,13 @@ fn sector_hits(
                 continue;
             };
             for violation in (input.end_state_of)(index, sector, phase, &end_state.family)? {
-                let entry = entry_of(&violation, root);
+                let entry = if violation.asker().is_some() {
+                    entry_of_required(&violation, root)
+                } else {
+                    entry_of(&violation, root)
+                };
                 hits.push(ObjectiveHit {
+                    asker: violation.asker().map(ToOwned::to_owned),
                     violation: Violation {
                         kind: ViolationKind::Campaign,
                         rule_name: objective.name.clone(),
@@ -522,6 +538,7 @@ pub fn evaluate_campaign<'r>(
         index,
         hits,
         sectors,
+        required: BTreeMap::new(),
         unparsed: Vec::new(),
         missed: Vec::new(),
     })

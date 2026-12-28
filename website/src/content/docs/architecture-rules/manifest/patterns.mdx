@@ -6,16 +6,47 @@ description: The glob syntax used in every manifest key and pattern field.
 Every pattern in a manifest is a glob over a repository-relative path. Anything not in this
 table is literal, including dots.
 
-| Token    | Matches                                                          |
-| -------- | ---------------------------------------------------------------- |
-| `*`      | part of one path segment                                         |
-| `**`     | any number of segments                                           |
-| `?`      | one character other than `/`                                     |
-| `{name}` | one segment: a capture in a tree key, a back-reference elsewhere |
-| `[A-Z]`  | a character class, passed through as written                     |
-| `a \| b` | several patterns sharing one node (tree keys only)               |
+| Token    | Matches                                                                                                     |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| `*`      | part of one path segment                                                                                    |
+| `**`     | any number of segments                                                                                      |
+| `?`      | one character other than `/`                                                                                |
+| `{name}` | one segment, or part of one: a [capture](#captures) in a tree key or in `files`, a back-reference elsewhere |
+| `[A-Z]`  | a character class, passed through as written: `^` negates it, `!` does not                                  |
+| `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
-A trailing `/**` also matches the folder itself: `@/domain/**` matches `@/domain`.
+A pattern over names is a glob too, and takes a `/` only where a name may have one. A predicate, an attribute,
+a keyword, a top-level item or a name of some `kinds` has none, so `**/unix` is refused there: write `unix`.
+Elsewhere the language says: a call never has one, and a member or an export of TypeScript may.
+
+## What a pattern over paths is about
+
+A pattern over paths is about whole names: the path itself, what is beneath it, and a file of that name with
+any extension. It is never about a name that only begins as it does. This is the same for every key that takes
+one: `allow`, `match`, `matchNot`, `except`, `module`, the keys of `graph`, `limits.outside`, and a campaign's
+`scope`, `legacy`, `shared` and `oneHost`.
+
+| Pattern               | Is about                                                    | And not                         |
+| --------------------- | ----------------------------------------------------------- | ------------------------------- |
+| `src/db`, `src/db/**` | `src/db.ts`, `src/db.test.ts`, everything beneath `src/db/` | `src/dbx.ts`, `src/db.old/x.ts` |
+| `src/db/`             | everything beneath `src/db/`                                | `src/db.ts`                     |
+| `src/a.ts`            | `src/a.ts`                                                  | `src/a.tsx`                     |
+| `src/*/`              | everything beneath a folder of `src/`                       | `src/a.ts`                      |
+| `src/db*`             | `src/dbx.ts`, everything beneath `src/db/` and `src/dbx/`   | `src/a/db.ts`                   |
+| `node:fs`             | `node:fs`, `node:fs/promises`                               | `node:process`                  |
+| `node:`, `node:**`    | every builtin of Node                                       |                                 |
+
+A module is often a file beside its folder: `db.rs` or `db.ts` beside `db/`. The folder's name is about both.
+To leave the file out, end the pattern with a `/`. So `except: src/gen/**` leaves out `src/gen.ts` too, and
+`except: src/gen/` does not.
+
+The exception is `files`, which says which files an entry of
+[`members`](/goodbones/architecture-rules/manifest/members/#files), `surface`, `lines` or `requires` is about. A
+pattern there is the whole path below the node, so `files: "db/**"` is what is beneath `db/`, and not `db.ts`.
+For both, write the pair: `files: ["db.ts", "db/**"]`.
+
+Up to 0.4.0 a pattern was about every path that began with it, and `src/gen/**` about `src/generated.ts` too.
+For that meaning, write `src/gen*`.
 
 :::caution[A leading `**/` needs a folder before it]
 `**/node_modules/yaml/**` matches `node_modules/.pnpm/yaml@2.0.0/node_modules/yaml/…`, and not a
@@ -35,8 +66,112 @@ captured value:
     allow: ["@/modules/{module}/domain/**"] # the same module's domain only
 ```
 
+A capture may be a part of a name, beside literal text: `{port}_repository.ts` over
+`todo_repository.ts` captures `todo`, and `mod_{name}/` over `mod_user/` captures `user`.
+
+- A capture is never empty, and never crosses a `/`.
+- **The first capture takes the most.** `{a}_{b}.ts` over `x_y_z.ts` gives `x_y` and `z`.
+- A name is letters and digits, and begins with a letter.
+
+An entry of [`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings), `members`,
+`surface`, `lines` or `imports.deny` declares captures in its `files` too.
+
 Captures are refused in `importedBy.allow`. See
 [Imports](/goodbones/architecture-rules/manifest/imports/#importedby).
+
+A capture may also stand in the names of a rule: `match`, `matchNot` and `allow` of
+[`surface`](/goodbones/architecture-rules/manifest/surface/) and
+[`members`](/goodbones/architecture-rules/manifest/members/), and the `regex` of a `convention`.
+
+## Filters
+
+`{name|filter}` is the captured value put through a filter. Below `src/{module}/`, for the folder
+`src/todo_item/`:
+
+```yaml
+surface:
+  - message: "A root is named for its module."
+    match: "*Root"
+    allow: "{module|pascal}Root" # TodoItemRoot
+```
+
+| Filter   | `todo_item` | `todo-item2` | `TodoItem`  | `HTTPServer`  |
+| -------- | ----------- | ------------ | ----------- | ------------- |
+| `pascal` | `TodoItem`  | `TodoItem2`  | `TodoItem`  | `HTTPServer`  |
+| `camel`  | `todoItem`  | `todoItem2`  | `todoItem`  | `httpServer`  |
+| `snake`  | `todo_item` | `todo_item2` | `todo_item` | `http_server` |
+| `kebab`  | `todo-item` | `todo-item2` | `todo-item` | `http-server` |
+| `lower`  | `todo_item` | `todo-item2` | `todoitem`  | `httpserver`  |
+| `upper`  | `TODO_ITEM` | `TODO-ITEM2` | `TODOITEM`  | `HTTPSERVER`  |
+
+- **`pascal` and `camel` part a name at `_` and `-`,** and keep the
+  other letters as they are written. `camel` lowers the first word, all of it where it is a run of capitals.
+- **`snake` and `kebab` also part it at a capital** that follows a letter or a digit. A run of capitals is one word.
+- **A digit begins no word:** `item2` stays `item2`.
+- A name that is in the case already does not change.
+
+### Tables
+
+What no case gives, a table does. `filters` is a top-level key, and a table's name is used as a case is:
+
+```yaml
+filters:
+  owner: { role: platform, permission: platform }
+tree:
+  "src/{module}/":
+    imports:
+      unrestricted: true
+      deny:
+        - message: "A schema is its owner's."
+          match: "schemas/**"
+          matchNot: "schemas/{module|owner}/**" # schemas/platform/** below src/role/
+```
+
+- **A value that the table does not name passes unchanged.**
+- Several values may stand for the same one.
+- An empty value is refused, and so is a table with the name of a case.
+
+### Where a filter is refused
+
+A filter works on a value that is captured already. It is refused where a pattern reads the name:
+
+- a key of the tree, and `files` in an entry;
+- `importedBy.matchNot`;
+- the patterns of `graph`, which take no captures either.
+
+### Any other brace is refused
+
+A name, and a filter, is letters and digits and begins with a letter. `{module|snake_case}`, `{module_name}`
+and `{a,b}` are none, and are refused at load wherever a glob stands.
+
+- For one of several names, write a list of patterns. `{a|b}` is no choice either.
+- A folder whose name has a brace is written with classes: `src/routes/[{]-$locale[}]/` is
+  `src/routes/{-$locale}/`. The refusal writes your pattern so, ready to paste.
+- An alias may have a brace in its name.
+- `paths` in `requires` are no globs, and no brace can be written there.
+
+## What `except` leaves out
+
+`except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
+`cargo.cfg`, and an entry of `members`, `surface`, `lines` or `requires`. It is about whole names, as [every pattern over
+paths](#what-a-pattern-over-paths-is-about) is.
+
+Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
+
+## Keys that overlap
+
+A sibling key without wildcards takes its files from one with them. Nothing reports what it took:
+
+```yaml
+"crates/app/": { layout: open }
+"crates/{name}/src/": { imports: { use: library } } # every crate's src/ but crates/app/src/
+```
+
+- To hold `crates/app/src/` as well, state it at `crates/app/`.
+- A key that is only where a key with a capture begins takes nothing from it. Beside `crates/`, the key
+  `crates/modules/{module}/` holds every module, and its files answer to the imports of both.
+- Layouts add up: where two keys name one folder, a file that either admits passes.
+- Without a capture (`crates/**/` beside `crates/`), the key without wildcards still takes everything.
 
 ## Character classes
 
@@ -93,4 +228,5 @@ probe:
 - `{name}` in a `members` message is the offending name.
 - `{base}` in a `requires` entry is the file's name minus its final extension:
   `"{base}.test.ts"` beside `user.root.ts` means `user.root.test.ts`.
-- `requires` entries resolve `../` against the node's folder.
+- A string in `requires` resolves `../` against the file's own folder.
+- `{dir}` in the `paths` of an entry is the file's folder.

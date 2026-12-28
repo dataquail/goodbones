@@ -1,6 +1,6 @@
 ---
 title: Structure
-description: Which files a folder admits, how they're named, and which siblings they need.
+description: Which files a folder admits, how they're named, how long they may be, and which siblings they need.
 ---
 
 Structure rules check whether a file may exist where it is, and whether the files it needs
@@ -21,10 +21,11 @@ exist beside it. Use them to stop stray files like `session-utils.ts` drifting i
 | Field         | Meaning                                                                               |
 | ------------- | ------------------------------------------------------------------------------------- |
 | `children`    | Folder only. The filenames and subfolders it admits. Anything else is a violation.    |
-| `layout`      | `open`: the folder admits any filename. Only its subfolders are checked.              |
+| `layout`      | `open`, `closed` or `strict`. See [Every file](#every-file-layout-strict).            |
 | `name`        | Naming convention for concept names. Inherited by the subtree. See [Naming](#naming). |
-| `requires`    | Files that must exist beside this one. See [Required siblings](#required-siblings).   |
-| `requiresNot` | Filenames `requires` skips.                                                           |
+| `requires`    | Files that must exist for this one. See [Required siblings](#required-siblings).      |
+| `requiresNot` | Filenames the strings of `requires` skip.                                             |
+| `lines`       | The most lines a file may have. See [Length](#length).                                |
 | `message`     | Reported when a file is refused.                                                      |
 
 ## Allowed files: `children`
@@ -34,6 +35,71 @@ folder's `message`. An empty body (`{}`) just admits the filename.
 
 For a folder with no filename scheme, such as a component library, write `layout: open`. It
 still counts as described, so the [stray-folder check](#stray-folders) skips it.
+
+Only source files are judged, those of an ending that a language of the manifest reads: a `notes.md`
+passes. That is `layout: closed`, which is the default and may be left out.
+
+## Every file: `layout: strict`
+
+`strict` closes a folder to every file, whatever its ending:
+
+```yaml
+"src/":
+  message: "src/ holds modules and a README."
+  layout: strict
+  children:
+    "README.md": {}
+    "modules/{module}/":
+      children:
+        "index.ts": {}
+        "README.md": {}
+    "scratch/": { layout: open }
+```
+
+- **It holds for the folders beneath too,** until one states a `layout`. Here `modules/todo/notes.md` is
+  reported, and `scratch/notes.md` is not. `layout: closed` beneath goes back to source alone.
+- **A folder that no key names is reported by the strict folder it is in,** once for each file in it,
+  whatever the file is. In an `open` or a `closed` folder beneath, only the source of one is.
+- **Hidden files count,** so name a `.gitkeep`. Names are compared as the disk has them, to the letter:
+  `readme.md` is not `README.md`, also on a disk that takes the two for one, and an `é` written as one
+  character is not the `é` written as two.
+- **What `.gitignore` names is left out, unless it is source.** A source file is judged though it is ignored,
+  as in a `closed` folder. As elsewhere, only the files committed as `.gitignore` are read, and a file that is
+  tracked all the same is left out too. An empty folder is no finding, as git holds none.
+- **A link is one file, by its own name,** and is not followed: name it as you would a file. One that leads
+  to a folder of sources is reported itself, and its sources too, since the walk for source goes through it.
+- **A folder that goodbones never enters** (`build`, `dist`, `coverage`, `.next`, `node_modules`,
+  `storybook-static`) is one finding if git keeps a file in it. A key of its own that is `open` or `closed`
+  allows it, and it is not looked in then. Named as a root, as in `goodbones check dist`, it is walked like any
+  other, and may be `strict` itself.
+- **Such a folder is a finding only where it is in a strict folder, or has a strict key of its own.** With
+  `"src/{m}/in/"` alone strict, `check src` says nothing of `src/dist/in/`, and `explain` says why.
+- **A nested repository is judged like the rest,** but for its `.git`.
+- **These files join no count:** `check` says how many source files it read, and the `limits` and the
+  coverage are of those.
+- `strict` cannot be on a file key, with `partial: true` in it or beneath it, or on a `dist/` beneath another
+  strict folder. Nor on a folder in a `dist/` that is not strict itself, where nothing would say that it is not judged. In a campaign's `endState` it is refused for now
+  ([#385](https://github.com/dataquail/goodbones/issues/385)).
+
+`goodbones explain src/notes.md` says whether a strict folder judges a file, and what it makes of it.
+
+### Two keys for one folder
+
+The names that the keys list add up. Beside a `strict` key, an `open` one opens nothing.
+
+:::caution
+Beside a `closed` key it does. With `"src/{m}/"` closed and `"src/*/": { layout: open }`, every file name
+passes in `src/todo/`, and [nothing says so yet](https://github.com/dataquail/goodbones/issues/386).
+:::
+
+A key without a pattern is no second key for the folder: it takes the folder for itself.
+
+```yaml
+"src/modules/{m}/": { layout: strict, children: { "index.ts": {} } }
+"src/modules/legacy/": { layout: open } # out of the strict one
+```
+
+`explain` on a file in `src/modules/legacy/` names the key that took it out.
 
 ## Naming
 
@@ -45,14 +111,15 @@ versus `create-todo.handler.ts`.
 "~/contracts/src/": { name: PascalCase }
 ```
 
-| Value                 | Shape                                       |
-| --------------------- | ------------------------------------------- |
-| `kebab-case`          | lowercase words joined by hyphens           |
-| `camelCase`           | lowercase first word, then capitalized ones |
-| `PascalCase`          | capitalized words, no separators            |
-| `snake_case`          | lowercase words joined by underscores       |
-| `{ regex, message? }` | anything else, with a sentence saying why   |
-| `{ like, message? }`  | equal to an ancestor capture                |
+| Value                         | Shape                                       |
+| ----------------------------- | ------------------------------------------- |
+| `kebab-case`                  | lowercase words joined by hyphens           |
+| `camelCase`                   | lowercase first word, then capitalized ones |
+| `PascalCase`                  | capitalized words, no separators            |
+| `snake_case`                  | lowercase words joined by underscores       |
+| `{ regex, message?, whole? }` | anything else, with a sentence saying why   |
+| `{ like, message? }`          | equal to an ancestor capture                |
+| `off`                         | no rule: it ends an inherited one           |
 
 On a folder, `name` checks:
 
@@ -60,7 +127,23 @@ On a folder, `name` checks:
 - the concept name of every file directly inside it.
 
 A file's **concept name** is its basename up to the first dot: in `todos.repository-live.ts`
-it's `todos`.
+it's `todos`. With `whole: true` beside a `regex`, the rule judges up to the **last** dot:
+`todos.repository-live`.
+
+On a file key, `name` is about the files the key selects, and the folder's rule leaves those out. `off`
+leaves them out too, and states no rule in its place:
+
+```yaml
+"~/web/src/":
+  name: kebab-case
+  children:
+    "*.svelte": { name: PascalCase } # not kebab-case as well
+    "README.ts": { name: off }
+    "fixtures/": { layout: open, name: off } # nor anything beneath it
+```
+
+A key that names one file (`"index.ts"`) leaves nothing to judge, so any `name` but `off` there fails
+to load.
 
 Use `like` on a file node to require a file be named after its folder:
 
@@ -73,10 +156,11 @@ Use `like` on a file node to require a file be named after its folder:
 So `todo/` must hold `todo.root.ts`. A `like` naming a capture no ancestor declares fails to
 load.
 
-:::caution
-On a file key, only `like` is checked. A convention or a `regex` there loads and judges nothing
-([#304](https://github.com/dataquail/goodbones/issues/304)): write it on the folder.
-:::
+Only the folder's own rule steps aside. Where two file keys select one file, the `name` of each holds:
+`"*.ts": { name: kebab-case }` still refuses `BadName.gen.ts` beside `"*.gen.ts": { name: off }`. A key
+with a `/` (`"gen/*.ts"`) ends no rule of the folder `gen/`: state it there.
+
+A `like` holds beside the folder's convention and does not replace it.
 
 :::caution
 A custom `regex` that accepts every sample name the loader tries fails to load, since it could
@@ -85,25 +169,169 @@ never fire.
 
 ## Required siblings
 
-Each missing file is reported separately.
+`requires` lists the files that a file owes. Each missing one is reported by itself.
+
+### On a file key
+
+A string is about the files of its key, and is a path from the file's own folder:
 
 ```yaml
-"*.repository.ts":
+"{port}.repository.ts":
   message: "A repository port needs a live adapter and a fake."
   requires:
-    - "../../infrastructure/repositories/{base}-live.ts"
-    - "../../infrastructure/repositories/{base}-fake.ts"
+    - "../../infrastructure/repositories/{port}-live.ts"
+    - "../../infrastructure/repositories/{port}-fake.ts"
   requiresNot: ["*.read-only.repository.ts"]
 ```
 
+- `{port}` is a [capture](/goodbones/architecture-rules/manifest/patterns/#captures) of the key, or of a
+  folder above it. One that no part of the path declares is refused.
 - `{base}` is the filename minus its **final** extension: `create-todo.handler.ts` gives
   `create-todo.handler`, so `"{base}.test.ts"` is `create-todo.handler.test.ts`.
 - `../` resolves against the file's own folder.
-- `requiresNot` lists filenames the rule skips.
+- `requiresNot` lists filenames the strings skip.
+
+A string on a folder is about no file, and is refused. Write an entry there.
+
+### As an entry
+
+An entry says itself which files it is about, so one place holds a rule over many folders. Each is a
+rule of its own, with its own message, and may have an
+[`id`](/goodbones/architecture-rules/manifest/#id):
+
+```yaml
+"src/modules/{module}/":
+  requires:
+    - id: port-adapters
+      message: A port owes its adapters.
+      files: "domain/ports/{port}_repository.ts"
+      paths:
+        - "src/modules/{module}/infrastructure/{port}/live.ts"
+        - "src/modules/{module}/infrastructure/{port}/fake.ts"
+    - id: test-has-subject
+      message: A test sits beside its subject.
+      files: "**/{subject}_test.ts"
+      except: "**/*_integration_test.ts"
+      paths: ["{dir}/{subject}.ts"]
+```
+
+| Field     | Meaning                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `message` | Reported for each missing file. Required.                                                        |
+| `paths`   | What each file owes, from the repository's root. Required.                                       |
+| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none.      |
+| `except`  | Files it is not about, or folders of them, from the repository's root.                           |
+| `content` | What each file of `paths` must say. See [What a required file says](#what-a-required-file-says). |
+| `id`      | The rule's name. Without one it is `<node>/requires-0`, by the entry's place in the list.        |
+
+- **`files` declares captures,** and `paths` and `except` refer to them. One that the node declares has to
+  have the same value again: below `{module}/`, `"{module}_*.ts"` is about `todo/todo_a.ts` and not
+  `todo/user_a.ts`.
+- A leading `**/` in `files` may be no folder at all: `"**/{subject}_test.ts"` is also about a test directly
+  in the node. In `except` it needs one, as
+  [everywhere else](/goodbones/architecture-rules/manifest/patterns/).
+- **`except` is held to the whole path,** or to a folder above the file, as
+  [everywhere](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out).
+- **A capture in `paths` and `except` may go through a
+  [filter](/goodbones/architecture-rules/manifest/patterns/#filters):** `"src/{port|pascal}.ts"`. One in
+  `files` may not, nor may `{dir}` and `{base}`.
+- **The first glob of the list that matches gives the captures,** so write the longer ending first. Over
+  `a_live_test.ts`, `["{x}_live_test.ts", "{x}_test.ts"]` gives `a`, and the other order `a_live`. Every
+  glob has to declare each capture that `paths` names.
+- **`{dir}` in `paths` is the file's folder and `{base}` its name minus the final extension.** Neither can
+  be the name of a capture there.
+- **An entry asks for a file,** by its name as it is written: a folder does not answer it, and neither does
+  `Todo.ts` for `todo.ts`, also on a disk that takes the two for one. A string is answered by whatever the
+  disk has there.
+- **`files` is below the folder,** so it repeats none of the folder's path, and each of its globs has to have
+  a file that `except` leaves in. An entry about no file of the repository counts as
+  [vacant](/goodbones/architecture-rules/enforcement/conformance/).
+- An entry is refused where no file is found that it could report. An `except` that leaves only unusual
+  names in, such as `"src/[^_]*.ts"`, can be refused so: say those names in `files` instead,
+  `files: "_{x}.ts"`.
+- In `paths`, only `{…}` has a meaning: `"app/[{x}]/page.ts"` is a folder in brackets.
+- **Only source files are judged.** An entry about an ending that no language of the manifest reads, such
+  as `*.sql`, is refused. The files in `paths` may be of any kind.
+
+### What a required file says
+
+`content` asks for some text in the files of `paths`, as a regular expression:
+
+```yaml
+"src/{feature}/":
+  layout: open
+  requires:
+    - id: feature-says-why
+      message: A feature says why it is there.
+      files: "index.ts"
+      paths: ["{dir}/WHY.md"]
+      content: { regex: "^because", flags: i }
+```
+
+A `WHY.md` that is missing is reported at `index.ts`, as without `content`. One that is there and does not
+match is reported itself, and the message says who asks for it, and for what:
+
+```
+  src/todo/WHY.md
+      [feature-says-why] A feature says why it is there. (src/todo/index.ts asks it for /^because/i)
+```
+
+- **The whole text is searched,** and `^` is its start. To ask it of the first line that is not blank,
+  begin with `^\s*`, which goes over the blank ones: `'^\s*//[^\n]*coverage'` is a comment there with
+  `coverage` in it.
+- **`flags`** are `i` (in either case), `m` (`^` and `$` are at each line) and `s` (`.` is a line end too).
+- **The syntax is that of [Rust's `regex`](https://docs.rs/regex/latest/regex/#syntax),** and not
+  JavaScript's as elsewhere in the manifest. It has no look-around and no back-reference, and its search
+  takes time linear in the text.
+- **An expression that an empty file matches is refused,** since it asks for nothing. So is one that does
+  not compile.
+- **The file may be of any kind,** also one that no pack reads. Bytes that are not UTF-8 are read as `U+FFFD`.
+- **A baseline entry has the file that asks in it, and the rule:**
+  `structure|feature-says-why|src/todo/WHY.md|src/todo/index.ts, by feature-says-why`. It goes stale when the
+  file that asks moves, as the entry of a missing file does.
+- With `content`, a file may be asked about itself: `paths: ["{dir}/{base}.ts"]`.
+
+## Length
+
+`lines` is a ceiling on how many lines a file has. Each entry is a rule of its own:
+
+```yaml
+"src/":
+  layout: open
+  lines:
+    - id: handler-size
+      message: A handler this long does more than one thing.
+      files: "**/handler.ts"
+      max: 120
+```
+
+```
+  src/todo/handler.ts
+      [handler-size] A handler this long does more than one thing. (121 lines, and the most is 120)
+```
+
+| Field     | Meaning                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `max`     | The most lines a file may have, a whole number up to 4294967295. Required.                  |
+| `message` | Reported before the count and the ceiling. Required.                                        |
+| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
+| `except`  | Files it is not about, or folders of them, from the repository's root.                      |
+| `id`      | The rule's name. Without one it is `<node>/lines-0`, by the entry's place in the list.      |
+
+- **Every line counts,** blank ones and comments too, as an editor numbers them. The last one counts
+  whether or not a line end follows it. Only `\n` ends a line, with or without `\r` before it.
+- **An empty file has no lines,** so `max: 0` lets only empty files pass.
+- **A baselined file may grow.** Its [baseline](/goodbones/architecture-rules/enforcement/adoption/) entry
+  has no count in it, so the file is carried however long it gets. To hold a number from growing, use a
+  campaign's [scalar objective](/goodbones/campaigns/manifest/scalars/) with `measure: { lines: true }`. It
+  counts the lines that are not blank, summed over each sector.
+- **Only source files are judged,** as for `requires`. An entry about no file of the repository counts as
+  [vacant](/goodbones/architecture-rules/enforcement/conformance/).
 
 ## Stray folders
 
 Each top-level tree node that lists its contents also reports folders no rule describes, such
 as a new `modules/user/helpers/`. It reports the folder, not each file. To describe only part
 of a folder, use `partial: true` (see
-[Inheritance](/goodbones/architecture-rules/manifest/inheritance/)).
+[Inheritance](/goodbones/architecture-rules/manifest/inheritance/)). A
+[strict](#every-file-layout-strict) folder reports those below it itself.

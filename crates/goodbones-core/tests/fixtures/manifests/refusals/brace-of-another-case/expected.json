@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"{m|snake_case}Root\" has a brace that is no {capture}. Did you mean `{m|snake}`? For a brace of the name itself, write \"[{]m|snake_case[}]Root\".",
+  "thrown": "Error"
+}

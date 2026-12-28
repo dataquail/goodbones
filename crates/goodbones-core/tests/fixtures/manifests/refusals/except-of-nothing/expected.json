@@ -1,0 +1,4 @@
+{
+  "error": "an `except` names no path. Leave it out, or name what the rule is not about.",
+  "thrown": "Error"
+}

@@ -70,14 +70,14 @@
         "name": "first",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/a/deep",
           "symbol": "a",
           "kind": "named"
         },
         "from": "",
         "to": [
-          "^src/a(/.*)?"
+          "^src/a(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "a"
@@ -87,14 +87,14 @@
         "name": "a-1",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/b/deep",
           "symbol": "b",
           "kind": "named"
         },
         "from": "",
         "to": [
-          "^src/b(/.*)?"
+          "^src/b(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "b"
@@ -104,14 +104,14 @@
         "name": "b",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/e/deep",
           "symbol": "e",
           "kind": "named"
         },
         "from": "",
         "to": [
-          "^src/e(/.*)?"
+          "^src/e(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "e"
@@ -121,14 +121,14 @@
         "name": "a-3",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/c/deep",
           "symbol": "c",
           "kind": "named"
         },
         "from": "",
         "to": [
-          "^src/c(/.*)?"
+          "^src/c(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "c"
@@ -138,14 +138,14 @@
         "name": "last",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/d/deep",
           "symbol": "d",
           "kind": "named"
         },
         "from": "",
         "to": [
-          "^src/d(/.*)?"
+          "^src/d(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "d"

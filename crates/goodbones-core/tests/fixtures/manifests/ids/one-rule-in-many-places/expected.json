@@ -1,0 +1,293 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "deny": [
+      {
+        "id": "no-lodash",
+        "match": [
+          "**/lodash/**",
+          "**/lodash-es/**"
+        ],
+        "message": "No lodash."
+      }
+    ],
+    "exports": [
+      {
+        "name": "flat",
+        "message": "m",
+        "module": "src/a/index.ts",
+        "symbols": [
+          "make"
+        ]
+      }
+    ],
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "name": {
+          "id": "kebab",
+          "regex": "^[a-z-]+$",
+          "message": "Kebab case."
+        },
+        "children": {
+          "{part}/": {
+            "layout": "open",
+            "imports": {
+              "deny": [
+                {
+                  "id": "no-lodash",
+                  "match": "**/underscore/**",
+                  "message": "No lodash."
+                }
+              ],
+              "unrestricted": true
+            },
+            "members": [
+              {
+                "id": "no-eval",
+                "message": "No eval.",
+                "subject": "calls",
+                "match": "eval*"
+              },
+              {
+                "id": "no-eval",
+                "message": "No eval.",
+                "subject": "calls",
+                "match": "Function*"
+              },
+              {
+                "message": "No alert.",
+                "subject": "calls",
+                "match": "alert*"
+              }
+            ],
+            "surface": [
+              {
+                "id": "one",
+                "message": "One.",
+                "count": {
+                  "max": 1
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "no-lodash",
+        "place": "repo/deny-0",
+        "message": "No lodash.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "deep/lodash/deep"
+        },
+        "from": "",
+        "to": "^.*/lodash(?:/.*|\\.[^/]*)?$"
+      },
+      {
+        "name": "no-lodash",
+        "place": "repo/deny-1",
+        "message": "No lodash.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "deep/lodash-es/deep"
+        },
+        "from": "",
+        "to": "^.*/lodash-es(?:/.*|\\.[^/]*)?$"
+      },
+      {
+        "name": "no-lodash",
+        "place": "src/{part}/deny-0",
+        "message": "No lodash.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "to": "deep/underscore/deep"
+        },
+        "from": "^src/([^/]+)/",
+        "to": "^.*/underscore(?:/.*|\\.[^/]*)?$"
+      }
+    ],
+    "exports": [
+      {
+        "name": "flat",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "src/a/index.ts",
+          "symbol": "make",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/a/index\\.ts(?:/.*|\\.[^/]*)?$"
+        ],
+        "symbols": [
+          "make"
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "no-eval",
+        "place": "src/{part}/members-0",
+        "message": "No eval.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "name": "evalZzProbe"
+        },
+        "from": "^src/([^/]+)/",
+        "subject": "calls",
+        "match": [
+          "^eval[^/]*$"
+        ]
+      },
+      {
+        "name": "no-eval",
+        "place": "src/{part}/members-1",
+        "message": "No eval.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "name": "FunctionZzProbe"
+        },
+        "from": "^src/([^/]+)/",
+        "subject": "calls",
+        "match": [
+          "^Function[^/]*$"
+        ]
+      },
+      {
+        "name": "src/{part}/members-2",
+        "message": "No alert.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "name": "alertZzProbe"
+        },
+        "from": "^src/([^/]+)/",
+        "subject": "calls",
+        "match": [
+          "^alert[^/]*$"
+        ]
+      }
+    ],
+    "surface": [
+      {
+        "name": "one",
+        "place": "src/{part}/surface-0",
+        "message": "One.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "sites": [
+            {
+              "name": "zzProbeMember0",
+              "kind": "named"
+            },
+            {
+              "name": "zzProbeMember1",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/([^/]+)/",
+        "count": {
+          "max": 1
+        }
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "src/{part}"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{part}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "kebab",
+          "place": "src/naming",
+          "message": "Kebab case.",
+          "probe": {
+            "path": "src/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z-]+$"
+        },
+        {
+          "name": "kebab",
+          "place": "src/{part}/naming-folder",
+          "message": "Kebab case.",
+          "probe": {
+            "path": "src/zzProbeStray/zzprobe.ts"
+          },
+          "file": [
+            "^src/([^/]+)/"
+          ],
+          "subject": 1,
+          "convention": "^[a-z-]+$"
+        },
+        {
+          "name": "kebab",
+          "place": "src/{part}/naming",
+          "message": "Kebab case.",
+          "probe": {
+            "path": "src/alpha/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 2,
+          "convention": "^[a-z-]+$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

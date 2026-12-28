@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    name: kebab-case
+    children:
+      "*.view.ts": { name: PascalCase }
+      "use-*.ts": { name: { regex: "^use-[a-z]+$", message: "A hook is one word." } }
+      "[A-Z]*.model.ts | index.ts": { name: PascalCase }
+      "*.ts": {}

@@ -31,6 +31,7 @@ tree: {}
 | `resolve`   | how an import specifier becomes a file — [Resolution](/goodbones/architecture-rules/enforcement/resolution/)                           |
 | `baseline`  | path to the baseline file — [Adoption](/goodbones/architecture-rules/enforcement/adoption/)                                            |
 | `aliases`   | text shorthands expanded in every glob before matching                                                                                 |
+| `filters`   | tables that say what a captured value stands for — [Patterns](/goodbones/architecture-rules/manifest/patterns/#tables)                 |
 | `deny`      | import prohibitions that hold everywhere                                                                                               |
 | `exports`   | which importers may name a given exported symbol — [Exports](/goodbones/architecture-rules/manifest/exports/)                          |
 | `graph`     | cycles, orphans and transitive reach over the whole import graph — [Graph](/goodbones/architecture-rules/manifest/graph/)              |
@@ -86,10 +87,11 @@ A key ending in `/` is a folder; anything else is a file.
 | `name`        | what may the variable part of a name look like? | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `requires`    | which sibling files does this file need?        | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `requiresNot` | which filenames skip that requirement?          | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
+| `lines`       | how long may a file be?                         | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `children`    | which files and folders does this folder admit? | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `partial`     | apply policy here without listing every file    | [Inheritance](/goodbones/architecture-rules/manifest/inheritance/) |
 | `cargo`       | what may the crates here depend on?             | [Cargo](/goodbones/architecture-rules/manifest/cargo/)             |
-| `layout`      | `open`: admit any file name here                | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
+| `layout`      | `open`, `closed` or `strict`: what may be here  | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 
 Every field is optional. An empty node, `"*.root.ts": {}`, admits the file and inherits
 everything above it.
@@ -112,7 +114,7 @@ The loader reports every error with its file, line and column:
 
 ```
 architecture.yaml: the manifest does not decode:
-  architecture.yaml:142:9  tree["~/core/"].members[0].subject: Expected "members" | "calls", got "call"
+  architecture.yaml:142:9  tree["~/core/"].members[0].subject: Expected "members" | "calls" | "keywords" | …, got "call"
   architecture.yaml:201:7  tree["~/cli/"].imports.alow: Unexpected key
 ```
 
@@ -129,6 +131,29 @@ written. An `imports` rule at `"@/modules/{module}/"` → `"domain/{subdomain}/"
 ```
 
 Top-level `deny` entries are named `repo/deny-0`, `repo/deny-1`, … in order.
+
+### `id`
+
+A name such as `src/members-0` moves when an entry is added above it. Give an entry an `id`, and that
+is its name in `check`, in a baseline and in an
+[expectation](/goodbones/architecture-rules/enforcement/test/):
+
+```yaml
+members:
+  - id: no-eval
+    message: Nothing runs text as code.
+    subject: calls
+    match: "eval*"
+```
+
+Entries of `members`, `surface`, `requires`, `lines`, `imports.deny`, the top-level `deny`, `cargo.features` and `cargo.cfg` take one,
+and so does a `name` written as `{ regex, message }` or `{ like, message }`.
+
+- **It is one line, with no `/` in it and no space around it.** An `id` that is the name of a rule under `graph` or `exports` is refused.
+- **Entries that share one are one rule.** They must have the same `message`, to the byte, or the
+  manifest does not load. A file breaking two of them on one subject is one finding.
+- **Giving an entry an `id` renames it.** Its entries in a baseline go stale and come back under the new
+  name, so write the baseline again.
 
 :::caution
 Two nodes can end up with one name, and nothing refuses it

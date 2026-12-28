@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: requires rule \"src-module/requires-0\" asks for \"{base|pascal}.md\", and a filter is for a capture, which {base} is not. Capture the part it is about."
+}

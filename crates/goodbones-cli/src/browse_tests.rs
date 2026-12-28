@@ -581,6 +581,79 @@ fn what_a_collection_asked_for_redraws_wherever_it_is() {
     assert_ne!(campaigns(), earlier);
 }
 
+/// The text of a file that no pack walks, which a rule reads.
+#[test]
+fn a_required_file_that_changes_redraws() {
+    let tree = json!({ "src/": {
+        "layout": "open",
+        "requires": [{
+            "message": "Owed.", "files": "old.ts", "paths": ["{dir}/old.md"], "content": { "regex": "^because" },
+        }],
+    } });
+    let dir = repository(&manifest(&json!({ "tree": tree })));
+    write(dir.path(), "src/old.md", "because\n");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let owed = || {
+        let atlas = serving.document("atlas");
+        let files = atlas["files"].as_array().unwrap();
+        let old = files.iter().find(|one| one["path"] == "src/old.ts");
+        old.unwrap()["requires"][0].clone()
+    };
+    assert_eq!(owed()["holds"], true);
+    let mut feed = serving.feed();
+    serving.write("src/old.md", "no\n");
+    feed.hears("src/old.md");
+    assert_eq!(
+        (&owed()["present"], &owed()["holds"]),
+        (&json!(true), &json!(false))
+    );
+}
+
+/// The list is outside the roots: only a rule reads it.
+#[test]
+fn a_list_that_changes_redraws() {
+    let tree = json!({ "src/": {
+        "layout": "open",
+        "members": [{
+            "message": "Lost.", "files": "used.ts", "subject": "members",
+            "listedIn": { "file": "lists/names.ts", "subject": "members" },
+        }],
+    } });
+    let dir = repository(&manifest(&json!({
+        "tree": tree,
+        "resolve": {
+            "scopes": [{ "files": "", "language": "typescript", "options": { "tsconfig": "tsconfig.json" } }],
+            "unresolved": "off",
+        },
+    })));
+    write(
+        dir.path(),
+        "src/used.ts",
+        "export type A = { save(): void };\n",
+    );
+    write(
+        dir.path(),
+        "lists/names.ts",
+        "export type B = { save(): void };\n",
+    );
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let is_lost = || {
+        serving
+            .document("atlas")
+            .to_string()
+            .contains("does not list it")
+    };
+    assert!(!is_lost());
+    let mut feed = serving.feed();
+    serving.write("lists/names.ts", "export type B = { load(): void };\n");
+    feed.hears("lists/names.ts");
+    assert!(is_lost());
+    serving.write("lists/names.ts", "export type B = {");
+    feed.hears("lists/names.ts");
+    let atlas = serving.document("atlas").to_string();
+    assert!(atlas.contains("lists/names.ts does not parse, so it lists nothing"));
+}
+
 #[test]
 fn a_crate_outside_the_roots_redraws() {
     let dir = tempfile::tempdir().unwrap();
@@ -625,6 +698,39 @@ fn a_crate_outside_the_roots_redraws() {
     atlas();
     serving.write("rust/crates/c/Cargo.toml", &member("c", ""));
     feed.hears("rust/crates/c/Cargo.toml");
+}
+
+/// The targets of a package decide what an orphans rule says of its files, and its `Cargo.toml` may
+/// lie above the roots.
+#[test]
+fn a_cargo_toml_that_names_another_target_redraws() {
+    let dir = tempfile::tempdir().unwrap();
+    let rules = json!({
+        "resolve": { "scopes": [{ "files": "", "language": "rust" }] },
+        "graph": { "orphans": [{ "name": "declared", "message": "m", "within": "a/**", "buildTargets": true }] },
+        "tree": { "a/": { "layout": "open", "children": {} } },
+    });
+    let package = "[package]\nname = \"a\"\nedition = \"2024\"\n";
+    for (file, text) in [
+        ("architecture.json", rules.to_string().as_str()),
+        ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+        ("a/Cargo.toml", package),
+        ("a/src/lib.rs", ""),
+        ("a/src/x.rs", "fn main() {}\n"),
+    ] {
+        write(dir.path(), file, text);
+    }
+    let serving = Serving::rooted(dir, "a/src", &["--no-nudge"]);
+    let is_reported = || {
+        let atlas = serving.document("atlas").to_string();
+        atlas.contains("graph|declared|a/src/x.rs|")
+    };
+    assert!(is_reported());
+    let mut feed = serving.feed();
+    let bin = "[[bin]]\nname = \"x\"\npath = \"src/x.rs\"\n";
+    serving.write("a/Cargo.toml", &format!("{package}{bin}"));
+    feed.hears("a/Cargo.toml");
+    assert!(!is_reported());
 }
 
 /// An import leads to a file of any extension, under a root or beside it, by a path or an alias.
@@ -770,7 +876,7 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
     serving.document("atlas");
 }
 
-fn git_in(root: &Path, args: &[&str]) {
+pub(crate) fn git_in(root: &Path, args: &[&str]) {
     let mut command = Command::new("git");
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -871,5 +977,105 @@ fn a_bin_with_no_page_says_so_before_it_reads_anything() {
             },
         );
         assert_eq!(failed.unwrap_err().message, "there is no page");
+    }
+}
+
+/// A file that no pack reads has no row, so what a strict folder says of it is at its folder.
+#[test]
+fn a_file_of_any_ending_redraws_a_strict_folder_and_is_shown_there() {
+    let mut policy = manifest(&json!({}));
+    policy = policy.replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    let rules = "layout: strict\nchildren: { old.ts: {}, part/: {} }\n";
+    write(dir.path(), "rules/strict.yaml", rules);
+    std::fs::create_dir_all(dir.path().join("src/part")).unwrap();
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let drawn = || {
+        let atlas = serving.document("atlas");
+        let list = |key: &str, field: &str| -> Vec<String> {
+            let all = atlas[key].as_array().unwrap().iter();
+            all.map(|one| one[field].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(list("files", "path"), ["src/old.ts"]);
+        assert_eq!(atlas["manifest"]["nodes"][0]["layout"], "strict");
+        (list("violations", "file"), list("folders", "path"))
+    };
+    let own = |all: &[&str]| -> Vec<String> { all.iter().map(|one| (*one).to_owned()).collect() };
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    let mut feed = serving.feed();
+    serving.write("src/part/notes.md", "");
+    feed.hears("src/part/notes.md");
+    assert_eq!(
+        drawn(),
+        (own(&["src/part/notes.md"]), own(&["src", "src/part"]))
+    );
+    serving.write(".gitignore", "*.md\n");
+    feed.hears(".gitignore");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    serving.write(".gitignore", "");
+    feed.hears(".gitignore");
+    serving.remove("src/part/notes.md");
+    feed.hears("src/part/notes.md");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+}
+
+/// Strings are read only where a rule asks for them, so what was read before the reload has none.
+#[test]
+fn a_rule_over_strings_that_comes_with_a_reload_is_judged() {
+    let manifest = |members: Value| {
+        json!({
+            "resolve": { "scopes": [{ "files": "", "language": "rust" }], "unresolved": "off" },
+            "tree": { "src/": { "layout": "open", "members": members } },
+        })
+        .to_string()
+    };
+    let rule = json!({
+        "message": "m",
+        "subject": "literals",
+        "extract": { "find": { "regex": "@[a-z]+", "as": "a mention" } },
+        "probe": { "source": "const A: &str = \"@a\";", "name": "a mention" },
+    });
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        ("Cargo.toml", "[package]\nname = \"a\"\n"),
+        ("src/lib.rs", "const A: &str = \"@cd\";\n"),
+        ("architecture.json", &manifest(json!([]))),
+    ] {
+        write(dir.path(), file, text);
+    }
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let says = || serving.document("atlas").to_string().contains("a mention");
+    assert!(!says());
+    let mut feed = serving.feed();
+    serving.write("architecture.json", &manifest(json!([rule])));
+    feed.hears("architecture.json");
+    assert!(says());
+}
+
+/// The one that says a folder no walk enters is left out is read past the port.
+#[test]
+fn a_gitignore_in_a_folder_no_walk_enters_redraws() {
+    let policy = manifest(&json!({})).replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    write(
+        dir.path(),
+        "rules/strict.yaml",
+        "layout: strict\nchildren: { old.ts: {} }\n",
+    );
+    write(dir.path(), "src/dist/x.bin", "");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let found = || {
+        serving.document("atlas")["violations"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(found(), 1);
+    let mut feed = serving.feed();
+    for (text, count) in [("*\n", 0), ("nothing\n", 1), ("*\n", 0)] {
+        serving.write("src/dist/.gitignore", text);
+        feed.hears("src/dist/.gitignore");
+        assert_eq!(found(), count, "{text}");
     }
 }

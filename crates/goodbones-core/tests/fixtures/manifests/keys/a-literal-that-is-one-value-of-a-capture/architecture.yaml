@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/app/: { layout: open }
+  "src/{part}/lib/": { children: { "*.ts": {} } }

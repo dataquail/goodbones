@@ -7,6 +7,8 @@ epic cites this ADR for the fact model and the crate boundaries, and does not re
 Superseded in part by [ADR 4](0004-the-cutover.md): Decisions 1 and 8, the parity contract, the
 schemas' owner, the crate graph (which gains `goodbones-browse`), and the policy of its own under
 `crates/`. And by [ADR 6](0006-a-file-that-does-not-parse.md): what a file that does not parse is.
+Amended by [ADR 7](0007-what-a-file-says-and-the-rules-over-it.md): what the fact model holds, what a
+pack says it can produce, and which regular expressions are JavaScript's.
 
 ## Context
 

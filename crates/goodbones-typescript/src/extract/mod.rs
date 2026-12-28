@@ -183,20 +183,16 @@ pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
     let mut facts = SourceFacts::default();
 
     for edge in &read.edges {
-        let found = facts
-            .bindings
-            .entry(edge.specifier.clone())
-            .or_insert_with(|| {
-                facts.specifiers.push(edge.specifier.clone());
-                Vec::new()
-            });
-
         // A form that binds no name carries no `local`.
-        found.extend(edge.bindings.iter().map(|binding| Binding {
+        let bindings = edge.bindings.iter().map(|binding| Binding {
+            declares: false,
             symbol: binding.symbol.clone(),
             kind: binding.kind,
             local: (!binding.local.is_empty()).then(|| binding.local.clone()),
-        }));
+            path: None,
+            glob: false,
+        });
+        facts.add_edge(&edge.specifier, bindings);
     }
 
     facts.member_sites = read
@@ -208,6 +204,7 @@ pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
             name: site.name.clone(),
             in_: site.in_.clone(),
             declares: site.declares,
+            kind: None,
         })
         .collect();
 

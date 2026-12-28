@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    name: { regex: "^[a-z_]+$", whole: true }
+    children:
+      "*.gen.ts": { name: { regex: "^[a-z.]+$", whole: true } }
+      "*.ts": {}

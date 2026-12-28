@@ -23,9 +23,14 @@ goodbones check src       # passes, carrying those and refusing anything new
 
 - **Entries ignore line numbers.** Each is a fingerprint, `kind|rule|file|subject`, so reformatting
   or moving code doesn't break a match.
+- **An entry holds no number.** A file that is over a ceiling, such as one of
+  [`lines`](/goodbones/architecture-rules/manifest/structure/#length) or a `count` of
+  [`surface`](/goodbones/architecture-rules/manifest/surface/), may go further over it. A campaign's
+  [scalar objective](/goodbones/campaigns/manifest/scalars/) holds a number from growing.
 - **A stale entry fails `check`.** When you fix a violation, `check` fails until you remove its
-  entry by rerunning `goodbones baseline`. So the count only goes down. While a file
-  [does not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse), no entry
+  entry by rerunning `goodbones baseline` with the same roots: what is in any other is dropped. So the count only goes down. While a file
+  [does not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse), or a rule is stated over
+  one [no pack reads](/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads), no entry
   is called stale and the baseline is not written.
 
 ```
@@ -103,12 +108,12 @@ of the coverage floors, the unreached ceilings and `residue`.
 **Conformance ceilings** cap the measures
 [`goodbones conformance`](/goodbones/architecture-rules/enforcement/conformance/) reports:
 
-| Measure         | Counts                                                        |
-| --------------- | ------------------------------------------------------------- |
-| `residue`       | files no family reaches                                       |
-| `vacant`        | nodes that state an import allowlist and select no file       |
-| `slack`         | allowances no import uses                                     |
-| `concentration` | `defs` entries used at fewer than half the nodes granted them |
+| Measure         | Counts                                                                                                                                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `residue`       | files no family reaches                                                                                                                                                                                                            |
+| `vacant`        | nodes that state an import allowlist and select no file, entries of `requires` about none, entries of `lines` that select none, entries of `members` and `surface` whose `files` select none, and keys of `graph` that select none |
+| `slack`         | allowances no import uses                                                                                                                                                                                                          |
+| `concentration` | `defs` entries used at fewer than half the nodes granted them                                                                                                                                                                      |
 
 Set each ceiling to today's count and lower it as the count falls. Raise floors as coverage rises.
 A ceiling going up is a signal, not noise: slack that rose because an allowance lost its only

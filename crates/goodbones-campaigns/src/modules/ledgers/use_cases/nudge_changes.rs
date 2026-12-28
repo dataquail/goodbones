@@ -313,13 +313,23 @@ impl<'n> Campaign<'n> {
     }
 
     /// The sectors the diff touches. One finishes by deleting its files, so a diff that only
-    /// deletes is touching the sector the files stood in.
+    /// deletes is touching the sector the files stood in. A file that a sector's end state requires
+    /// is the sector's too, wherever it is, made, changed or gone.
     fn touched(&self) -> Vec<String> {
         let (index, diff) = (&self.evaluation.index, self.input.diff);
         let touched = diff.touched.keys().filter_map(|file| index.sector_of(file));
         let deleted = diff.deleted.iter();
+        let required = diff
+            .touched
+            .keys()
+            .chain(&diff.deleted)
+            .filter_map(|file| self.evaluation.required.get(file))
+            .flatten()
+            .cloned();
         sorted_unique(
-            touched.chain(deleted.filter_map(|file| sector_of_deleted(self.rule, index, file))),
+            touched
+                .chain(deleted.filter_map(|file| sector_of_deleted(self.rule, index, file)))
+                .chain(required),
         )
     }
 
@@ -512,7 +522,15 @@ impl<'n> Campaign<'n> {
 
             for entry in &found.unrecorded {
                 let hit = hits.iter().find(|one| one.entry == *entry);
-                if hit.is_some_and(|hit| diff.touches(&hit.violation.file)) {
+                // One on a file that the diff deleted is on the file that requires it, and one on
+                // what a file says may be new by another that asks.
+                let made = |hit: &&ObjectiveHit| {
+                    let subject = hit.violation.subject.as_ref();
+                    diff.touches(&hit.violation.file)
+                        || hit.asker.as_ref().is_some_and(|one| diff.touches(one))
+                        || subject.is_some_and(|one| diff.deleted.contains(one))
+                };
+                if hit.is_some_and(made) {
                     out.added.push(format!("{id}: {entry}"));
                 }
             }
@@ -785,6 +803,7 @@ impl<'n> Campaign<'n> {
                 .iter()
                 .take(HOLDOUT_CAP)
                 .map(|(_, _, hit)| NudgeHoldout {
+                    required: hit.asker.as_ref().map(|_| hit.entry.clone()),
                     file: hit.violation.file.clone(),
                     subject: hit.violation.subject.clone(),
                     objective: hit.objective.clone(),

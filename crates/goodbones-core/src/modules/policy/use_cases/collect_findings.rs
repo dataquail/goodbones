@@ -6,6 +6,7 @@ use crate::kernel::facts::SourceFacts;
 pub use crate::modules::policy::domain::collect::CollectOptions;
 use crate::modules::policy::domain::collect::{TreeRules, collect_findings};
 use crate::modules::policy::domain::evaluate::file::{PerFileRules, UnresolvedPolicy};
+use crate::modules::policy::domain::evaluate::structure::Texts;
 pub use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::FileSystem;
@@ -27,6 +28,7 @@ pub fn collect_findings_use_case<F, S>(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
     files: &[String],
+    texts: &Texts<'_>,
     facts_of: F,
     options: CollectOptions,
 ) -> Findings
@@ -34,13 +36,15 @@ where
     F: FnMut(&str) -> S,
     S: Borrow<SourceFacts>,
 {
-    collect_findings(TreeRules::of(policy), file_system, files, facts_of, options)
+    let rules = TreeRules::of(policy);
+    collect_findings(rules, file_system, files, texts, facts_of, options)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CollectOptions, collect_findings_use_case};
     use crate::kernel::violation::ViolationKind;
+    use crate::modules::policy::domain::evaluate::structure::{Read, Texts};
     use crate::modules::policy::use_cases::fixture;
     use crate::testing::FileSystemFake;
 
@@ -52,6 +56,7 @@ mod tests {
             &policy,
             &FileSystemFake::default(),
             &files,
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             fixture::facts_of,
             CollectOptions::default(),
         );

@@ -23,8 +23,21 @@ mod host;
 mod infrastructure;
 mod interface;
 #[cfg(test)]
+mod listed_in_tests;
+#[cfg(test)]
+mod literal_tests;
+#[cfg(test)]
+mod omni_parts_tests;
+#[cfg(test)]
 mod omni_tests;
+#[cfg(test)]
+mod orphan_tests;
+mod planted;
+#[cfg(test)]
+mod planted_tests;
 mod ports;
+#[cfg(test)]
+mod required_text_tests;
 mod run;
 #[cfg(test)]
 mod schema_tests;
@@ -43,6 +56,11 @@ use goodbones_core::kernel::ordering::Collation;
 use crate::host::Host;
 use crate::infrastructure::{FileWriterLive, OpenerLive, TerminalLive, WorkspaceLive};
 use crate::ports::Terminal;
+
+/// musl's own allocator takes one lock for every thread, which `planted.rs` has many of.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn env(name: &str) -> Option<String> {
     std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())

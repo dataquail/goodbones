@@ -3,21 +3,26 @@
 //! server and the per-file use-case share, so they share one order of violations.
 
 use std::borrow::Borrow;
+use std::collections::HashSet;
 
-use crate::kernel::facts::SourceFacts;
+use crate::kernel::facts::{MemberSubject, SourceFacts};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::violation::Violation;
 use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
 use crate::modules::policy::domain::evaluate::exports::evaluate_selected_bindings;
-use crate::modules::policy::domain::evaluate::imports::evaluate_resolved_edge;
+use crate::modules::policy::domain::evaluate::imports::counted_of_resolved_edge;
 use crate::modules::policy::domain::evaluate::members::evaluate_member_site;
-use crate::modules::policy::domain::evaluate::structure::evaluate_structure;
+use crate::modules::policy::domain::evaluate::structure::{Texts, evaluate_structure};
 use crate::modules::policy::domain::evaluate::surface::evaluate_surface;
 use crate::modules::policy::domain::exports::{CompiledExportRule, export_rules_selecting};
 use crate::modules::policy::domain::imports::{CompiledImportRule, rules_selecting};
-use crate::modules::policy::domain::members::{CompiledMemberRule, member_rules_selecting};
+use crate::modules::policy::domain::members::{
+    CompiledMemberRule, member_rules_selecting, said_in,
+};
 use crate::modules::policy::domain::structure::CompiledStructure;
-use crate::modules::policy::domain::surface::{CompiledSurfaceRule, surface_rules_selecting};
+use crate::modules::policy::domain::surface::{
+    CompiledSurfaceRule, surface_rules_selecting, top_level,
+};
 use crate::ports::{FileSystem, ModuleResolver};
 
 /// The compiled rules of the per-file families.
@@ -43,12 +48,16 @@ pub struct UnresolvedPolicy<'a> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileFindings {
     pub violations: Vec<Violation>,
+    /// What an import that is written more than once breaks each further time, and each further string
+    /// with a name that is reported.
+    pub repeated: Vec<Violation>,
     pub unresolved: Vec<UnresolvedEdge>,
     pub edges: Vec<ObservedEdge>,
 }
 
 /// Evaluates one file. `facts` is asked at most once, and only when a rule of a family that
-/// reads facts selects the file, so a host's cache decides whether the file is parsed.
+/// reads facts selects the file, so a host's cache decides whether the file is parsed. `texts`
+/// are asked for a file only where a rule reads its text.
 ///
 /// The order is the oracle's: structure, then the surface, then each member site, then per
 /// specifier the import (resolved only when an import rule selects the file) and the bindings.
@@ -60,6 +69,7 @@ pub fn evaluate_file<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
+    texts: &Texts<'_>,
     facts: F,
 ) -> FileFindings
 where
@@ -67,7 +77,7 @@ where
     S: Borrow<SourceFacts>,
 {
     let mut findings = FileFindings {
-        violations: evaluate_structure(rules.structure, file_system, file),
+        violations: evaluate_structure(rules.structure, file_system, texts, file),
         ..FileFindings::default()
     };
 
@@ -84,11 +94,22 @@ where
 
     findings
         .violations
-        .extend(evaluate_surface(&surface, file, &facts.export_sites));
-    for site in &facts.member_sites {
-        findings
-            .violations
-            .extend(evaluate_member_site(&members, site));
+        .extend(evaluate_surface(&surface, file, top_level(facts)));
+    let mut in_texts = HashSet::new();
+    for site in said_in(facts) {
+        let broken = evaluate_member_site(&members, (file_system, texts), file, site);
+        if site.subject != MemberSubject::Literals {
+            findings.violations.extend(broken);
+            continue;
+        }
+        // A file says the same name in many strings, and that is one finding.
+        for one in broken {
+            if in_texts.insert((one.rule_name.clone(), one.subject.clone())) {
+                findings.violations.push(one);
+            } else {
+                findings.repeated.push(one);
+            }
+        }
     }
 
     for specifier in &facts.specifiers {
@@ -110,9 +131,13 @@ where
                     continue;
                 }
                 Ok(target) => {
-                    findings
-                        .violations
-                        .extend(evaluate_resolved_edge(&imports, file, &target));
+                    let pulled = facts.pulled(specifier);
+                    for (broken, times) in counted_of_resolved_edge(&imports, file, &target, pulled)
+                    {
+                        let again = std::iter::repeat_n(&broken, times.saturating_sub(1));
+                        findings.repeated.extend(again.cloned());
+                        findings.violations.push(broken);
+                    }
                     findings.edges.push(ObservedEdge {
                         importer: file.to_owned(),
                         target,

@@ -1,0 +1,162 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "*": {
+            "name": "off"
+          },
+          "README.ts": {},
+          "gen/": {
+            "layout": "open"
+          }
+        }
+      },
+      "lib/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "*": {
+            "name": "PascalCase"
+          },
+          "gen/": {
+            "layout": "open"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/gen/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/gen/zzprobe-stray.ts"
+          },
+          "folder": "^src/gen$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "lib/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "lib/zzprobe-stray.ts"
+          },
+          "folder": "^lib$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "lib/gen/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "lib/gen/zzprobe-stray.ts"
+          },
+          "folder": "^lib/gen$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/README.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^src/(?!(?:README\\.ts|gen)(?:/|$))[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/gen/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/gen/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/gen/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "lib/*/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "lib/zzProbeStray"
+          },
+          "file": [
+            "^(?=lib/(?!(?:gen)(?:/|$))[^/]*$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        },
+        {
+          "name": "lib/gen/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "lib/gen/zzProbeStray.ts"
+          },
+          "file": [
+            "^lib/gen/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

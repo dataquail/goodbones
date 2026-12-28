@@ -17,6 +17,7 @@ use indexmap::IndexMap;
 
 use crate::kernel::ordering::{Collation, compare_utf16};
 use crate::kernel::value::{Object, Value};
+use crate::modules::manifest::domain::glob::{captures_in, literal_glob};
 
 /// Where one edge lands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +187,27 @@ fn captured_path_of(group: &Generalization) -> String {
     member_folder(&group.parent, &format!("{{{}}}", group.capture))
 }
 
+/// A folder's path, rewritten, as a glob that selects it: a name is itself, whatever characters it
+/// has, and a capture is one only where a generalization put it.
+fn glob_of(p: &str, generalize: &[Generalization]) -> String {
+    let captured: Vec<String> = generalize.iter().map(captured_path_of).collect();
+    let mut path = String::new();
+    let mut out = String::new();
+    for (at, segment) in p.split('/').enumerate() {
+        if at > 0 {
+            path.push('/');
+            out.push('/');
+        }
+        path.push_str(segment);
+        if captured.contains(&path) {
+            out.push_str(segment);
+        } else {
+            out.push_str(&literal_glob(segment));
+        }
+    }
+    out
+}
+
 fn rewrite(p: &str, generalize: &[Generalization]) -> String {
     let Some(Membership { group, member }) = member_of(p, generalize) else {
         return p.to_owned();
@@ -308,7 +330,8 @@ fn is_node(folder: &Folder, input: &InferInput<'_>, bases: &[String]) -> bool {
 #[derive(Debug)]
 struct Node<'f> {
     path: String,
-    key: String,
+    /// The path as a glob.
+    glob: String,
     folder: &'f Folder,
     /// Original paths of every file this node governs: its own, and those in the folders beneath
     /// it that are not nodes.
@@ -327,10 +350,15 @@ fn add_unique(set: &mut Vec<String>, one: String) {
     }
 }
 
-fn node_of<'f>(folder: &'f Folder, input: &InferInput<'_>, bases: &[String]) -> Node<'f> {
+fn node_of<'f>(
+    folder: &'f Folder,
+    input: &InferInput<'_>,
+    generalize: &[Generalization],
+    bases: &[String],
+) -> Node<'f> {
     let mut node = Node {
         path: folder.path.clone(),
-        key: format!("{}/", folder.name),
+        glob: glob_of(&folder.path, generalize),
         folder,
         files: folder.files.clone(),
         children: IndexMap::new(),
@@ -339,19 +367,25 @@ fn node_of<'f>(folder: &'f Folder, input: &InferInput<'_>, bases: &[String]) -> 
         external: Vec::new(),
         edges: 0,
     };
-    absorb(&mut node, folder, input, bases);
+    absorb(&mut node, folder, input, generalize, bases);
     node
 }
 
-fn absorb<'f>(node: &mut Node<'f>, from: &'f Folder, input: &InferInput<'_>, bases: &[String]) {
+fn absorb<'f>(
+    node: &mut Node<'f>,
+    from: &'f Folder,
+    input: &InferInput<'_>,
+    generalize: &[Generalization],
+    bases: &[String],
+) {
     for child in from.children.values() {
         if is_node(child, input, bases) {
             node.children
-                .insert(child.name.clone(), node_of(child, input, bases));
+                .insert(child.name.clone(), node_of(child, input, generalize, bases));
         } else {
             node.stray = true;
             node.files.extend(child.files.iter().cloned());
-            absorb(node, child, input, bases);
+            absorb(node, child, input, generalize, bases);
         }
     }
 }
@@ -403,7 +437,7 @@ fn entry_for(
 ) -> String {
     let rewritten = rewrite(target, generalize);
     let Some(node) = governor_of(&rewritten, roots) else {
-        return target.to_owned();
+        return literal_glob(target);
     };
     let from = member_of(importer, generalize);
     let to = member_of(target, generalize);
@@ -423,13 +457,13 @@ fn entry_for(
             let parent = if to.group.parent.is_empty() {
                 String::new()
             } else {
-                format!("{}/", to.group.parent)
+                format!("{}/", glob_of(&to.group.parent, generalize))
             };
-            return format!("{parent}*/{reach}");
+            return format!("{parent}*/{}", literal_glob(reach));
         }
     }
     let direct = dirname_of(&rewritten) == node.path && !node.children.is_empty();
-    let glob = format!("{}/{}", node.path, if direct { "*" } else { "**" });
+    let glob = format!("{}/{}", node.glob, if direct { "*" } else { "**" });
     let Some(to) = to else {
         return glob;
     };
@@ -603,12 +637,12 @@ pub fn candidates_of(
     let bases = bases_of(input, generalize);
     let roots: Vec<Node<'_>> = trie
         .iter()
-        .map(|folder| node_of(folder, input, &bases))
+        .map(|folder| node_of(folder, input, generalize, &bases))
         .collect();
     let mut candidates: Vec<Candidate> = Vec::new();
 
     each_node(&roots, &mut |node| {
-        if node.path.contains('{') || node.children.len() < 2 {
+        if !captures_in(&node.glob).is_empty() || node.children.len() < 2 {
             return;
         }
         let members: Vec<(String, Profile)> = sorted(node.children.keys().cloned())
@@ -643,7 +677,14 @@ pub fn candidates_of(
             let shared_stereotypes = shared_of(&|profile| &profile.stereotypes);
             let mut capture = singular_of(&node.folder.name);
             let mut n = 2;
-            while taken.contains(&capture) {
+            // Nor a folder's own name in braces, which is no capture that was accepted before.
+            let is_a_folder = |capture: &str| {
+                let name = format!("{{{capture}}}");
+                let path = member_folder(&node.path, &name);
+                node.children.contains_key(&name)
+                    && !generalize.iter().any(|one| captured_path_of(one) == path)
+            };
+            while taken.contains(&capture) || is_a_folder(&capture) {
                 capture = format!("{}{n}", singular_of(&node.folder.name));
                 n += 1;
             }
@@ -730,16 +771,16 @@ fn collapse(node: &mut Node<'_>) {
     let Some(first) = node.children.values().next() else {
         return;
     };
-    let shared = normalized(&first.allow, &node.path);
+    let shared = normalized(&first.allow, &node.glob);
     let externals = sorted(first.external.iter().cloned());
     let agree = node.children.values().all(|child| {
-        normalized(&child.allow, &node.path) == shared
+        normalized(&child.allow, &node.glob) == shared
             && sorted(child.external.iter().cloned()) == externals
     });
     if !agree {
         return;
     }
-    if !normalized(&node.allow, &node.path)
+    if !normalized(&node.allow, &node.glob)
         .iter()
         .all(|entry| shared.contains(entry))
     {
@@ -847,7 +888,7 @@ impl Emitter<'_> {
         for name in sorted(node.children.keys().cloned()) {
             if let Some(child) = node.children.get(&name) {
                 let emitted = self.emit(child);
-                children.insert(child.key.clone(), emitted);
+                children.insert(format!("{}/", basename_of(&child.glob)), emitted);
             }
         }
         if node.stray {
@@ -894,7 +935,7 @@ pub fn infer_manifest(input: &InferInput<'_>, options: &InferOptions<'_>) -> Inf
     let bases = bases_of(input, generalize);
     let mut roots: Vec<Node<'_>> = trie
         .iter()
-        .map(|folder| node_of(folder, input, &bases))
+        .map(|folder| node_of(folder, input, generalize, &bases))
         .collect();
     fill_allow_sets(&mut roots, input, generalize);
     if options.collapse {
@@ -914,12 +955,12 @@ pub fn infer_manifest(input: &InferInput<'_>, options: &InferOptions<'_>) -> Inf
     let mut tree = Object::new();
     for root in &roots {
         let emitted = emitter.emit(root);
-        tree.insert(format!("{}/", shorten(&root.path)), emitted);
+        tree.insert(format!("{}/", shorten(&root.glob)), emitted);
     }
     let within: Vec<String> = input
         .roots
         .iter()
-        .map(|root| shorten(&format!("{root}/**")))
+        .map(|root| shorten(&format!("{}/**", literal_glob(root))))
         .collect();
 
     let mut manifest = Object::new();

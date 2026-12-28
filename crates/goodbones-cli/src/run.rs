@@ -27,6 +27,7 @@ use crate::domain::verb::Verb;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::interface;
+use crate::planted::judge_plants;
 use crate::use_cases::campaign_verbs::CampaignVerbs;
 use crate::use_cases::{
     self,
@@ -100,7 +101,8 @@ fn browse(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     }
 }
 
-/// `test`: the policy held to its author's expectations. It walks nothing and reads no source.
+/// `test`: the policy held to its author's expectations. It walks and reads a tree only for those
+/// that plant source in one.
 fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let (flags, files): (Vec<String>, Vec<String>) =
         rest.iter().cloned().partition(|one| one.starts_with('-'));
@@ -119,6 +121,7 @@ fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
         host.workspace,
         &read.config_path,
         &files,
+        &|stated| judge_plants(host, &read, stated),
     )?;
     let (printed, failure) = interface::test_policy::render(&tested, !flags.is_empty());
     host.terminal.out(&printed);
@@ -144,7 +147,7 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     // The three commands that write a manifest rather than read one.
     match verb {
         Verb::Init => {
-            use_cases::init_use_case(&host.repo_root, host.workspace, host.writer)?;
+            use_cases::init_use_case(&host.repo_root, host.languages, host.workspace, host.writer)?;
             host.terminal.out(&interface::init::render());
             return Ok(());
         }
@@ -293,12 +296,28 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let Some(file) = positional.first() else {
                 return Err(CliFailure::new("explain needs a file path"));
             };
-            let explanation = explain_file_use_case(&policy, file);
             let named = positional.get(1..).unwrap_or_default();
             let tree = Tree {
                 roots: if named.is_empty() { &default } else { named },
                 ..tree
             };
+            // Who asks a file for some text is known only by looking.
+            let asks = policy
+                .structure
+                .parity
+                .iter()
+                .any(|one| one.content.is_some());
+            // The default root may not be there, and the file alone is asked about.
+            let walked = if asks && !named.is_empty() {
+                tree.walked()?
+            } else {
+                Vec::new()
+            };
+            // With no root named, any may be: the repository's stands for them all.
+            let whole = [".".to_owned()];
+            let under = if named.is_empty() { &whole } else { named };
+            let found = tree.whereabouts(under, file);
+            let explanation = explain_file_use_case(&policy, &walked, &found, file);
             let campaigns =
                 use_cases::campaigns::explain_campaigns_use_case(&tree, &explanation.file)?;
             // As the rules name it, however it was asked for.
@@ -308,6 +327,9 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, &relative));
             host.terminal
                 .out(&interface::explain::render(&explanation, &campaigns));
+            if asks && named.is_empty() {
+                host.terminal.out(&interface::explain::render_unasked(file));
+            }
             if let Some(manifest) = manifest {
                 host.terminal
                     .out(&interface::explain::render_manifest(&manifest));

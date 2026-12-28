@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/{m}/:
+    layout: open
+    imports: { unrestricted: true, deny: [{ message: m, match: "src/lib/{m|kebab-case}/**" }] }

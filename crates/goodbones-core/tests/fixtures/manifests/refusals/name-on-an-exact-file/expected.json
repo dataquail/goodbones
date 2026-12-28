@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: \"src/index.ts\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's.\n\"src/main.*\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's.\n\"src/a.b.ts\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's."
+}

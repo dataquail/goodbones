@@ -55,6 +55,10 @@ impl FileSystem for ProbeFileSystem {
         self.files.contains(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.files.contains(path)
+    }
+
     fn read_text(&self, _path: &str) -> Result<String, ReadError> {
         Err(ReadError::NotFound)
     }
@@ -155,6 +159,7 @@ impl ProbeWorld {
         CampaignInput {
             file: &self.path,
             text: &self.text,
+            as_is: &self.text,
             facts: &self.facts,
             resolver: &self.resolver,
             file_system: &self.file_system,

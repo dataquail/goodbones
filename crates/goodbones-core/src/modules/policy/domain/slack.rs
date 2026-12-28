@@ -10,7 +10,7 @@ use crate::modules::manifest::domain::rules::{Allowance, AllowanceKind};
 use crate::modules::policy::domain::coverage::{allowance_kind_str, vacant_nodes_of};
 use crate::modules::policy::domain::edges::ObservedEdge;
 use crate::modules::policy::domain::imports::CompiledImportRule;
-use crate::modules::policy::domain::patterns::{first_from_match, matches_any};
+use crate::modules::policy::domain::patterns::{first_from_match, matches_source};
 use crate::modules::policy::domain::report::{SnapshotConcentration, SnapshotSlack};
 use crate::ports::{DependencyKind, ResolvedTarget};
 
@@ -32,9 +32,10 @@ fn uses(allowance: &Allowance, captures: &[Option<String>], target: &ResolvedTar
             target.kind == DependencyKind::External
                 && target.package.as_deref() == Some(allowance.entry.as_str())
         }
-        AllowanceKind::Allow => allowance.pattern.as_ref().is_some_and(|pattern| {
-            matches_any(std::slice::from_ref(pattern), captures, &target.path)
-        }),
+        AllowanceKind::Allow => allowance
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| matches_source(pattern, captures, &target.path)),
     }
 }
 

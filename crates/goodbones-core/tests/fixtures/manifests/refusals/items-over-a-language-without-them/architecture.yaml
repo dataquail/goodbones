@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    surface:
+      - { message: m, items: [function] }
+      - { message: m, itemsNot: [use], visibility: [public] }
+      - { message: m, visibility: [private] }
+    members: [{ message: m, subject: members, kinds: [function] }]

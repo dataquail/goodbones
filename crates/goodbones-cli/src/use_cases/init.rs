@@ -1,6 +1,10 @@
 //! `goodbones init`: a starter manifest, for a repository that has none.
 
+use std::collections::BTreeSet;
+
 use goodbones_core::kernel::paths;
+use goodbones_core::modules::policy::domain::unread::key_of_endings;
+use goodbones_core::ports::Language;
 
 use crate::domain::CliFailure;
 use crate::domain::manifest_files::{SCHEMA_HEADER, present_manifests};
@@ -77,8 +81,42 @@ tree:
     children: {}
 "#;
 
+/// The starter, with a key that takes the files under `src/` that TypeScript does not read out of
+/// its allowlist: over them it would say nothing, and `check` fails on that.
+fn starter_body(languages: &[&dyn Language], workspace: &dyn Workspace) -> String {
+    let others: Vec<&dyn Language> = languages
+        .iter()
+        .copied()
+        .filter(|one| one.id() != "typescript")
+        .collect();
+    // A tree that cannot be walked is `check`'s to say.
+    let files = if workspace.is_directory("src") {
+        workspace.unreached_files(&others, &["src".to_owned()])
+    } else {
+        Ok(Vec::new())
+    };
+    let endings: BTreeSet<String> = files
+        .unwrap_or_default()
+        .iter()
+        .map(|file| paths::extname(file))
+        .collect();
+    if endings.is_empty() {
+        return STARTER_BODY.to_owned();
+    }
+    let key = key_of_endings(endings.iter().map(String::as_str));
+    STARTER_BODY
+        .replace("  unrestricted: 0\n", "  unrestricted: 1\n")
+        .replace(
+            "    children: {}\n",
+            &format!(
+                "    children:\n      # No scope above reads these. Give them one, and take this out.\n      \"{key}\": {{ imports: {{ unrestricted: true }} }}\n"
+            ),
+        )
+}
+
 pub(crate) fn init_use_case(
     repo_root: &str,
+    languages: &[&dyn Language],
     workspace: &dyn Workspace,
     writer: &dyn FileWriter,
 ) -> Result<(), CliFailure> {
@@ -92,7 +130,7 @@ pub(crate) fn init_use_case(
     writer
         .write(
             &paths::resolve(repo_root, "architecture.yaml"),
-            &format!("{SCHEMA_HEADER}{STARTER_BODY}"),
+            &format!("{SCHEMA_HEADER}{}", starter_body(languages, workspace)),
         )
         .map_err(CliFailure::new)
 }

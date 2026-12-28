@@ -1,0 +1,23 @@
+[package]
+name = "role-module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+omni-cqrs.workspace = true
+database = { path = "../../../database" }
+platform-infra = { path = "../../../platform-infra" }
+role-application = { path = "../application" }
+role-domain = { path = "../domain" }
+role-infrastructure = { path = "../infrastructure" }
+omni-unit-of-work.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+role-application = { path = "../application", features = ["testing"] }

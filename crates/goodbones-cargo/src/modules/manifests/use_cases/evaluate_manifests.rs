@@ -3,12 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use goodbones_core::kernel::violation::Violation;
 use goodbones_core::ports::FileSystem;
 
-use crate::modules::manifests::domain::allowlist::allowlist_findings;
+use crate::modules::manifests::domain::allowlist::{allowlist_findings, cfg_findings};
 use crate::modules::manifests::domain::checks::check_findings;
-use crate::modules::manifests::domain::finding::violations_of;
+use crate::modules::manifests::domain::finding::{ManifestFindings, violations_of};
 use crate::modules::manifests::domain::policy::{CargoPolicy, CheckKind, is_skipped};
 use crate::modules::manifests::domain::ports::{CargoWorkspaceClient, WorkspaceUnreadable};
 use crate::modules::manifests::domain::slack::slack_findings;
@@ -48,9 +47,9 @@ pub fn evaluate_manifests_use_case(
     policy: &CargoPolicy,
     client: &dyn CargoWorkspaceClient,
     fs: &dyn FileSystem,
-) -> Result<Vec<Violation>, CargoError> {
+) -> Result<ManifestFindings, CargoError> {
     if policy.is_empty() {
-        return Ok(Vec::new());
+        return Ok(ManifestFindings::default());
     }
     let workspace = client.workspace(&policy.manifest)?;
     if !workspace.unread.is_empty() {
@@ -86,6 +85,7 @@ pub fn evaluate_manifests_use_case(
         &policy.features,
         &workspace,
     ));
+    findings.extend(cfg_findings(&policy.cfgs, &workspace));
     findings.extend(slack_findings(policy, &workspace));
     Ok(violations_of(findings))
 }

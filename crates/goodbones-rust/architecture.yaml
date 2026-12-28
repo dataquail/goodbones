@@ -8,9 +8,9 @@ cargo:
   workspace: [goodbones-core]
   external: [indexmap, proc-macro2, semver, serde_json, syn, thiserror, toml]
   devExternal: [tempfile]
-imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
   "src/":
+    imports: { message: "Not on this tier's allowlist.", allow: [std] }
     members: [{ use: no-talking }]
     children:
       "lib.rs":
@@ -31,9 +31,35 @@ children:
           message: "A scope is read off the syntax."
           allow: ["@rust/kernel.rs", "@rust/syntax.rs"]
           external: [syn]
+      "cfgs.rs":
+        message: "The predicates that a `cfg` names, among tokens."
+        imports:
+          message: "A predicate is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
+      "items.rs":
+        message: "Every top-level item of a file."
+        imports:
+          message: "An item is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
+      "literals.rs":
+        message: "The strings of a file, among tokens and in attributes."
+        imports:
+          message: "A string is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
-        imports: { message: "It names the parser.", external: [syn] }
+        imports:
+          message: "It names the parser, and the tokens of an item the parser keeps as written."
+          external: [proc-macro2, syn]
+      "words.rs":
+        message: "What a file says in words: keywords among tokens, and attributes."
+        imports:
+          message: "A word is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
       "modules/":
         message: "The workspace, the facts read against it, and the resolution of a path in it."
         children:
@@ -61,9 +87,13 @@ children:
                   message: "The reader names the workspace's domain, to tell a crate from a module."
                   allow:
                     - "@core/kernel/**"
+                    - "@rust/cfgs.rs"
+                    - "@rust/items.rs"
                     - "@rust/kernel.rs"
+                    - "@rust/literals.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"
+                    - "@rust/words.rs"
                     - "@rust/modules/facts/domain/**"
                     - "@rust/modules/workspace/domain/**"
                   external: [proc-macro2, syn]
@@ -119,13 +149,17 @@ children:
                   "*.rs": { surface: [{ use: one-use-case }] }
   "tests/":
     message: "The pack rule by rule, against `cargo metadata`, and over a whole workspace."
-    imports:
-      message: "A test names what it drives."
-      allow: ["@core/**", "@rust/**"]
-      external: [serde_json, tempfile]
     children:
-      "*.rs": {}
+      # Here and not at the folder: no pack reads the fixtures beside them, and a rule over what
+      # nobody reads fails `check` (ADR 7).
+      "*.rs":
+        imports:
+          message: "A test names what it drives."
+          allow: [std, "@core/**", "@rust/**"]
+          external: [proc-macro2, serde_json, tempfile]
       "fixtures/":
         message: "Other repositories' files."
+        # A binary has the name its repository gives it, as `omni-server.rs` has.
+        name: off
         layout: open
         children: { "**/": { layout: open } }

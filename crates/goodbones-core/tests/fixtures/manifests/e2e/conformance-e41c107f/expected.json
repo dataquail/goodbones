@@ -55,9 +55,9 @@
         },
         "from": "^src/",
         "toNot": [
-          "^src(/.*)?",
+          "^src(?:/.*|\\.[^/]*)?$",
           "^node:.*",
-          "^vendor(/.*)?"
+          "^vendor(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect"
@@ -67,7 +67,7 @@
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src",
@@ -79,7 +79,7 @@
             "node": "src",
             "kind": "allow",
             "entry": "vendor/**",
-            "pattern": "^vendor(/.*)?"
+            "pattern": "^vendor(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src",
@@ -110,7 +110,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?"
+            "^src(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],

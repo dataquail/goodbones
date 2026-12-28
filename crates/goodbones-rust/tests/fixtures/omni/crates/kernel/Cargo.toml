@@ -1,12 +1,25 @@
 [package]
 name = "kernel"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
 
 [features]
-application = []
+application = ["dep:async-trait", "dep:omni-authz", "dep:omni-cqrs", "omni-ddd/mailer"]
+testing = ["omni-ddd/testing"]
+
+[dependencies]
+async-trait = { workspace = true, optional = true }
+omni-authz = { workspace = true, optional = true }
+omni-cqrs = { workspace = true, optional = true }
+omni-ddd.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true

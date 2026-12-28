@@ -1171,12 +1171,43 @@
     "roots": [
       "packages"
     ],
-    "ok": true,
+    "ok": false,
     "manifest": {
       "path": "architecture.yaml",
       "sha256": "438c738f8d4da848179697f12d54f02f2081b3e98758ca1257957cb1ae07ea8e"
     },
-    "violations": [],
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/campaigns/Detail.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/campaigns/Detail.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/campaigns/Ladder.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/campaigns/Ladder.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
     "unresolved": [],
     "stale": [],
     "coverage": {
@@ -1201,7 +1232,7 @@
         "floor": 0.95
       },
       "graph": {
-        "covered": 208,
+        "covered": 211,
         "total": 317,
         "floor": 0.57
       }
@@ -1229,7 +1260,8 @@
       "partial": []
     },
     "campaigns": [],
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
   },
   "snapshot": {
     "version": 2,
@@ -1242,7 +1274,7 @@
     ],
     "files": 317,
     "outside": 0,
-    "ok": true,
+    "ok": false,
     "coverage": {
       "imports": {
         "covered": 317,
@@ -1265,7 +1297,7 @@
         "floor": 0.95
       },
       "graph": {
-        "covered": 208,
+        "covered": 211,
         "total": 317,
         "floor": 0.57
       }
@@ -1293,7 +1325,38 @@
       "folders": []
     },
     "vacant": [],
-    "violations": [],
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/campaigns/Detail.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/campaigns/Detail.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file. A module nothing reaches is either dead, or an entry point this policy has not listed.",
+        "file": "packages/browser/src/app/components/campaigns/Ladder.test.tsx",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|packages/browser/src/app/components/campaigns/Ladder.test.tsx|",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
     "unresolved": [],
     "stale": [],
     "baseline": {
@@ -1352,12 +1415,12 @@
         "total": 317
       },
       "graph": {
-        "covered": 208,
+        "covered": 211,
         "total": 317
       }
     }
   },
-  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": []\n}\n",
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-dead-modules|packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx|\",\n    \"graph|no-dead-modules|packages/browser/src/app/components/campaigns/Detail.test.tsx|\",\n    \"graph|no-dead-modules|packages/browser/src/app/components/campaigns/Ladder.test.tsx|\"\n  ]\n}\n",
   "cycles": [],
   "heights": {
     "packages/ast-grep/src/index.ts": 8,

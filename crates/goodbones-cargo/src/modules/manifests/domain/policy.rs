@@ -1,12 +1,18 @@
 //! The family's compiled rules.
 
+use std::collections::BTreeSet;
+
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::manifest_path::ManifestPath;
 use goodbones_core::modules::manifest::domain::glob::CaptureIndex;
+use goodbones_core::modules::manifest::domain::rules::StatedId;
 use goodbones_core::modules::policy::domain::patterns::{
-    any_matches, first_from_match, matches_any,
+    Pattern, any_matches, first_from_match, matches_source,
 };
 use indexmap::IndexMap;
+
+/// The rule that reports what no crate uses.
+pub const SLACK: &str = "cargo/slack";
 
 /// The groups a crate's folder gave the node that governs it.
 pub type Captures = Vec<Option<String>>;
@@ -19,8 +25,11 @@ pub struct CargoPolicy {
     pub policy_file: String,
     pub allowlists: Vec<Allowlist>,
     pub features: Vec<FeatureRule>,
+    pub cfgs: Vec<CfgRule>,
     pub checks: Vec<Check>,
     pub slack: Option<Slack>,
+    /// The ids its `features` and `cfg` entries state.
+    pub ids: Vec<StatedId>,
 }
 
 impl CargoPolicy {
@@ -28,8 +37,20 @@ impl CargoPolicy {
     pub fn is_empty(&self) -> bool {
         self.allowlists.is_empty()
             && self.features.is_empty()
+            && self.cfgs.is_empty()
             && self.checks.is_empty()
             && self.slack.is_none()
+    }
+
+    /// Every rule, by the name its violations have.
+    pub fn rule_names(&self) -> BTreeSet<&str> {
+        let slack = self.slack.iter().map(|_| SLACK);
+        slack
+            .chain(self.allowlists.iter().map(|one| one.name.as_str()))
+            .chain(self.features.iter().map(|one| one.name.as_str()))
+            .chain(self.cfgs.iter().map(|one| one.name.as_str()))
+            .chain(self.checks.iter().map(|one| one.name.as_str()))
+            .collect()
     }
 
     /// The `target` folder beside the workspace's root manifest, which a build fills.
@@ -46,7 +67,7 @@ impl CargoPolicy {
 pub struct Selector {
     pub from: JsRegex,
     /// The nodes beneath it that state their own.
-    pub from_not: Vec<JsRegex>,
+    pub from_not: Vec<Pattern>,
     pub captures: CaptureIndex,
     /// A folder the node selects, its wildcards filled in: where its probe's crate sits.
     pub probe: String,
@@ -85,7 +106,7 @@ pub struct NamePattern {
 
 impl NamePattern {
     pub fn matches(&self, captures: &Captures, name: &str) -> bool {
-        matches_any(std::slice::from_ref(&self.source), captures, name)
+        matches_source(&self.source, captures, name)
     }
 
     pub fn is_glob(&self) -> bool {
@@ -216,10 +237,40 @@ impl Allowlist {
 #[derive(Debug, Clone)]
 pub struct FeatureRule {
     pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
     pub message: String,
     pub selector: Selector,
     pub dependency: NamePattern,
     pub forbid: Vec<NamePattern>,
+}
+
+/// Predicates a node's crates may not ask for in the key of a `target` table.
+#[derive(Debug, Clone)]
+pub struct CfgRule {
+    pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
+    pub message: String,
+    pub selector: Selector,
+    /// The folders of crates it is not about.
+    pub except: Vec<Pattern>,
+    pub forbid: Vec<NamePattern>,
+}
+
+impl CfgRule {
+    /// What the folder of a crate that the rule is about captures.
+    pub fn select(&self, dir: &str) -> Option<Captures> {
+        let captures = self.selector.select(dir)?;
+        // A pattern is also about a file that has the name with an extension, and `dir` is none:
+        // `crates/a` is about what is beneath it, and not about a crate in `crates/a.old`.
+        let beneath = format!("{dir}/");
+        let is_excepted = self
+            .except
+            .iter()
+            .any(|one| one.matches(&captures, dir) && one.matches(&captures, &beneath));
+        (!is_excepted).then_some(captures)
+    }
 }
 
 #[derive(Debug, Clone)]

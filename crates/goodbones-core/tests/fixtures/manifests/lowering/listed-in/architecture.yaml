@@ -1,0 +1,23 @@
+# A listing in one path, whose captures are the node's and those of `files`, by a filter or not.
+resolve:
+  scopes: [{ files: "", language: typescript }]
+aliases:
+  "@fakes/": src/fakes/
+tree:
+  "src/{module}/":
+    layout: open
+    children: {}
+    members:
+      - message: "The fake lacks `{name}`."
+        files: "ports/{port}.ts"
+        subject: members
+        listedIn:
+          file: "@fakes/{module}/{port|pascal}.ts"
+          subject: members
+          in: ["{port|pascal}Fake", Base]
+      - id: called
+        message: "`{name}` is never called."
+        files: "{port}.ts"
+        subject: members
+        matchNot: main
+        listedIn: { file: src/main.ts, subject: calls }

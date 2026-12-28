@@ -4,6 +4,7 @@
 mod npm_package;
 mod options;
 mod paths;
+mod planted;
 mod reads;
 mod stated;
 
@@ -22,10 +23,11 @@ use unrs_resolver::{
 };
 
 pub use npm_package::npm_package_of;
-use stated::{Installed, stated_target};
+use stated::{Installed, misnamed, stated_target};
 
 pub use options::{TypescriptScopeOptions, decode_typescript_scope_options};
 
+pub use planted::Planted;
 use reads::ReadFiles;
 pub(crate) use reads::Reads;
 
@@ -255,6 +257,10 @@ impl ModuleResolver for TypescriptModuleResolver {
             repo_root: &self.repo_root,
         };
         stated_target(&installed, from_file, stated)
+    }
+
+    fn misnamed(&self, _: &str, named: StatedTarget<'_>) -> Option<String> {
+        misnamed(named)
     }
 
     fn resolve(&self, from_file: &str, specifier: &str) -> Outcome {

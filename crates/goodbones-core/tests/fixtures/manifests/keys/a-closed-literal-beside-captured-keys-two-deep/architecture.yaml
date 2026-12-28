@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    children:
+      "a/": { layout: open }
+  "src/{m}/":
+    layout: open
+    children:
+      "{n}/": { layout: open }

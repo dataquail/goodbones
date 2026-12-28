@@ -34,6 +34,7 @@ use goodbones_core::modules::manifest::domain::schema::{Field, Schema, optional}
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     find_manifest_file, read_manifest_file,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::domain::graph::{cycles_in, height_of};
 use goodbones_core::modules::policy::domain::report::manifest_identity;
 use goodbones_core::modules::policy::load::{
@@ -86,6 +87,8 @@ impl ManifestExtension for CampaignsStandIn {
 impl PolicyExtension for CampaignsStandIn {
     fn load(&self, _context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         Ok(LoadedExtension {
+            reads_literals: false,
+            ids: Vec::new(),
             value: Box::new(()),
             vacuous: Vec::new(),
             refusals: Vec::new(),
@@ -171,6 +174,9 @@ struct CaseFileSystem {
 impl FileSystem for CaseFileSystem {
     fn exists(&self, path: &str) -> bool {
         self.baseline.as_ref().is_some_and(|(at, _)| at == path) || self.manifest.exists(path)
+    }
+    fn is_file(&self, path: &str) -> bool {
+        self.baseline.as_ref().is_some_and(|(at, _)| at == path) || self.manifest.is_file(path)
     }
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         match &self.baseline {
@@ -310,6 +316,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
+        &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
         facts_of,
         CollectOptions::default(),
     );
@@ -320,6 +327,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
+        &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
         facts_of,
         CollectOptions { graph: true },
     );

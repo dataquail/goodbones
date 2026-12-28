@@ -1,0 +1,103 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "exports": [
+      {
+        "name": "x",
+        "message": "m",
+        "module": "src/bus.ts",
+        "symbols": [
+          "make"
+        ],
+        "except": [
+          "src/app/**"
+        ]
+      }
+    ],
+    "tree": {
+      "src/app/": {
+        "layout": "open"
+      },
+      "src/{part}/": {
+        "layout": "open"
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "x",
+        "message": "m",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "to": "src/bus.ts",
+          "symbol": "make",
+          "kind": "named"
+        },
+        "from": "",
+        "fromNot": [
+          "^src/app(?:/.*|\\.[^/]*)?$"
+        ],
+        "to": [
+          "^src/bus\\.ts(?:/.*|\\.[^/]*)?$"
+        ],
+        "symbols": [
+          "make"
+        ]
+      }
+    ],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src-app/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/app/zzprobe-stray.ts"
+          },
+          "folder": "^src/app$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src-part/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^(?!(?:src/app)(?:/|$))src/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

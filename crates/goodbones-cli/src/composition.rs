@@ -19,7 +19,8 @@ use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::paths::{basename, resolve};
-use goodbones_core::kernel::value::Value;
+use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::modules::manifest::domain::manifest::ManifestExtension;
 use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
@@ -31,7 +32,7 @@ use goodbones_core::ports::{FileSystem, Language};
 use goodbones_cargo::CargoExtension;
 use goodbones_js::{JsEngine, JsOptions, Quarantine};
 use goodbones_rust::{RustLanguage, rust_language};
-use goodbones_typescript::{TypescriptLanguage, typescript_language};
+use goodbones_typescript::{Planted, TypescriptLanguage, typescript_language_over};
 
 use crate::domain::CliFailure;
 use crate::domain::manifest_files::holds_manifest;
@@ -47,8 +48,14 @@ pub(crate) struct Packs<'fs> {
 }
 
 pub(crate) fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
+    packs_over(file_system, Planted::default())
+}
+
+/// The packs over a tree with files planted in it: `file_system` has them, and `planted` is the
+/// same ones for the TypeScript resolver, which reads the disk past it.
+pub(crate) fn packs_over(file_system: &dyn FileSystem, planted: Planted) -> Packs<'_> {
     Packs {
-        typescript: typescript_language(),
+        typescript: typescript_language_over(planted),
         rust: rust_language(file_system),
     }
 }
@@ -126,7 +133,62 @@ fn campaigns(host: &Host<'_>, reports: Rc<ReportSourceLive>) -> CampaignsExtensi
 /// Every family this bin carries beside the core's own, the campaigns as the host composed them.
 /// It is the one list of them: a load takes it, so a family added here is in each.
 pub(crate) fn families(campaigns: &CampaignsExtension) -> [&dyn PolicyExtension; 2] {
-    [campaigns, &CargoExtension]
+    let [cargo] = families_of_rules();
+    [campaigns, cargo]
+}
+
+/// Those that judge a tree by a rule, and not by a ledger: what `test` plants for.
+fn families_of_rules() -> [&'static dyn PolicyExtension; 1] {
+    [&CargoExtension]
+}
+
+/// The manifest without the campaigns, and their ids.
+pub(crate) fn without_campaigns(manifest: &Value) -> (Value, BTreeSet<String>) {
+    let fields = CampaignsExtension::new().manifest_fields();
+    let object = manifest.as_object().cloned().unwrap_or_default();
+    let campaigns = object.get("campaigns").and_then(Value::as_object);
+    let ids = campaigns.map_or_default(|all| all.iter().map(|(id, _)| id.clone()).collect());
+    let mut kept = Object::new();
+    for (key, value) in object.iter() {
+        if !fields.iter().any(|one| one.name == key.as_str()) {
+            kept.insert(key.clone(), value.clone());
+        }
+    }
+    (Value::Object(kept), ids)
+}
+
+/// What a policy is loaded from for a tree that is no host's own: the manifest as it was read,
+/// without its campaigns, and the clock.
+pub(crate) struct HeldManifest {
+    pub manifest: Value,
+    /// Absolute.
+    pub config_path: String,
+    pub now: Option<String>,
+    pub clock: f64,
+}
+
+/// The policy over the tree at `repo_root`, which `file_system` and `languages` read.
+pub(crate) fn load_held_policy<'h>(
+    held: &HeldManifest,
+    repo_root: &str,
+    file_system: &dyn FileSystem,
+    languages: &'h [&'h dyn Language],
+) -> Result<LoadedPolicy<'h>, LoadError> {
+    load_policy_value_use_case(
+        &LoadPolicyFileInput {
+            repo_root,
+            config: Some(&held.config_path),
+            languages,
+            file_system,
+            modules: None,
+            extensions: &families_of_rules(),
+            uninstalled: &[],
+            screen: None,
+            pinned_now: held.now.as_deref(),
+            clock: held.clock,
+        },
+        &held.manifest,
+    )
 }
 
 fn input_of<'i, 'h>(
@@ -266,12 +328,21 @@ impl Reader<'_> {
         let mut files: BTreeSet<String> = self.file_system.asked().iter().map(at).collect();
         files.extend(self.typescript.resolver_files().into_iter().filter(is_kept));
         files.extend(self.workspace.failed_at());
+        // Each says what of its folder a strict one leaves out, there or not.
+        let entered = self.workspace.entered();
+        files.extend(entered.iter().map(|one| resolve(&at(one), ".gitignore")));
         ReadSoFar {
             files,
             sought: sought
                 .filter(|one| !is_installed(one) && is_ours(one))
                 .collect(),
-            listed: self.file_system.listed().iter().map(at).collect(),
+            listed: self
+                .file_system
+                .listed()
+                .iter()
+                .chain(&entered)
+                .map(at)
+                .collect(),
         }
     }
 }

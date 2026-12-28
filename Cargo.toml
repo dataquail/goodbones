@@ -4,7 +4,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -30,10 +30,14 @@ ast-grep-language = { version = "=0.45.3", default-features = false, features = 
 # change to the repository.
 httparse = "=1.10.1"
 notify = "=9.0.1"
+# The bin's allocator on musl, whose own takes one lock for every thread: `test` over planted source
+# was slower on four than on one. Nowhere else, and it is linked in, so the bin stays static.
+mimalloc = { version = "=0.1.52", default-features = false }
 jsonschema = { version = "=0.66.1", default-features = false }
 # ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
 icu_collator = "=2.4.1"
 icu_locale_core = "=2.4.0"
+icu_normalizer = "=2.4.0"
 # `.gitignore` files, matched as git matches them. ast-grep brings it already.
 ignore = "=0.4.35"
 indexmap = { version = "=2.15.0", features = ["serde"] }
@@ -50,6 +54,8 @@ oxc_span = "=0.154.0"
 # The Rust pack: syn over proc-macro2 with span locations (a line and column outside a proc
 # macro), the Cargo manifests read with toml, and the versions `[patch]` goes by with semver.
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+# A linear search over text of any length (ADR 7). ast-grep brings it already.
+regex = "=1.13.2"
 regress = "=0.12.0"
 # QuickJS-ng, compiled from the C it carries, for `fn` terms and JavaScript manifests. A bump
 # runs `cargo test -p goodbones-js`: the bounds lean on what this version reads a limit as.

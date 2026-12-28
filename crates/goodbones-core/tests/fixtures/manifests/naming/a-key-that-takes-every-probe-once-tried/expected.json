@@ -1,0 +1,124 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "[a-z]*": {
+            "name": "snake_case"
+          }
+        }
+      },
+      "lib/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "z*": {
+            "name": "off"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "lib/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "lib/zzprobe-stray.ts"
+          },
+          "folder": "^lib$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/ZZ_PROBE_STRAY.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^src/[a-z][^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/[a-z]*/naming",
+          "message": "The concept name in front of the stereotype is snake_case here — lowercase words joined by underscores.",
+          "probe": {
+            "path": "src/azzProbeStray"
+          },
+          "file": [
+            "^(?=src/[a-z][^/]*$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:_[a-z0-9]+)*$"
+        },
+        {
+          "name": "lib/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "lib/ZZ_PROBE_STRAY.ts"
+          },
+          "file": [
+            "^lib/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^lib/z[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

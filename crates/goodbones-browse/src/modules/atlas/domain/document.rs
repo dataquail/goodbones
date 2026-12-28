@@ -7,6 +7,7 @@ use goodbones_core::kernel::facts::MemberSubject;
 use goodbones_core::kernel::violation::ViolationKind;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
+use goodbones_core::modules::policy::domain::unread::UnreadFolder;
 use indexmap::IndexMap;
 use serde::Serialize;
 
@@ -25,10 +26,22 @@ pub struct AtlasAllowance {
     pub used: bool,
 }
 
+/// An entry of `imports.deny`, each key it does not state left out but `match`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AtlasDenial {
     #[serde(rename = "match")]
     pub match_: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub external: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub builtin: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub symbols: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub symbols_not: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     pub message: String,
 }
 
@@ -63,6 +76,29 @@ pub struct AtlasSurface {
 pub enum Layout {
     Open,
     Enumerated,
+    /// Enumerated, and for every file: not only for source.
+    Strict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AtlasRequiresEntry {
+    pub message: String,
+    /// Below the node; none for every file of it.
+    pub files: Vec<String>,
+    pub except: Vec<String>,
+    pub paths: Vec<String>,
+    /// The regular expression that the text of each path must match, as it is written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+}
+
+/// A ceiling on the lines of a node's files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AtlasLines {
+    pub message: String,
+    pub files: Vec<String>,
+    pub except: Vec<String>,
+    pub max: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,7 +121,12 @@ pub struct AtlasNode {
     pub imported_by: Option<AtlasImportedBy>,
     pub members: Vec<AtlasMembers>,
     pub surface: Vec<AtlasSurface>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<AtlasLines>,
     pub requires: Vec<String>,
+    /// The entries of `requires`, which say themselves which files they are about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub requires_entries: Vec<AtlasRequiresEntry>,
     pub children: Vec<String>,
     /// The compiled rules lowered from this node, by name.
     pub rules: Vec<String>,
@@ -121,6 +162,10 @@ pub struct AtlasExternal {
 pub struct AtlasRequirement {
     pub sibling: String,
     pub present: bool,
+    /// Whether its text matches what the rule asks for; left out where that is nothing, or where it
+    /// is not there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holds: Option<bool>,
     pub rule: String,
 }
 
@@ -185,7 +230,13 @@ pub struct AtlasViolation {
     pub fingerprint: String,
     pub kind: ViolationKind,
     pub rule: String,
+    /// The nodes whose entries report it. More than one may share a rule's `id`, and a rule that
+    /// is not of the tree has none.
+    pub nodes: Vec<String>,
     pub file: String,
+    /// The file that has it in the tree, where `file` has no row there: the one that requires it.
+    #[serde(rename = "shownOn", skip_serializing_if = "Option::is_none")]
+    pub shown_on: Option<String>,
     pub subject: Option<String>,
     pub message: String,
     pub baselined: bool,
@@ -232,5 +283,7 @@ pub struct Atlas {
     pub unresolved: Vec<UnresolvedEdge>,
     /// The files goodbones could not parse: no edge or fact of one is here.
     pub unparsed: Vec<String>,
+    /// The files a node states a rule over and no pack reads.
+    pub unread: Vec<UnreadFolder>,
     pub cycles: usize,
 }

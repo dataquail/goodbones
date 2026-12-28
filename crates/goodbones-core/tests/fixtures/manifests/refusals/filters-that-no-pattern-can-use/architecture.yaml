@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+filters: { pascal: { a: b }, a_b: { a: b }, t: { a: "" } }
+tree: { "src/": { layout: open } }

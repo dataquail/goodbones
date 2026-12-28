@@ -55,7 +55,7 @@
         },
         "from": "^src/",
         "toNot": [
-          "^src(/.*)?",
+          "^src(?:/.*|\\.[^/]*)?$",
           "^node:.*"
         ],
         "externals": [
@@ -67,7 +67,7 @@
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src",
@@ -109,7 +109,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?"
+            "^src(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],

@@ -648,7 +648,8 @@
       "file": "src/ports/thing.repository.ts",
       "subject": "lib/bus.ts#makeBus",
       "message": "[no-factories] A factory is built at a composition root.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-cycles|lib/a.ts|lib/a.ts ↔ lib/b.ts",
@@ -657,7 +658,8 @@
       "file": "lib/a.ts",
       "subject": "lib/a.ts ↔ lib/b.ts",
       "message": "[no-cycles] These files import each other.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|lib/orphan.ts|",
@@ -666,7 +668,8 @@
       "file": "lib/orphan.ts",
       "subject": null,
       "message": "[no-orphans] Nothing imports this file.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|pure-reaches-no-adapter|src/pure/calc.ts|src/adapters/db.ts",
@@ -675,7 +678,8 @@
       "file": "src/pure/calc.ts",
       "subject": "src/adapters/db.ts",
       "message": "[pure-reaches-no-adapter] The pure tier reaches no adapter. (route: src/pure/calc.ts → src/adapters/db.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "import|src/imports|src/ports/thing.repository.ts|lib/bus.ts",
@@ -684,7 +688,10 @@
       "file": "src/ports/thing.repository.ts",
       "subject": "lib/bus.ts",
       "message": "[src/imports] src/ may reach only itself.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
      },
      {
       "fingerprint": "member|src/*.view.ts/members-0|src/thing.view.ts|useState",
@@ -693,7 +700,10 @@
       "file": "src/thing.view.ts",
       "subject": "useState",
       "message": "[src/*.view.ts/members-0] `useState` puts state in the View.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/*.view.ts"
+      ]
      },
      {
       "fingerprint": "member|src/ports/*.repository.ts/members-0|src/ports/thing.repository.ts|findOneById",
@@ -702,7 +712,10 @@
       "file": "src/ports/thing.repository.ts",
       "subject": "findOneById",
       "message": "[src/ports/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/ports/*.repository.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/ports/*.repository.ts/requires|src/ports/thing.repository.ts|src/ports/thing.repository-live.ts",
@@ -711,7 +724,10 @@
       "file": "src/ports/thing.repository.ts",
       "subject": "src/ports/thing.repository-live.ts",
       "message": "[src/ports/*.repository.ts/requires] A port needs its adapter.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/ports/*.repository.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/ports/layout|src/ports/stray.ts|stray.ts",
@@ -720,7 +736,10 @@
       "file": "src/ports/stray.ts",
       "subject": "stray.ts",
       "message": "[src/ports/layout] ports/ holds a *.repository.ts beside its -live.ts.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/ports"
+      ]
      },
      {
       "fingerprint": "surface|src/*.view.ts/surface-0|src/thing.view.ts|V",
@@ -729,12 +748,16 @@
       "file": "src/thing.view.ts",
       "subject": "V",
       "message": "[src/*.view.ts/surface-0] A view exports nothing named.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/*.view.ts"
+      ]
      }
     ],
     "unresolved": [],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -750,7 +773,7 @@
       "how": "Move the module out of legacy/.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 30,
@@ -1962,7 +1985,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
@@ -1971,7 +1995,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
@@ -1980,7 +2005,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
@@ -1989,7 +2015,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
@@ -1998,7 +2025,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
@@ -2007,7 +2035,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-cycles|src/features/cart/index.ts|src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
@@ -2016,7 +2045,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
       "message": "[no-cycles] A cycle.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/über.ts|",
@@ -2025,7 +2055,8 @@
       "file": "src/kit/über.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
@@ -2034,7 +2065,8 @@
       "file": "src/kit/Zed.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
@@ -2043,7 +2075,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
@@ -2052,7 +2087,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "node:path",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
@@ -2061,7 +2099,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
@@ -2070,7 +2111,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "node_modules/unlisted/index.js",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
@@ -2079,7 +2123,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
@@ -2088,7 +2135,10 @@
       "file": "src/app.ts",
       "subject": "node_modules/effect/index.js",
       "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
@@ -2097,7 +2147,10 @@
       "file": "src/app.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
@@ -2106,7 +2159,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/kit/b.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
@@ -2115,7 +2171,10 @@
       "file": "src/kit/b.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
@@ -2124,7 +2183,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[src/kit/imports] The kit stands alone.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
@@ -2133,7 +2195,10 @@
       "file": "src/features/cart/store.port.ts",
       "subject": "dump",
       "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
@@ -2142,7 +2207,10 @@
       "file": "src/features/pay/bank.port.ts",
       "subject": "src/features/pay/bank.port-live.ts",
       "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
@@ -2151,7 +2219,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "default",
       "message": "[src/features/{feature}/index.ts/surface-0] No default.",
-      "baselined": true
+      "baselined": true,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      }
     ],
     "unresolved": [
@@ -2162,7 +2233,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -2290,7 +2362,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -2306,7 +2379,7 @@
       "how": "Port one file at a time.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,
@@ -3649,7 +3722,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
@@ -3658,7 +3732,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
@@ -3667,7 +3742,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
@@ -3676,7 +3752,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
@@ -3685,7 +3762,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
@@ -3694,7 +3772,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
@@ -3703,7 +3782,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
@@ -3712,7 +3792,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
@@ -3721,7 +3802,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
@@ -3730,7 +3812,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-cycles|src/features/cart/index.ts|src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
@@ -3739,7 +3822,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
       "message": "[no-cycles] A cycle.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/über.ts|",
@@ -3748,7 +3832,8 @@
       "file": "src/kit/über.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/über.ts|",
@@ -3757,7 +3842,8 @@
       "file": "src/kit/über.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
@@ -3766,7 +3852,8 @@
       "file": "src/kit/Zed.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
@@ -3775,7 +3862,8 @@
       "file": "src/kit/Zed.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
@@ -3784,7 +3872,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
@@ -3793,7 +3884,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "node:path",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
@@ -3802,7 +3896,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
@@ -3811,7 +3908,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "node_modules/unlisted/index.js",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
@@ -3820,7 +3920,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
@@ -3829,7 +3932,10 @@
       "file": "src/app.ts",
       "subject": "node_modules/effect/index.js",
       "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
@@ -3838,7 +3944,10 @@
       "file": "src/app.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
@@ -3847,7 +3956,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/kit/b.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
@@ -3856,7 +3968,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/kit/b.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
@@ -3865,7 +3980,10 @@
       "file": "src/kit/b.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
@@ -3874,7 +3992,10 @@
       "file": "src/kit/b.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
@@ -3883,7 +4004,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[src/kit/imports] The kit stands alone.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
@@ -3892,7 +4016,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[src/kit/imports] The kit stands alone.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
@@ -3901,7 +4028,10 @@
       "file": "src/features/cart/store.port.ts",
       "subject": "dump",
       "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
@@ -3910,7 +4040,10 @@
       "file": "src/features/pay/bank.port.ts",
       "subject": "src/features/pay/bank.port-live.ts",
       "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
@@ -3919,7 +4052,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "default",
       "message": "[src/features/{feature}/index.ts/surface-0] No default.",
-      "baselined": true
+      "baselined": true,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      }
     ],
     "unresolved": [
@@ -3930,7 +4066,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -5367,7 +5504,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
@@ -5376,7 +5514,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
@@ -5385,7 +5524,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
@@ -5394,7 +5534,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/kit/b.ts#make",
       "message": "[no-make] No factories: src/kit/b.ts#make.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
@@ -5403,7 +5544,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
@@ -5412,7 +5554,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
@@ -5421,7 +5564,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
@@ -5430,7 +5574,8 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
@@ -5439,7 +5584,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
@@ -5448,7 +5594,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
@@ -5457,7 +5604,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
@@ -5466,7 +5614,8 @@
       "file": "src/kit/b.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-cycles|src/features/cart/index.ts|src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
@@ -5475,7 +5624,8 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
       "message": "[no-cycles] A cycle.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/über.ts|",
@@ -5484,7 +5634,8 @@
       "file": "src/kit/über.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/über.ts|",
@@ -5493,7 +5644,8 @@
       "file": "src/kit/über.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
@@ -5502,7 +5654,8 @@
       "file": "src/kit/Zed.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
@@ -5511,7 +5664,8 @@
       "file": "src/kit/Zed.ts",
       "subject": null,
       "message": "[no-orphans] An orphan.",
-      "baselined": false
+      "baselined": false,
+      "nodes": []
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
@@ -5520,7 +5674,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
@@ -5529,7 +5686,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "src/features/cart/private/secret.ts",
       "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
@@ -5538,7 +5698,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "node:path",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
@@ -5547,7 +5710,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "node:path",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
@@ -5556,7 +5722,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
@@ -5565,7 +5734,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
@@ -5574,7 +5746,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "node_modules/unlisted/index.js",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
@@ -5583,7 +5758,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "node_modules/unlisted/index.js",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
@@ -5592,7 +5770,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
@@ -5601,7 +5782,10 @@
       "file": "src/features/pay/main.ts",
       "subject": "outside.ts",
       "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
@@ -5610,7 +5794,10 @@
       "file": "src/app.ts",
       "subject": "node_modules/effect/index.js",
       "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
      },
      {
       "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
@@ -5619,7 +5806,10 @@
       "file": "src/app.ts",
       "subject": "node_modules/effect/index.js",
       "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
@@ -5628,7 +5818,10 @@
       "file": "src/app.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
@@ -5637,7 +5830,10 @@
       "file": "src/app.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
@@ -5646,7 +5842,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/kit/b.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
@@ -5655,7 +5854,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/kit/b.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
@@ -5664,7 +5866,10 @@
       "file": "src/kit/b.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
@@ -5673,7 +5878,10 @@
       "file": "src/kit/b.ts",
       "subject": "src/kit/a.ts",
       "message": "[src/kit/imported-by] The kit is the features'.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
@@ -5682,7 +5890,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[src/kit/imports] The kit stands alone.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
@@ -5691,7 +5902,10 @@
       "file": "src/kit/a.ts",
       "subject": "src/features/cart/index.ts",
       "message": "[src/kit/imports] The kit stands alone.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/kit"
+      ]
      },
      {
       "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
@@ -5700,7 +5914,10 @@
       "file": "src/features/cart/store.port.ts",
       "subject": "dump",
       "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
@@ -5709,7 +5926,10 @@
       "file": "src/features/cart/store.port.ts",
       "subject": "dump",
       "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
@@ -5718,7 +5938,10 @@
       "file": "src/features/pay/bank.port.ts",
       "subject": "src/features/pay/bank.port-live.ts",
       "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
@@ -5727,7 +5950,10 @@
       "file": "src/features/pay/bank.port.ts",
       "subject": "src/features/pay/bank.port-live.ts",
       "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
-      "baselined": false
+      "baselined": false,
+      "nodes": [
+       "src/features/{feature}/*.port.ts"
+      ]
      },
      {
       "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
@@ -5736,7 +5962,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "default",
       "message": "[src/features/{feature}/index.ts/surface-0] No default.",
-      "baselined": true
+      "baselined": true,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      },
      {
       "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
@@ -5745,7 +5974,10 @@
       "file": "src/features/cart/index.ts",
       "subject": "default",
       "message": "[src/features/{feature}/index.ts/surface-0] No default.",
-      "baselined": true
+      "baselined": true,
+      "nodes": [
+       "src/features/{feature}/index.ts"
+      ]
      }
     ],
     "unresolved": [
@@ -5761,7 +5993,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -6002,7 +6235,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -6018,7 +6252,7 @@
       "how": "Dig.",
       "owner": "@team/platform",
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -6168,7 +6402,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -6693,7 +6927,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -6709,7 +6944,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "marker",
       "staleAfterDays": 14,
@@ -7613,7 +7848,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -7629,7 +7865,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "glob",
       "staleAfterDays": 14,
@@ -8154,7 +8390,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -8170,7 +8407,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "marker",
       "staleAfterDays": 14,
@@ -8512,7 +8749,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -8754,7 +8991,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -8770,7 +9008,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -9028,7 +9266,8 @@
     "unparsed": [
      "src/a/old.ts"
     ],
-    "cycles": 0
+    "cycles": 0,
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -9044,7 +9283,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,
@@ -9169,7 +9408,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "glob",
       "staleAfterDays": null,
@@ -9331,7 +9570,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,
@@ -9441,6 +9680,1493 @@
       ]
      }
     ],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "a captured key below a literal one, and the files of each",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "libs"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes:\n    - { files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"libs/\":\n    layout: open\n    children:\n      \"modules/\": { layout: open }\n  \"libs/modules/{module}/\":\n    children:\n      \"src/\": { layout: open, imports: { message: Its own only., allow: [\"libs/modules/{module}/**\"] } }\n",
+   "tsconfig.json": "{}",
+   "libs/other.ts": "export const o = 1;\n",
+   "libs/modules/index.ts": "export const i = 1;\n",
+   "libs/modules/todos/src/a.ts": "export const a = 1;\n",
+   "libs/modules/users/src/b.ts": "import \"../../todos/src/a.js\";\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 4 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "libs"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes:\n    - { files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"libs/\":\n    layout: open\n    children:\n      \"modules/\": { layout: open }\n  \"libs/modules/{module}/\":\n    children:\n      \"src/\": { layout: open, imports: { message: Its own only., allow: [\"libs/modules/{module}/**\"] } }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "libs",
+       "key": "libs/",
+       "path": "libs/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 5,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "libs/modules"
+       ],
+       "rules": [
+        "libs/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "libs/modules",
+       "key": "modules/",
+       "path": "libs/modules/",
+       "parent": "libs",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 8,
+        "column": 7
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "libs/modules/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "libs-modules-module",
+       "key": "libs/modules/{module}/",
+       "path": "libs/modules/{module}/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 9,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "libs-modules-module/src"
+       ],
+       "rules": [
+        "libs-modules-module/layout"
+       ],
+       "files": 0
+      },
+      {
+       "id": "libs-modules-module/src",
+       "key": "src/",
+       "path": "libs/modules/{module}/src/",
+       "parent": "libs-modules-module",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 11,
+        "column": 7
+       },
+       "imports": {
+        "message": "Its own only.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "libs/modules/{module}/**",
+          "expanded": "libs/modules/{module}/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "libs-modules-module/src/imports",
+        "libs-modules-module/src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "libs/modules/index.ts",
+      "name": "index.ts",
+      "folder": "libs/modules",
+      "walked": true,
+      "node": "libs/modules",
+      "chain": [
+       "libs",
+       "libs/modules"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "libs/modules/todos/src/a.ts",
+      "name": "a.ts",
+      "folder": "libs/modules/todos/src",
+      "walked": true,
+      "node": "libs-modules-module/src",
+      "chain": [
+       "libs-modules-module",
+       "libs-modules-module/src"
+      ],
+      "importRules": [
+       "libs-modules-module/src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "libs/modules/users/src/b.ts",
+      "name": "b.ts",
+      "folder": "libs/modules/users/src",
+      "walked": true,
+      "node": "libs-modules-module/src",
+      "chain": [
+       "libs-modules-module",
+       "libs-modules-module/src"
+      ],
+      "importRules": [
+       "libs-modules-module/src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "libs/other.ts",
+      "name": "other.ts",
+      "folder": "libs",
+      "walked": true,
+      "node": "libs",
+      "chain": [
+       "libs"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "libs",
+      "name": "libs",
+      "parent": null,
+      "depth": 0,
+      "node": "libs",
+      "declares": [
+       "libs"
+      ]
+     },
+     {
+      "path": "libs/modules",
+      "name": "modules",
+      "parent": "libs",
+      "depth": 1,
+      "node": "libs/modules",
+      "declares": [
+       "libs/modules"
+      ]
+     },
+     {
+      "path": "libs/modules/todos",
+      "name": "todos",
+      "parent": "libs/modules",
+      "depth": 2,
+      "node": "libs-modules-module",
+      "declares": [
+       "libs-modules-module"
+      ]
+     },
+     {
+      "path": "libs/modules/todos/src",
+      "name": "src",
+      "parent": "libs/modules/todos",
+      "depth": 3,
+      "node": "libs-modules-module/src",
+      "declares": [
+       "libs-modules-module/src"
+      ]
+     },
+     {
+      "path": "libs/modules/users",
+      "name": "users",
+      "parent": "libs/modules",
+      "depth": 2,
+      "node": "libs-modules-module",
+      "declares": [
+       "libs-modules-module"
+      ]
+     },
+     {
+      "path": "libs/modules/users/src",
+      "name": "src",
+      "parent": "libs/modules/users",
+      "depth": 3,
+      "node": "libs-modules-module/src",
+      "declares": [
+       "libs-modules-module/src"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "libs/modules/users/src/b.ts",
+      "to": "libs/modules/todos/src/a.ts",
+      "specifiers": [
+       "../../todos/src/a.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "libs-modules-module/src/imports",
+        "message": "[libs-modules-module/src/imports] Its own only."
+       }
+      ]
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "import|libs-modules-module/src/imports|libs/modules/users/src/b.ts|libs/modules/todos/src/a.ts",
+      "kind": "import",
+      "rule": "libs-modules-module/src/imports",
+      "file": "libs/modules/users/src/b.ts",
+      "subject": "libs/modules/todos/src/a.ts",
+      "message": "[libs-modules-module/src/imports] Its own only.",
+      "baselined": false,
+      "nodes": [
+       "libs-modules-module/src"
+      ]
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "cycles": 0,
+    "unread": []
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "files under a rule that no pack reads",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src",
+   "scripts",
+   "tools"
+  ],
+  "files": {
+   "Cargo.toml": "[package]\nname = \"a\"\n",
+   "architecture.yaml": "resolve:\n  scopes:\n    - { files: \"^scripts/\", language: rust }\n    - { files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"src/\": { layout: open, imports: { message: Only src., allow: [\"src/**\"] }, children: {} }\n  \"scripts/\": { layout: open, imports: { message: Only scripts., allow: [\"scripts/**\"] }, children: {} }\n  \"tools/\": { layout: open, imports: { message: Only tools., allow: [\"tools/**\"] }, children: {} }\n",
+   "scripts/lib.rs": "pub fn f() {}\n",
+   "src/a.ts": "export const a = 1;\n",
+   "src/native.rs": "// native\n",
+   "tools/t.ts": "export const t = 1;\n",
+   "tsconfig.json": "{}\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 4 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src",
+     "scripts",
+     "tools"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes:\n    - { files: \"^scripts/\", language: rust }\n    - { files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"src/\": { layout: open, imports: { message: Only src., allow: [\"src/**\"] }, children: {} }\n  \"scripts/\": { layout: open, imports: { message: Only scripts., allow: [\"scripts/**\"] }, children: {} }\n  \"tools/\": { layout: open, imports: { message: Only tools., allow: [\"tools/**\"] }, children: {} }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 6,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only src.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/**",
+          "expanded": "src/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/imports",
+        "src/layout"
+       ],
+       "files": 2
+      },
+      {
+       "id": "scripts",
+       "key": "scripts/",
+       "path": "scripts/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 7,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only scripts.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "scripts/**",
+          "expanded": "scripts/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "scripts/imports",
+        "scripts/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "tools",
+       "key": "tools/",
+       "path": "tools/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 8,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only tools.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "tools/**",
+          "expanded": "tools/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "tools/imports",
+        "tools/layout"
+       ],
+       "files": 1
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "scripts/lib.rs",
+      "name": "lib.rs",
+      "folder": "scripts",
+      "walked": true,
+      "node": "scripts",
+      "chain": [
+       "scripts"
+      ],
+      "importRules": [
+       "scripts/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/a.ts",
+      "name": "a.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/native.rs",
+      "name": "native.rs",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "tools/t.ts",
+      "name": "t.ts",
+      "folder": "tools",
+      "walked": true,
+      "node": "tools",
+      "chain": [
+       "tools"
+      ],
+      "importRules": [
+       "tools/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "scripts",
+      "name": "scripts",
+      "parent": null,
+      "depth": 0,
+      "node": "scripts",
+      "declares": [
+       "scripts"
+      ]
+     },
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "tools",
+      "name": "tools",
+      "parent": null,
+      "depth": 0,
+      "node": "tools",
+      "declares": [
+       "tools"
+      ]
+     }
+    ],
+    "edges": [],
+    "violations": [],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [
+     {
+      "folder": "src",
+      "node": "src/",
+      "rules": [
+       "src/imports"
+      ],
+      "language": "typescript",
+      "files": [
+       "src/native.rs"
+      ]
+     },
+     {
+      "folder": "tools",
+      "node": "tools/",
+      "rules": [
+       "tools/imports"
+      ],
+      "files": [
+       "tools/t.ts"
+      ]
+     }
+    ],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "a file that owes others, by a string and by an entry",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    requires:\n      - id: port-adapters\n        message: A port owes its adapters.\n        files: \"ports/{port}_repository.ts\"\n        except: \"src/ports/old_*\"\n        paths: [\"src/adapters/{port}/live.ts\", \"src/adapters/{port}/fake.ts\"]\n    children:\n      \"{name}.view.ts\": { message: A view owes its story., requires: [\"{name}.stories.ts\"] }\n",
+   "src/a.view.ts": "export const a = 1;\n",
+   "src/adapters/todo/live.ts": "export const live = 1;\n",
+   "src/ports/todo_repository.ts": "export const todo = 1;\n",
+   "tsconfig.json": "{}\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 3 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    requires:\n      - id: port-adapters\n        message: A port owes its adapters.\n        files: \"ports/{port}_repository.ts\"\n        except: \"src/ports/old_*\"\n        paths: [\"src/adapters/{port}/live.ts\", \"src/adapters/{port}/fake.ts\"]\n    children:\n      \"{name}.view.ts\": { message: A view owes its story., requires: [\"{name}.stories.ts\"] }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "requiresEntries": [
+        {
+         "message": "A port owes its adapters.",
+         "files": [
+          "ports/{port}_repository.ts"
+         ],
+         "except": [
+          "src/ports/old_*"
+         ],
+         "paths": [
+          "src/adapters/{port}/live.ts",
+          "src/adapters/{port}/fake.ts"
+         ]
+        }
+       ],
+       "children": [
+        "src/{name}.view.ts"
+       ],
+       "rules": [
+        "src/layout",
+        "port-adapters"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/{name}.view.ts",
+       "key": "{name}.view.ts",
+       "path": "src/{name}.view.ts",
+       "parent": "src",
+       "depth": 1,
+       "folder": false,
+       "message": "A view owes its story.",
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 13,
+        "column": 7
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [
+        "{name}.stories.ts"
+       ],
+       "children": [],
+       "rules": [
+        "src/{name}.view.ts/requires"
+       ],
+       "files": 1
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a.view.ts",
+      "name": "a.view.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src/{name}.view.ts",
+      "chain": [
+       "src",
+       "src/{name}.view.ts"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/a.stories.ts",
+        "present": false,
+        "rule": "src/{name}.view.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/adapters/todo/live.ts",
+      "name": "live.ts",
+      "folder": "src/adapters/todo",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/ports/todo_repository.ts",
+      "name": "todo_repository.ts",
+      "folder": "src/ports",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/adapters/todo/live.ts",
+        "present": true,
+        "rule": "port-adapters"
+       },
+       {
+        "sibling": "src/adapters/todo/fake.ts",
+        "present": false,
+        "rule": "port-adapters"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/adapters",
+      "name": "adapters",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/adapters/todo",
+      "name": "todo",
+      "parent": "src/adapters",
+      "depth": 2,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/ports",
+      "name": "ports",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [],
+    "violations": [
+     {
+      "fingerprint": "structure|port-adapters|src/ports/todo_repository.ts|src/adapters/todo/fake.ts",
+      "kind": "structure",
+      "rule": "port-adapters",
+      "file": "src/ports/todo_repository.ts",
+      "subject": "src/adapters/todo/fake.ts",
+      "message": "[port-adapters] A port owes its adapters.",
+      "baselined": false,
+      "nodes": [
+       "src"
+      ]
+     },
+     {
+      "fingerprint": "structure|src/{name}.view.ts/requires|src/a.view.ts|src/a.stories.ts",
+      "kind": "structure",
+      "rule": "src/{name}.view.ts/requires",
+      "file": "src/a.view.ts",
+      "subject": "src/a.stories.ts",
+      "message": "[src/{name}.view.ts/requires] A view owes its story.",
+      "baselined": false,
+      "nodes": [
+       "src/{name}.view.ts"
+      ]
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "denied names, packages and builtins",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n        - { message: \"No clock.\", builtin: [\"node:fs\"], symbols: [readFile] }\n        - { message: \"Take get.\", external: [lodash], symbolsNot: [get], files: \"ui/**\" }\n        - { message: \"No.\", match: \"src/ui/**\" }\n",
+   "tsconfig.json": "{}\n",
+   "src/a.ts": "import { readFile } from \"node:fs\";\nimport \"./ui/b.js\";\nexport const a = readFile;\n",
+   "src/ui/b.ts": "export const b = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 2 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n        - { message: \"No clock.\", builtin: [\"node:fs\"], symbols: [readFile] }\n        - { message: \"Take get.\", external: [lodash], symbolsNot: [get], files: \"ui/**\" }\n        - { message: \"No.\", match: \"src/ui/**\" }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": true,
+        "allowances": [],
+        "deny": [
+         {
+          "match": [],
+          "builtin": [
+           "node:fs"
+          ],
+          "symbols": [
+           "readFile"
+          ],
+          "message": "No clock."
+         },
+         {
+          "match": [],
+          "external": [
+           "lodash"
+          ],
+          "symbolsNot": [
+           "get"
+          ],
+          "files": [
+           "ui/**"
+          ],
+          "message": "Take get."
+         },
+         {
+          "match": [
+           "src/ui/**"
+          ],
+          "message": "No."
+         }
+        ]
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/deny-0",
+        "src/deny-1",
+        "src/deny-2",
+        "src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a.ts",
+      "name": "a.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/deny-0",
+       "src/deny-2"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [
+       "node:fs"
+      ],
+      "violations": 2
+     },
+     {
+      "path": "src/ui/b.ts",
+      "name": "b.ts",
+      "folder": "src/ui",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/deny-0",
+       "src/deny-1",
+       "src/deny-2"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/ui",
+      "name": "ui",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [
+     {
+      "from": "src/a.ts",
+      "to": "src/ui/b.ts",
+      "specifiers": [
+       "./ui/b.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/deny-2",
+        "message": "[src/deny-2] No."
+       }
+      ]
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "import|src/deny-0|src/a.ts|node:fs#readFile",
+      "kind": "import",
+      "rule": "src/deny-0",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a.ts",
+      "subject": "node:fs#readFile",
+      "message": "[src/deny-0] No clock.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/deny-2|src/a.ts|src/ui/b.ts",
+      "kind": "import",
+      "rule": "src/deny-2",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a.ts",
+      "subject": "src/ui/b.ts",
+      "message": "[src/deny-2] No.",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "a ceiling on lines, and what a required file must say",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  src/:\n    layout: open\n    lines:\n      - { id: short, message: Split it., max: 2 }\n      - { message: Split a handler sooner., files: \"*/handler.ts\", except: [\"src/old/**\"], max: 1 }\n    requires:\n      - { id: says-why, message: Say why., files: \"{m}/index.ts\", paths: [\"{dir}/WHY.md\"], content: { regex: \"^because\", flags: i } }\n      - { message: Say it is generated., files: \"gen/*.ts\", paths: [\"{dir}/{base}.ts\"], content: { regex: \"^// generated\" } }\n",
+   "tsconfig.json": "{}",
+   "src/a/index.ts": "// 1\n// 2\n// 3\n",
+   "src/a/WHY.md": "No reason.\n",
+   "src/b/index.ts": "export {};\n",
+   "src/b/WHY.md": "Because.\n",
+   "src/c/index.ts": "export {};\n",
+   "src/gen/x.ts": "export {};\n",
+   "src/a/handler.ts": "// 1\n// 2\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 5 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  src/:\n    layout: open\n    lines:\n      - { id: short, message: Split it., max: 2 }\n      - { message: Split a handler sooner., files: \"*/handler.ts\", except: [\"src/old/**\"], max: 1 }\n    requires:\n      - { id: says-why, message: Say why., files: \"{m}/index.ts\", paths: [\"{dir}/WHY.md\"], content: { regex: \"^because\", flags: i } }\n      - { message: Say it is generated., files: \"gen/*.ts\", paths: [\"{dir}/{base}.ts\"], content: { regex: \"^// generated\" } }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "lines": [
+        {
+         "message": "Split it.",
+         "files": [],
+         "except": [],
+         "max": 2
+        },
+        {
+         "message": "Split a handler sooner.",
+         "files": [
+          "*/handler.ts"
+         ],
+         "except": [
+          "src/old/**"
+         ],
+         "max": 1
+        }
+       ],
+       "requires": [],
+       "requiresEntries": [
+        {
+         "message": "Say why.",
+         "files": [
+          "{m}/index.ts"
+         ],
+         "except": [],
+         "paths": [
+          "{dir}/WHY.md"
+         ],
+         "content": "/^because/i"
+        },
+        {
+         "message": "Say it is generated.",
+         "files": [
+          "gen/*.ts"
+         ],
+         "except": [],
+         "paths": [
+          "{dir}/{base}.ts"
+         ],
+         "content": "/^// generated/"
+        }
+       ],
+       "children": [],
+       "rules": [
+        "src/layout",
+        "says-why",
+        "src/requires-1",
+        "short",
+        "src/lines-1"
+       ],
+       "files": 5
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a/handler.ts",
+      "name": "handler.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/a/index.ts",
+      "name": "index.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/a/WHY.md",
+        "present": true,
+        "holds": false,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/b/index.ts",
+      "name": "index.ts",
+      "folder": "src/b",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/b/WHY.md",
+        "present": true,
+        "holds": true,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/c/index.ts",
+      "name": "index.ts",
+      "folder": "src/c",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/c/WHY.md",
+        "present": false,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/gen/x.ts",
+      "name": "x.ts",
+      "folder": "src/gen",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/gen/x.ts",
+        "present": true,
+        "holds": false,
+        "rule": "src/requires-1"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/a",
+      "name": "a",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/b",
+      "name": "b",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/c",
+      "name": "c",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/gen",
+      "name": "gen",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [],
+    "violations": [
+     {
+      "fingerprint": "structure|says-why|src/a/WHY.md|src/a/index.ts, by says-why",
+      "kind": "structure",
+      "rule": "says-why",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/WHY.md",
+      "subject": "src/a/index.ts, by says-why",
+      "message": "[says-why] Say why. (src/a/index.ts asks it for /^because/i)",
+      "baselined": false,
+      "shownOn": "src/a/index.ts"
+     },
+     {
+      "fingerprint": "structure|says-why|src/c/index.ts|src/c/WHY.md",
+      "kind": "structure",
+      "rule": "says-why",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/c/index.ts",
+      "subject": "src/c/WHY.md",
+      "message": "[says-why] Say why.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|short|src/a/index.ts|",
+      "kind": "structure",
+      "rule": "short",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/index.ts",
+      "subject": null,
+      "message": "[short] Split it. (3 lines, and the most is 2)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/lines-1|src/a/handler.ts|",
+      "kind": "structure",
+      "rule": "src/lines-1",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/handler.ts",
+      "subject": null,
+      "message": "[src/lines-1] Split a handler sooner. (2 lines, and the most is 1)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/requires-1|src/gen/x.ts|src/gen/x.ts, by src/requires-1",
+      "kind": "structure",
+      "rule": "src/requires-1",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/gen/x.ts",
+      "subject": "src/gen/x.ts, by src/requires-1",
+      "message": "[src/requires-1] Say it is generated. (src/gen/x.ts asks it for /^// generated/)",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
     "nudge": null
    },
    "status": {

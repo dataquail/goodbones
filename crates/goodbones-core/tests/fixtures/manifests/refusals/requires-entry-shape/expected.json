@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:9:35  tree[\"src/\"].requires[0].path: Unexpected key with value \"a.md\"\n  architecture.yaml:9:16  tree[\"src/\"].requires[0].message: Missing key\n  architecture.yaml:9:16  tree[\"src/\"].requires[0].paths: Missing key\n  architecture.yaml:9:51  tree[\"src/\"].requires[1]: Expected string | object, got 3"
+}

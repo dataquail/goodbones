@@ -7,9 +7,10 @@ use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::evaluate::imports::{
     SelectedImportRule, evaluate_resolved_edge,
 };
-use goodbones_core::modules::policy::domain::evaluate::structure::required_siblings_of;
-use goodbones_core::modules::policy::domain::imports::rules_selecting;
-use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_any};
+use goodbones_core::modules::policy::domain::evaluate::structure::{Texts, is_there};
+use goodbones_core::modules::policy::domain::imports::{is_allowlist, rules_selecting};
+use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_source};
+use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::{DependencyKind, FileSystem, ModuleResolver, ResolvedTarget};
 use indexmap::IndexMap;
@@ -41,11 +42,12 @@ impl JudgedFiles {
         &mut self,
         policy: &LoadedPolicy<'_>,
         file_system: &dyn FileSystem,
+        texts: &Texts<'_>,
         file: &str,
         facts: &SourceFacts,
     ) -> Vec<UnresolvedEdge> {
         let held = self.0.entry(file.to_owned()).or_default();
-        judge_file(policy, file_system, file, facts, held)
+        judge_file(policy, (file_system, texts), file, facts, held)
     }
 
     pub fn of(&self, file: &str) -> Option<&JudgedFile> {
@@ -62,21 +64,25 @@ impl JudgedFiles {
 fn requirements_of(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
+    texts: &Texts<'_>,
     file: &str,
 ) -> Vec<AtlasRequirement> {
     policy
         .structure
         .parity
         .iter()
-        .filter(|rule| any_matches(&rule.file, file) && !any_matches(&rule.file_not, file))
+        .filter(|rule| owes(rule, file))
         .flat_map(|rule| {
-            required_siblings_of(rule, file)
-                .into_iter()
-                .map(|sibling| AtlasRequirement {
-                    present: file_system.exists(&sibling),
+            required_siblings_of(rule, file).into_iter().map(|sibling| {
+                let present = is_there(rule, file_system, &sibling);
+                let content = rule.content.as_ref().filter(|_| present);
+                AtlasRequirement {
+                    present,
+                    holds: content.map(|regex| texts.holds(regex, &sibling)),
                     sibling,
                     rule: rule.name.clone(),
-                })
+                }
+            })
         })
         .collect()
 }
@@ -87,9 +93,10 @@ fn admits(one: &Allowance, captures: &[Option<String>], target: &ResolvedTarget)
             target.kind == DependencyKind::External
                 && target.package.as_deref() == Some(one.entry.as_str())
         }
-        AllowanceKind::Allow => one.pattern.as_ref().is_some_and(|pattern| {
-            matches_any(std::slice::from_ref(pattern), captures, &target.path)
-        }),
+        AllowanceKind::Allow => one
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| matches_source(pattern, captures, &target.path)),
     }
 }
 
@@ -106,17 +113,15 @@ fn admitted_by<'r>(
 
 fn judge_file(
     policy: &LoadedPolicy<'_>,
-    file_system: &dyn FileSystem,
+    (file_system, texts): (&dyn FileSystem, &Texts<'_>),
     file: &str,
     facts: &SourceFacts,
     judged: &mut JudgedFile,
 ) -> Vec<UnresolvedEdge> {
     let selected = rules_selecting(&policy.import_rules, file);
-    let allowlist = selected
-        .iter()
-        .find(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty());
+    let allowlist = selected.iter().find(|(rule, _)| is_allowlist(rule));
     judged.import_rules = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
-    judged.requires = requirements_of(policy, file_system, file);
+    judged.requires = requirements_of(policy, file_system, texts, file);
     let mut unresolved = Vec::new();
 
     for specifier in &facts.specifiers {
@@ -135,7 +140,7 @@ fn judge_file(
                 continue;
             }
         };
-        let refused = evaluate_resolved_edge(&selected, file, &target);
+        let refused = evaluate_resolved_edge(&selected, file, &target, facts.pulled(specifier));
         let status = if !refused.is_empty() {
             EdgeStatus::Refused
         } else if allowlist.is_none() {
@@ -185,16 +190,22 @@ fn judge_file(
                             entry: one.entry.clone(),
                             fragment: one.fragment.clone(),
                         }),
-                        // Every specifier of one target is judged alike: a rule reads the target.
-                        refused_by: refused
-                            .iter()
-                            .map(|one| Refusal {
-                                rule: one.rule_name.clone(),
-                                message: one.formatted_message(),
-                            })
-                            .collect(),
+                        refused_by: Vec::new(),
                     });
                 held.specifiers.push(specifier.clone());
+                // Two specifiers of one target pull names of their own, and a rule may judge those.
+                if status == EdgeStatus::Refused {
+                    held.status = status;
+                }
+                for one in &refused {
+                    let refusal = Refusal {
+                        rule: one.rule_name.clone(),
+                        message: one.formatted_message(),
+                    };
+                    if !held.refused_by.contains(&refusal) {
+                        held.refused_by.push(refusal);
+                    }
+                }
             }
         }
     }

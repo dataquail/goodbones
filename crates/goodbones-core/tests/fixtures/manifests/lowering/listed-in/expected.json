@@ -1,0 +1,130 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "aliases": {
+      "@fakes/": "src/fakes/"
+    },
+    "tree": {
+      "src/{module}/": {
+        "layout": "open",
+        "members": [
+          {
+            "message": "The fake lacks `{name}`.",
+            "files": "ports/{port}.ts",
+            "subject": "members",
+            "listedIn": {
+              "file": "@fakes/{module}/{port|pascal}.ts",
+              "subject": "members",
+              "in": [
+                "{port|pascal}Fake",
+                "Base"
+              ]
+            }
+          },
+          {
+            "id": "called",
+            "message": "`{name}` is never called.",
+            "files": "{port}.ts",
+            "subject": "members",
+            "matchNot": "main",
+            "listedIn": {
+              "file": "src/main.ts",
+              "subject": "calls"
+            }
+          }
+        ],
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [
+      {
+        "name": "src-module/members-0",
+        "message": "The fake lacks `{name}`.",
+        "probe": {
+          "from": "src/alpha/ports/beta.ts",
+          "name": "zzProbeMember"
+        },
+        "from": [
+          "^src/([^/]+)/ports/([^/]+)\\.ts$"
+        ],
+        "subject": "members",
+        "listedIn": {
+          "file": "@fakes/{module}/{port|pascal}.ts",
+          "captures": {
+            "module": 1,
+            "port": 2
+          },
+          "subject": "members",
+          "in": [
+            "^${2|pascal}Fake$",
+            "^Base$"
+          ]
+        }
+      },
+      {
+        "name": "called",
+        "place": "src-module/members-1",
+        "message": "`{name}` is never called.",
+        "probe": {
+          "from": "src/alpha/beta.ts",
+          "name": "zzProbeMember"
+        },
+        "from": [
+          "^src/([^/]+)/([^/]+)\\.ts$"
+        ],
+        "subject": "members",
+        "matchNot": [
+          "^main$"
+        ],
+        "listedIn": {
+          "file": "src/main.ts",
+          "subject": "calls"
+        }
+      }
+    ],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src-m/surface-0\" allows 1 of what `match` selects, and no second name was found for it, so nothing shows that the rule can report. Say `max: 0`, or prove the rule with a `probe`.",
+  "thrown": "Error"
+}

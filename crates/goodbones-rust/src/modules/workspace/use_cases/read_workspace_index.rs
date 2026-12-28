@@ -13,8 +13,8 @@ use syn::Item;
 
 use crate::kernel::{LineTable, Position, inside, is_under, join, parent};
 use crate::modules::workspace::domain::cargo_manifest::{
-    BuildScript, CargoManifest, DependencySpec, PackageSection, TargetSpec, WorkspaceSection,
-    read_cargo_manifest,
+    BuildScript, CargoManifest, DependencySpec, Edition, PackageSection, TargetSpec,
+    WorkspaceSection, read_cargo_manifest,
 };
 use crate::modules::workspace::domain::patches::{Patched, patch_for};
 use crate::modules::workspace::domain::workspace_index::{
@@ -181,7 +181,7 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
         .collect();
     ModBody {
         decls,
-        names: Rc::new(scope_of(items.iter(), None, lines)),
+        names: Rc::new(scope_of(items.iter(), lines)),
         test: false,
     }
 }
@@ -426,10 +426,13 @@ impl<'a> Reader<'a> {
 }
 
 /// The `.rs` files directly in a folder, and the `x/main.rs` of each subfolder, as Cargo's
-/// target auto-discovery finds them: `(name, root)`.
+/// target auto-discovery finds them: `(name, root)`. It passes over a name that begins with a dot.
 fn discover(fs: &dyn FileSystem, dir: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for name in fs.list(dir) {
+        if name.starts_with('.') {
+            continue;
+        }
         let path = join(dir, &name);
         if let Some(stem) = name.strip_suffix(".rs") {
             if fs.read_text(&path).is_ok() {
@@ -501,11 +504,12 @@ fn crate_targets(
     fs: &dyn FileSystem,
     dir: &str,
     package: &PackageSection,
+    edition: Edition,
     limits: &mut Vec<String>,
     outside: &mut Vec<String>,
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
-    for (kind, name, root) in written_targets(fs, dir, package) {
+    for (kind, name, root) in written_targets(fs, dir, package, edition) {
         if let Some(root) = inside(&root) {
             targets.push((kind, name, root));
         } else {
@@ -523,6 +527,7 @@ fn written_targets(
     fs: &dyn FileSystem,
     dir: &str,
     package: &PackageSection,
+    edition: Edition,
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
     let lib_name = lib_name_of(package);
@@ -540,10 +545,10 @@ fn written_targets(
         TargetKind::Bin,
         &package.bins,
         "src/bin",
-        package.autobins,
+        package.autobins.is_on(edition),
     );
     let main = join(dir, "src/main.rs");
-    if package.autobins
+    if package.autobins.is_on(edition)
         && fs.exists(&main)
         && !bins
             .iter()
@@ -561,7 +566,7 @@ fn written_targets(
                 TargetKind::Test,
                 &package.tests,
                 "tests",
-                package.autotests,
+                package.autotests.is_on(edition),
             ),
         ),
         (
@@ -572,7 +577,7 @@ fn written_targets(
                 TargetKind::Example,
                 &package.examples,
                 "examples",
-                package.autoexamples,
+                package.autoexamples.is_on(edition),
             ),
         ),
         (
@@ -583,7 +588,7 @@ fn written_targets(
                 TargetKind::Bench,
                 &package.benches,
                 "benches",
-                package.autobenches,
+                package.autobenches.is_on(edition),
             ),
         ),
     ];
@@ -870,7 +875,16 @@ fn crates_of(
         }
         let mut limits = one.limits.clone();
         let mut outside_roots = Vec::new();
-        let written = crate_targets(fs, &one.dir, &one.package, &mut limits, &mut outside_roots);
+        let inherited = one.workspace.as_ref().map(|one| one.section.edition);
+        let edition = one.package.edition.or(inherited).unwrap_or_default();
+        let written = crate_targets(
+            fs,
+            &one.dir,
+            &one.package,
+            edition,
+            &mut limits,
+            &mut outside_roots,
+        );
         let targets: Vec<Target> = written
             .into_iter()
             .map(|(kind, name, root)| Target {
@@ -902,6 +916,7 @@ fn crates_of(
             targets,
             outside_roots,
             dependencies,
+            target_predicates: one.package.target_predicates.clone(),
             features: one.package.features.clone(),
             lints_workspace: one.package.lints_workspace,
         });
@@ -1257,7 +1272,7 @@ mod tests {
                 ),
                 (
                     "a/Cargo.toml",
-                    "[package]\nname = \"a\"\nworkspace = \"..\"\n[[bin]]\nname = \"far\"\npath = \"../../far.rs\"\n[lints]\nworkspace = true\n[features]\nfull = [\"dep:x\"]\n[dependencies]\nx = { version = \"1\", optional = true }\nodd = 3\n",
+                    "[package]\nname = \"a\"\nedition = \"2024\"\nworkspace = \"..\"\n[[bin]]\nname = \"far\"\npath = \"../../far.rs\"\n[lints]\nworkspace = true\n[features]\nfull = [\"dep:x\"]\n[dependencies]\nx = { version = \"1\", optional = true }\nodd = 3\n",
                 ),
                 ("a/src/lib.rs", "#![forbid(unsafe_code)]\n"),
                 ("a/src/main.rs", "fn main() {}\n"),

@@ -5,33 +5,46 @@
 //! and calls; and, as limits, what the pack cannot see.
 //!
 //! Whatever `#[cfg(test)]` is written on (an item, a statement, an expression, a field, a match
-//! arm) is skipped and recorded as a limit, since an inline test module has no path a policy
-//! could tell it apart by. A file reached through an out-of-line
+//! arm) is recorded as a limit, since an inline test module has no path a policy could tell it
+//! apart by. Of what is under it only the declared and the called names are read, apart from the
+//! others (ADR 7). A file reached through an out-of-line
 //! `#[cfg(test)] mod x;` is the exception: the declaration is still an edge, and the file's own
 //! items are read, with the package's dev-dependencies in its extern prelude.
 
 use std::collections::HashMap;
+use std::ops::Deref;
+use std::rc::Rc;
 
 use goodbones_core::kernel::facts::{
-    Binding, BindingKind, DeclarationKind, ExportSite, MemberSite, MemberSubject,
+    Binding, BindingKind, DeclarationKind, ExportSite, MemberSite, MemberSubject, Site, SiteKind,
 };
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
+use crate::cfgs::{self, Named};
+use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
+use crate::literals::{strings_among, strings_of};
 use crate::modules::facts::domain::prelude::{
     BUILTIN_ATTRIBUTES, BUILTIN_DERIVES, TOOL_PRELUDE, is_prelude_name,
 };
 use crate::modules::facts::domain::read_facts::{
-    ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite,
+    Literals, ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite,
+    ReadSite,
 };
 use crate::modules::workspace::domain::names::{NameKind, Viewer};
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModTree, Place, TargetKind, WorkspaceIndex,
 };
-use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
-use crate::syntax::{applied, expr_attrs, has_path_attribute, is_cfg_test, item_attrs, name_of};
+use crate::scope::{Reach, Scope, UseBinding, scope_of, use_leaves};
+use crate::syntax::{
+    Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
+    name_of,
+};
+use crate::words::{
+    Applies, MatchesBody, Modules, async_among, attributes_among, expansions, unsafe_among,
+};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +60,82 @@ enum Class {
     /// brings in.
     Internal,
     Edge(Absolute),
+    /// The first segment is one of the crates by the prelude, and a glob brings in the same name
+    /// from these places, where a `use` of this file binds it.
+    Doubt {
+        crates: Vec<CrateRef>,
+        bound_at: Vec<Absolute>,
+        reason: String,
+    },
     Limit(String),
+}
+
+/// A scope that a path is looked up in.
+#[derive(Clone)]
+struct Open {
+    names: Rc<Scope>,
+    /// The module path of a module scope (`crate` left out); `None` for a block.
+    module: Option<Vec<String>>,
+}
+
+impl Deref for Open {
+    type Target = Scope;
+
+    fn deref(&self) -> &Scope {
+        &self.names
+    }
+}
+
+/// What stands in the path of a module of a body for the block it is written in, the scope at `at`:
+/// no path names such a module from without.
+fn block_segment(at: usize) -> String {
+    format!("{{{at}}}")
+}
+
+fn is_block_segment(segment: &str) -> bool {
+    segment.starts_with('{')
+}
+
+/// Goes up one module, out of the blocks it is written in too. `false` above the crate root.
+fn climb(path: &mut Vec<String>) -> bool {
+    let is_below = path.pop().is_some();
+    while path.pop_if(|one| is_block_segment(one)).is_some() {}
+    is_below
+}
+
+/// The inline modules of a file that are in no tree, by their paths.
+type Inline = HashMap<Vec<String>, Vec<Rc<Scope>>>;
+
+fn inline_modules<'i>(
+    items: impl Iterator<Item = &'i Item>,
+    above: &[String],
+    lines: &LineTable,
+    out: &mut Inline,
+) {
+    for item in items {
+        if let Item::Mod(module) = item
+            && let Some((_, inner)) = &module.content
+            && !is_cfg_test(&module.attrs)
+        {
+            let mut path = above.to_vec();
+            path.push(name_of(&module.ident));
+            inline_modules(inner.iter(), &path, lines, out);
+            let names = Rc::new(scope_of(inner.iter(), lines));
+            out.entry(path).or_default().push(names);
+        }
+    }
+}
+
+/// The way of one path through the `use`s of its file.
+#[derive(Default)]
+struct Trail {
+    /// The names being followed, each by its scope and whether more stands after it. One that comes
+    /// back to itself is bound by something else, as an item that a macro writes.
+    open: Vec<(*const Scope, String, bool)>,
+    /// What was followed to its end.
+    done: Vec<(*const Scope, Absolute)>,
+    /// How often a name came back to itself.
+    turns: usize,
 }
 
 /// When a path's first segment is looked for behind the globs in scope.
@@ -59,6 +147,33 @@ enum Globs {
     Last,
     /// Not at all: a glob's own path is not looked for behind its neighbours.
     Off,
+}
+
+/// The module of this file that a glob of `module` is over, where its path says so by itself.
+fn module_of_glob(module: &[String], scope: &Scope, glob: &UseBinding) -> Option<Vec<String>> {
+    if glob.absolute {
+        return None;
+    }
+    let first = glob.path.first()?;
+    if first == "crate" {
+        return Some(glob.path.get(1..)?.to_vec());
+    }
+    let mut over = module.to_vec();
+    let mut rest = glob.path.as_slice();
+    while let Some((step, after)) = rest.split_first() {
+        match step.as_str() {
+            "self" => {}
+            "super" if climb(&mut over) => {}
+            "super" => return None,
+            _ => break,
+        }
+        rest = after;
+    }
+    if rest.len() == glob.path.len() && !scope.types.contains_key(first) {
+        return None;
+    }
+    over.extend(rest.iter().cloned());
+    Some(over)
 }
 
 /// The bindings one name may stand for at once: the first, and each a `cfg` gates.
@@ -77,8 +192,33 @@ enum Split {
     Missing(String),
     At {
         specifier: String,
+        /// The inline modules at the end of the specifier, which the file it resolves to holds.
+        inline: Vec<String>,
         rest: Vec<String>,
     },
+}
+
+/// What stands before the next path visited, of a path that starts at a type: `<u8>::method`.
+enum Before {
+    Nothing,
+    /// A type that is no path. What follows is a name of it, and no path of its own.
+    Type,
+    /// The path that the type is, which what follows is below.
+    Path(Path),
+}
+
+/// The path that a type is, where it is nothing more.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
+fn path_of_type(of: &Type) -> Option<&Path> {
+    match of {
+        Type::Path(one) if one.qself.is_none() => Some(&one.path),
+        Type::Paren(one) => path_of_type(&one.elem),
+        Type::Group(one) => path_of_type(&one.elem),
+        _ => None,
+    }
 }
 
 /// How deep alias expansion may go before a name is taken to be unattributable.
@@ -115,21 +255,34 @@ impl Context<'_> {
 struct Reader<'c, 'i> {
     cx: &'c Context<'i>,
     lines: LineTable,
-    scopes: Vec<Scope>,
+    scopes: Vec<Open>,
+    /// The inline modules the index does not have: those of a body that is open, and every one of a
+    /// file that no `mod` declaration reaches.
+    inline: Inline,
     generics: Vec<Vec<String>>,
     /// What each type this file declares is declared as, for an `impl` block's members.
     declared: HashMap<String, DeclarationKind>,
-    /// The next path visited is what follows a bare `<Type>`, as `::method` in `<u8>::method`: a
-    /// name of the type, not a path of its own.
-    after_bare_type: bool,
+    before: Before,
+    /// What is visited is under a `#[cfg(test)]`: only its names are read, into `sites`.
+    in_test: bool,
+    /// What is visited is in the arguments of a macro, whose `unsafe`s are read as tokens.
+    in_macro: bool,
+    literals: Literals,
     out: ReadFacts,
 }
 
+const UNREAD_ATTRIBUTE: &str =
+    "the arguments of this attribute do not parse, so the paths in them are not all read";
+
+const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expression, so where the next one begins is a guess";
+const VERBATIM: &str =
+    "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
+
 /// What every item under `#[cfg(test)]` records.
-const TEST_ITEM: &str = "an item under `#[cfg(test)]` is not read";
+const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
 
 /// What anything smaller under `#[cfg(test)]` records.
-const TEST_CODE: &str = "code under `#[cfg(test)]` is not read";
+const TEST_CODE: &str = "code under `#[cfg(test)]` is read only by a rule with `tests: true`";
 
 fn segments_of(path: &Path) -> Vec<String> {
     path.segments
@@ -183,7 +336,23 @@ impl Reader<'_, '_> {
     }
 
     fn limit(&mut self, reason: String, position: Position) {
-        self.out.limits.push(ReadLimit { reason, position });
+        self.out.limits.push(ReadLimit {
+            reason,
+            position,
+            lost_path: false,
+        });
+    }
+
+    /// A limit on a path of the source, which is an import no rule is asked about.
+    fn lost_path(&mut self, reason: String, position: Position) {
+        if self.in_test {
+            return;
+        }
+        self.out.limits.push(ReadLimit {
+            reason,
+            position,
+            lost_path: true,
+        });
     }
 
     /// The module path of the nearest module scope at or above `scope`.
@@ -208,7 +377,7 @@ impl Reader<'_, '_> {
         // `self::super::x` is `super::x`.
         remaining.next_if(|one| *one == "self");
         while remaining.next_if(|one| *one == "super").is_some() {
-            if path.pop().is_none() {
+            if !climb(&mut path) {
                 return Class::Limit(format!("`{written}` climbs past the crate root"));
             }
         }
@@ -271,35 +440,26 @@ impl Reader<'_, '_> {
         }
         let scopes = (0..=from.min(self.current())).rev();
         let mut opaque = false;
+        let mut doubts = Vec::new();
         for at in scopes.clone() {
             let Some(scope) = self.scopes.get(at) else {
                 continue;
             };
             let key = (at, first.clone());
-            if let Some(bindings) = scope.uses.get(first)
-                && !excluded.contains(&key)
-            {
+            let bindings: Vec<&UseBinding> = if rest.is_empty() {
+                scope.uses.get(first).into_iter().flatten().collect()
+            } else {
+                scope.starting(first).collect()
+            };
+            if !bindings.is_empty() && !excluded.contains(&key) {
                 let mut seen = excluded.to_vec();
                 seen.push(key);
-                if let Some(classes) = self.through_alias(bindings, segments, at, &seen, globs) {
+                if let Some(classes) = self.through_alias(&bindings, segments, at, &seen, globs) {
                     return classes;
                 }
             }
-            if scope.types.contains_key(first) && !scope.modules.contains_key(first) {
-                return vec![Class::Internal];
-            }
-            // A value is what a path of one segment may name, beside a crate of the same name.
-            if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_empty()
-            {
-                return vec![Class::Internal];
-            }
-            if scope.modules.contains_key(first) {
-                let mut path = self.module_at(at);
-                path.extend(segments.iter().cloned());
-                return vec![Class::Edge(Absolute {
-                    krate: CrateRef::Own,
-                    path,
-                })];
+            if let Some(class) = self.declared_at(scope, at, segments) {
+                return vec![class];
             }
             opaque |= !scope.globs.is_empty();
             if globs == Globs::First
@@ -307,13 +467,25 @@ impl Reader<'_, '_> {
             {
                 return classes;
             }
+            if globs == Globs::First {
+                doubts.extend(self.globbed_here(first, at, excluded));
+            }
             if scope.module.is_some() {
                 break;
             }
         }
         let crates = self.cx.prelude(first);
         if !crates.is_empty() {
-            return edges_into(crates, rest);
+            let doubt = (!doubts.is_empty()).then(|| Class::Doubt {
+                crates: crates.clone(),
+                bound_at: doubts,
+                reason: format!(
+                    "`{written}` starts with `{first}`, which is either the crate `{first}` or the name that a `use` of this file binds and a glob brings in: the pack cannot see whether the `use` binds a type or module"
+                ),
+            });
+            let mut classes = edges_into(crates, rest);
+            classes.extend(doubt);
+            return classes;
         }
         if globs == Globs::Last {
             for at in scopes {
@@ -330,6 +502,45 @@ impl Reader<'_, '_> {
         } else {
             unattributable()
         }
+    }
+
+    /// A path whose first segment an item of the scope `at` declares.
+    fn declared_at(&self, scope: &Scope, at: usize, segments: &[String]) -> Option<Class> {
+        let (first, rest) = segments.split_first()?;
+        let module = self.module_at(at);
+        let below = |mut path: Vec<String>| {
+            path.extend(segments.iter().cloned());
+            Class::Edge(Absolute {
+                krate: CrateRef::Own,
+                path,
+            })
+        };
+        if scope.types.contains_key(first) && !scope.modules.contains_key(first) {
+            // What a module written in this file holds may be a `use`.
+            let mut path = module.clone();
+            if self.scopes.get(at).is_some_and(|one| one.module.is_none()) {
+                path.push(block_segment(at));
+                path.push(first.clone());
+                let is_inline = self.is_inline(&path);
+                path.pop();
+                return Some(if is_inline {
+                    below(path)
+                } else {
+                    Class::Internal
+                });
+            }
+            path.push(first.clone());
+            return Some(if !rest.is_empty() && self.is_inline(&path) {
+                below(module)
+            } else {
+                Class::Internal
+            });
+        }
+        // A value is what a path of one segment may name, beside a crate of the same name.
+        if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_empty() {
+            return Some(Class::Internal);
+        }
+        scope.modules.contains_key(first).then(|| below(module))
     }
 
     fn viewer(&self, at: usize) -> Option<Viewer> {
@@ -356,11 +567,13 @@ impl Reader<'_, '_> {
         let declared = !self.cx.prelude(first).is_empty();
         let supplying = variants(globs.iter().filter(|glob| {
             self.globbed(glob, at, excluded).iter().any(|of| {
-                let kind = self
-                    .cx
-                    .index
-                    .glob_supplies(&viewer, &of.krate, &of.path, first);
-                kind == NameKind::Type || kind == NameKind::Crate && !declared
+                match self.supplied(&viewer, of, first) {
+                    NameKind::Type => true,
+                    NameKind::Crate => !declared,
+                    // A `use` of this file binds it, whatever it is.
+                    NameKind::Unknown => !declared && self.binds_here(&viewer, of, first),
+                    NameKind::Absent | NameKind::Value => false,
+                }
             })
         }));
         let modules: Vec<(CrateRef, usize)> = supplying
@@ -372,11 +585,344 @@ impl Reader<'_, '_> {
         for class in &mut classes {
             if let Class::Edge(of) = class
                 && modules.contains(&(of.krate.clone(), self.depth_of(of)))
+                && !self.is_inside(of)
             {
                 *class = Class::Internal;
             }
         }
         (!classes.is_empty()).then_some(classes)
+    }
+
+    /// What a glob over a module supplies under a name.
+    fn supplied(&self, viewer: &Viewer, of: &Absolute, name: &str) -> NameKind {
+        if self.is_unplaced(of) {
+            return self.supplied_unplaced(viewer, &of.path, name, &mut Vec::new());
+        }
+        let index = self.cx.index;
+        index.glob_supplies(viewer, &of.krate, &of.path, name)
+    }
+
+    /// Whether a path is into this file, and to a module that the index does not have.
+    fn is_unplaced(&self, of: &Absolute) -> bool {
+        let place = self.cx.place.as_ref();
+        of.krate == CrateRef::Own
+            && (of.path.iter().any(|one| is_block_segment(one))
+                || place
+                    .is_some_and(|one| one.node.is_none() && of.path.starts_with(&one.module_path)))
+    }
+
+    /// [`Self::supplied`], of a module that the index does not have.
+    fn supplied_unplaced(
+        &self,
+        viewer: &Viewer,
+        module: &[String],
+        name: &str,
+        seen: &mut Vec<Vec<String>>,
+    ) -> NameKind {
+        if seen.iter().any(|one| one == module) {
+            return NameKind::Absent;
+        }
+        seen.push(module.to_vec());
+        let of = Absolute {
+            krate: CrateRef::Own,
+            path: module.to_vec(),
+        };
+        let mut found = NameKind::Absent;
+        for (scope, taken) in self.scopes_inside(&of) {
+            if taken < module.len() {
+                return NameKind::Unknown;
+            }
+            let is_seen = |reach: &Reach| reach.covers(module, true, &viewer.module);
+            let mut declared = [&scope.types, &scope.modules]
+                .into_iter()
+                .filter_map(|names| names.get(name))
+                .flatten();
+            if declared.any(is_seen) {
+                return NameKind::Type;
+            }
+            if scope.values.contains(name) {
+                found = found.max(NameKind::Value);
+            }
+            let mut bindings = scope.uses.get(name).into_iter().flatten();
+            if bindings.any(|one| is_seen(&one.reach)) {
+                found = found.max(NameKind::Unknown);
+            }
+            let here = Viewer {
+                module: module.to_vec(),
+                ..viewer.clone()
+            };
+            for glob in scope.globs.iter().filter(|one| is_seen(&one.reach)) {
+                let Some(path) = module_of_glob(module, &scope, glob) else {
+                    continue;
+                };
+                let over = Absolute {
+                    krate: CrateRef::Own,
+                    path,
+                };
+                let kind = if self.is_unplaced(&over) {
+                    self.supplied_unplaced(&here, &over.path, name, seen)
+                } else {
+                    self.supplied(&here, &over, name)
+                };
+                // What the index cannot follow is a name only where this file binds it.
+                if kind != NameKind::Unknown || self.binds_here(&here, &over, name) {
+                    found = found.max(kind);
+                }
+            }
+        }
+        found
+    }
+
+    fn is_inline(&self, path: &[String]) -> bool {
+        if self.inline.contains_key(path) {
+            return true;
+        }
+        self.cx.tree().is_some_and(|tree| {
+            let (nodes, taken) = tree.variants(path);
+            let mut nodes = nodes.iter().filter_map(|id| tree.node(*id));
+            taken == path.len() && nodes.any(|one| one.kind == ModKind::Inline)
+        })
+    }
+
+    fn is_inside(&self, of: &Absolute) -> bool {
+        matches!(self.split(of), Some(Split::Inside))
+    }
+
+    /// Whether a `use` of this very file binds the name in the module a glob is over.
+    fn binds_here(&self, viewer: &Viewer, of: &Absolute, name: &str) -> bool {
+        if self.is_unplaced(of) {
+            let kind = self.supplied(viewer, of, name);
+            return matches!(kind, NameKind::Unknown | NameKind::Crate);
+        }
+        let index = self.cx.index;
+        index.binds_in_file(viewer, (&of.krate, &of.path), name, self.cx.file)
+    }
+
+    /// Where a glob of the scope `at` takes a name from that a `use` of this file binds there.
+    fn globbed_here(&self, name: &str, at: usize, excluded: &[(usize, String)]) -> Vec<Absolute> {
+        let Some(viewer) = self.viewer(at) else {
+            return Vec::new();
+        };
+        let globs = self.scopes.get(at).map_or_default(|one| &one.globs[..]);
+        let over = globs
+            .iter()
+            .flat_map(|glob| self.globbed(glob, at, excluded));
+        over.filter(|of| self.binds_here(&viewer, of, name))
+            .map(|mut of| {
+                of.path.push(name.to_owned());
+                of
+            })
+            .collect()
+    }
+
+    /// The scopes of the modules of this file that a path into it goes down to, each with how many
+    /// segments that takes: one for each variant that a `cfg` picks between.
+    fn scopes_inside(&self, of: &Absolute) -> Vec<(Open, usize)> {
+        let open = self.scopes.iter().filter_map(|one| {
+            let module = one.module.as_ref()?;
+            of.path.starts_with(module).then_some((one, module.len()))
+        });
+        let open = open.max_by_key(|(_, taken)| *taken);
+        let (nodes, taken) = self
+            .cx
+            .tree()
+            .map_or_default(|tree| tree.variants(&of.path));
+        // A module in a body is in no tree, nor is one of a file that no declaration reaches.
+        let own = (0..=of.path.len()).rev().find_map(|depth| {
+            let path = of.path.get(..depth)?;
+            Some((self.inline.get(path)?, depth))
+        });
+        let below_open = open.map_or(0, |(_, depth)| depth);
+        if let Some((found, depth)) = own
+            && depth > below_open
+            && depth >= taken
+        {
+            let module = of.path.get(..depth).map(<[String]>::to_vec);
+            let placed = found.iter().map(|names| Open {
+                names: Rc::clone(names),
+                module: module.clone(),
+            });
+            return placed.map(|scope| (scope, depth)).collect();
+        }
+        if let Some((scope, depth)) = open
+            && (depth >= taken || nodes.is_empty())
+        {
+            return vec![(scope.clone(), depth)];
+        }
+        let nodes = nodes
+            .iter()
+            .filter_map(|node| self.cx.tree()?.node(*node))
+            .filter(|node| node.file == self.cx.file);
+        nodes
+            .map(|node| {
+                let scope = Open {
+                    names: Rc::clone(&node.names),
+                    module: of.path.get(..taken).map(<[String]>::to_vec),
+                };
+                (scope, taken)
+            })
+            .collect()
+    }
+
+    /// Where a path into this very file leads when a `use` of the file binds the name it lands on:
+    /// what that `use` names is all that a rule can be asked about.
+    fn behind(&mut self, of: &Absolute, trail: &mut Trail) -> Vec<Class> {
+        let mut out = Vec::new();
+        for (scope, taken) in self.scopes_inside(of) {
+            out.extend(self.through_scope(scope, taken, of, trail));
+        }
+        out
+    }
+
+    /// Where a path of this crate leads by a `use` that a `cfg` puts in the place of a module on it.
+    fn beside(&mut self, of: &Absolute, trail: &mut Trail) -> Vec<Class> {
+        let mut out = Vec::new();
+        for (depth, segment) in of.path.iter().enumerate() {
+            let module = Absolute {
+                krate: CrateRef::Own,
+                path: of.path.get(..depth).unwrap_or_default().to_vec(),
+            };
+            let scopes = self.scopes_inside(&module).into_iter();
+            for (scope, _) in scopes.filter(|(_, taken)| *taken == depth) {
+                let is_declared =
+                    scope.types.contains_key(segment) || scope.modules.contains_key(segment);
+                if is_declared && scope.starting(segment).next().is_some() {
+                    out.extend(self.through_scope(scope, depth, of, trail));
+                }
+            }
+        }
+        out
+    }
+
+    /// Where a path leads from the module of this file that its first `taken` segments are.
+    fn through_scope(
+        &mut self,
+        scope: Open,
+        taken: usize,
+        of: &Absolute,
+        trail: &mut Trail,
+    ) -> Vec<Class> {
+        let below = of.path.get(taken..).unwrap_or_default();
+        let Some((first, rest)) = below.split_first() else {
+            return Vec::new();
+        };
+        let names = Rc::clone(&scope.names);
+        let name = (Rc::as_ptr(&names), first.clone(), rest.is_empty());
+        let step = (Rc::as_ptr(&names), of.clone());
+        if trail.open.contains(&name) {
+            trail.turns += 1;
+            return Vec::new();
+        }
+        if trail.done.contains(&step) {
+            return Vec::new();
+        }
+        let is_declared = names.types.contains_key(first)
+            || names.modules.contains_key(first)
+            || rest.is_empty() && names.values.contains(first);
+        self.scopes.push(scope);
+        let at = self.current();
+        let seen = [(at, first.clone())];
+        // Only a type or a module can start a longer path.
+        let bindings: Vec<&UseBinding> = if rest.is_empty() {
+            names.uses.get(first).into_iter().flatten().collect()
+        } else {
+            let is_value =
+                |one: &&UseBinding| self.alias_kind(one, at, &seen, Globs::Last) == NameKind::Value;
+            names.starting(first).filter(|one| !is_value(one)).collect()
+        };
+        let classes = if !bindings.is_empty() {
+            let bindings = variants(bindings.into_iter());
+            self.expanded(&bindings, rest, at, &seen, Globs::Last)
+        } else if is_declared || names.uses.contains_key(first) {
+            Vec::new()
+        } else {
+            self.through_globs(below, at, &[]).unwrap_or_default()
+        };
+        self.scopes.pop();
+        let turns = trail.turns;
+        trail.open.push(name);
+        let classes = self.followed(classes, trail);
+        trail.open.pop();
+        // One that was cut short may lead further by another way.
+        if trail.turns == turns {
+            trail.done.push(step);
+        }
+        classes
+    }
+
+    /// Where the name leads that a `use` of this file binds, however many globs bring it in.
+    fn bound_through(&mut self, of: &Absolute, seen: &mut Vec<Absolute>) -> Vec<Class> {
+        if seen.contains(of) {
+            return Vec::new();
+        }
+        seen.push(of.clone());
+        let mut out = Vec::new();
+        for (scope, taken) in self.scopes_inside(of) {
+            let Some(name) = of.path.get(taken) else {
+                continue;
+            };
+            if scope.uses.contains_key(name) {
+                out.extend(self.through_scope(scope, taken, of, &mut Trail::default()));
+                continue;
+            }
+            self.scopes.push(scope);
+            let over = self.globbed_here(name, self.current(), &[]);
+            self.scopes.pop();
+            for one in over {
+                out.extend(self.bound_through(&one, seen));
+            }
+        }
+        out
+    }
+
+    /// Each path that stays in this file, as what it is through the `use` it lands on.
+    fn followed(&mut self, classes: Vec<Class>, trail: &mut Trail) -> Vec<Class> {
+        let mut out = Vec::new();
+        for class in classes {
+            if let Class::Edge(of) = &class
+                && of.krate == CrateRef::Own
+            {
+                out.extend(self.beside(of, trail));
+            }
+            match class {
+                Class::Edge(of) if self.is_inside(&of) => {
+                    if trail.open.len() > MAX_EXPANSION {
+                        out.push(Class::Limit(format!(
+                            "`{}` is a `use` of this file that leads through too many others",
+                            of.path.join("::")
+                        )));
+                    } else {
+                        out.extend(self.behind(&of, trail));
+                    }
+                }
+                // A `use` that binds the crate itself leaves nothing open.
+                Class::Doubt {
+                    crates,
+                    bound_at,
+                    reason,
+                } => {
+                    let bound: Vec<Class> = bound_at
+                        .iter()
+                        .flat_map(|of| self.bound_through(of, &mut Vec::new()))
+                        .collect();
+                    let is_the_crate = |class: &Class| match class {
+                        Class::Edge(of) => of.path.is_empty() && crates.contains(&of.krate),
+                        Class::Internal | Class::Doubt { .. } | Class::Limit(_) => false,
+                    };
+                    if bound.is_empty() || !bound.iter().all(is_the_crate) {
+                        out.push(Class::Limit(reason));
+                    }
+                }
+                Class::Edge(_) | Class::Internal | Class::Limit(_) => out.push(class),
+            }
+        }
+        let mut once = Vec::new();
+        for class in out {
+            if !once.contains(&class) {
+                once.push(class);
+            }
+        }
+        once
     }
 
     /// What a glob in the scope `at` is over.
@@ -429,7 +975,7 @@ impl Reader<'_, '_> {
     /// to be a function, a const, a static or a macro.
     fn through_alias(
         &self,
-        bindings: &[UseBinding],
+        bindings: &[&UseBinding],
         segments: &[String],
         at: usize,
         seen: &[(usize, String)],
@@ -443,12 +989,11 @@ impl Reader<'_, '_> {
             Globs::Last
         };
         if rest.is_empty() {
-            let all: Vec<&UseBinding> = bindings.iter().collect();
-            return Some(self.expanded(&all, rest, at, seen, globs));
+            return Some(self.expanded(bindings, rest, at, seen, globs));
         }
         let kinds: Vec<(&UseBinding, NameKind)> = bindings
             .iter()
-            .map(|one| (one, self.alias_kind(one, at, seen, globs)))
+            .map(|one| (*one, self.alias_kind(one, at, seen, globs)))
             .collect();
         let of = |kind: NameKind| {
             kinds
@@ -479,7 +1024,7 @@ impl Reader<'_, '_> {
                     krate: absolute.krate,
                     path: rest.to_vec(),
                 }),
-                Class::Internal | Class::Edge(_) | Class::Limit(_) => Class::Limit(format!(
+                Class::Internal | Class::Edge(_) | Class::Doubt { .. } | Class::Limit(_) => Class::Limit(format!(
                     "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
                     segments.join("::")
                 )),
@@ -501,7 +1046,7 @@ impl Reader<'_, '_> {
                     path,
                 })
             }
-            Class::Limit(_) => None,
+            Class::Doubt { .. } | Class::Limit(_) => None,
         }
     }
 
@@ -569,11 +1114,18 @@ impl Reader<'_, '_> {
         }
         let module = absolute.path.get(..taken).unwrap_or_default();
         let rest = absolute.path.get(taken..).unwrap_or_default().to_vec();
+        let depth = tree.map_or(0, |tree| tree.inline_depth(node));
+        let inline = module.get(module.len().saturating_sub(depth)..);
+        let inline = inline.unwrap_or_default().to_vec();
         let specifier = std::iter::once(head)
             .chain(module.iter().cloned())
             .collect::<Vec<_>>()
             .join("::");
-        Some(Split::At { specifier, rest })
+        Some(Split::At {
+            specifier,
+            inline,
+            rest,
+        })
     }
 
     /// Records the edge a classified path makes. `bound` is the name a `use` leaf binds, set
@@ -587,10 +1139,10 @@ impl Reader<'_, '_> {
         position: Position,
     ) {
         let mut reasons: Vec<String> = Vec::new();
-        for class in classes {
+        for class in self.followed(classes, &mut Trail::default()) {
             let absolute = match class {
                 Class::Internal => continue,
-                Class::Limit(reason) => {
+                Class::Limit(reason) | Class::Doubt { reason, .. } => {
                     reasons.push(reason);
                     continue;
                 }
@@ -602,7 +1154,13 @@ impl Reader<'_, '_> {
                     "`{}` goes through `mod {module};`, which has no file",
                     written.join("::")
                 )),
-                Some(Split::At { specifier, rest }) => {
+                Some(Split::At {
+                    specifier,
+                    inline,
+                    rest,
+                }) => {
+                    let whole: Vec<String> = inline.iter().chain(&rest).cloned().collect();
+                    let path = Some(whole.join("::"));
                     let binding = match rest.first() {
                         None => Binding {
                             symbol: "*".to_owned(),
@@ -612,6 +1170,9 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: path.filter(|_| !whole.is_empty()),
+                            glob,
+                            declares: false,
                         },
                         Some(symbol) => Binding {
                             symbol: symbol.clone(),
@@ -621,6 +1182,9 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: path.filter(|_| whole.len() > 1),
+                            glob,
+                            declares: false,
                         },
                     };
                     let edge = ReadEdge {
@@ -636,13 +1200,13 @@ impl Reader<'_, '_> {
         }
         reasons.dedup();
         for reason in reasons {
-            self.limit(reason, position);
+            self.lost_path(reason, position);
         }
     }
 
     /// A path read in a body, a type, a pattern or an attribute: two segments or more.
     fn read_path(&mut self, path: &Path) {
-        if path.segments.len() < 2 && path.leading_colon.is_none() {
+        if self.in_test || (path.segments.len() < 2 && path.leading_colon.is_none()) {
             return;
         }
         let segments = segments_of(path);
@@ -664,21 +1228,16 @@ impl Reader<'_, '_> {
     /// attribute beside a derive the compiler does not expand is taken to be that derive's
     /// helper, already covered by the derive's own limit.
     fn procedural_limits(&mut self, attrs: &[Attribute]) {
+        if self.in_test {
+            return;
+        }
         let mut derived = false;
         let mut unknown = Vec::new();
         let mut metas = Vec::new();
         for attr in attrs {
             let read = applied(attr);
-            let refused = if read.test_only {
-                Some("what `#[cfg_attr(test, …)]` applies is not read")
-            } else if read.unparsed {
-                Some(
-                    "the arguments of `#[cfg_attr(…)]` do not parse, so the paths in them are not read",
-                )
-            } else {
-                None
-            };
-            if let Some(reason) = refused {
+            if read.test_only {
+                let reason = "what `#[cfg_attr(test, …)]` applies is not read";
                 let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
                 self.limit(reason.to_owned(), position);
             }
@@ -737,45 +1296,264 @@ impl Reader<'_, '_> {
         self.generics.pop();
     }
 
+    /// A declared name, which its own attributes may put in test code.
     fn member(
         &mut self,
-        subject: MemberSubject,
-        name: String,
-        in_: Option<String>,
-        declares: Option<DeclarationKind>,
-        span: proc_macro2::Span,
+        attrs: &[Attribute],
+        ident: &syn::Ident,
+        kind: SiteKind,
+        in_: &str,
+        declares: DeclarationKind,
     ) {
-        let position = self.position_of(span);
-        self.out.member_sites.push(ReadMemberSite {
-            site: MemberSite {
-                file: self.cx.file.to_owned(),
-                subject,
-                name,
-                in_,
-                declares,
-            },
-            position,
+        let site = Site {
+            subject: MemberSubject::Members,
+            name: name_of(ident),
+            in_: Some(in_.to_owned()),
+            declares: Some(declares),
+            kind: Some(kind),
+            test: self.in_test || is_cfg_test(attrs),
+        };
+        self.site(site, ident.span().start());
+    }
+
+    fn call(&mut self, name: String, kind: SiteKind, span: proc_macro2::Span) {
+        let site = Site {
+            subject: MemberSubject::Calls,
+            name,
+            in_: None,
+            declares: None,
+            kind: Some(kind),
+            test: self.in_test,
+        };
+        self.site(site, span.start());
+    }
+
+    fn word(
+        &mut self,
+        subject: MemberSubject,
+        name: &str,
+        kind: Option<SiteKind>,
+        test: bool,
+        start: proc_macro2::LineColumn,
+    ) {
+        let site = Site {
+            subject,
+            name: name.to_owned(),
+            in_: None,
+            declares: None,
+            kind,
+            test: self.in_test || test,
+        };
+        self.site(site, start);
+    }
+
+    /// A keyword of the syntax tree. In a macro's arguments none is read so: `unsafe` is read there as
+    /// tokens, whether or not they parse, and `async` is not.
+    fn keyword(&mut self, name: &str, kind: Option<SiteKind>, span: Option<proc_macro2::Span>) {
+        if let Some(span) = span
+            && !self.in_macro
+        {
+            self.word(MemberSubject::Keywords, name, kind, false, span.start());
+        }
+    }
+
+    /// Each `unsafe` among tokens that are no syntax tree.
+    fn unsafe_tokens(&mut self, tokens: &proc_macro2::TokenStream, kind: Option<SiteKind>) {
+        let mut found = Vec::new();
+        unsafe_among(tokens, &mut found);
+        for span in found {
+            self.keyword("unsafe", kind, Some(span));
+        }
+    }
+
+    /// Each predicate of a `cfg`. In a macro's arguments they are read as tokens, once, whether or not they
+    /// parse.
+    fn predicates(&mut self, found: Named) {
+        if self.in_macro {
+            return;
+        }
+        if let Some(start) = found.unread {
+            let position = self.lines.position(start);
+            self.limit(UNREAD_ARM.to_owned(), position);
+        }
+        for one in found.predicates {
+            let subject = MemberSubject::Cfg;
+            self.word(subject, &one.name, Some(one.kind), one.test, one.start);
+        }
+    }
+
+    /// An attribute as names and words: the paths in it are edges, which `visit_attribute` reads.
+    fn attribute(&mut self, attr: &Attribute) {
+        let kind = match attr.style {
+            syn::AttrStyle::Inner(_) => SiteKind::Inner,
+            syn::AttrStyle::Outer => SiteKind::Outer,
+        };
+        let applies = Applies::of(&attr.meta);
+        self.applied_names(&applies, kind);
+        if !self.in_macro {
+            for (start, test) in applies.unsafes {
+                let kind = Some(SiteKind::Attribute);
+                self.word(MemberSubject::Keywords, "unsafe", kind, test, start);
+            }
+        }
+        if applies.unread {
+            let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
+            self.limit(UNREAD_ATTRIBUTE.to_owned(), position);
+        }
+        self.predicates(cfgs::in_attribute(&attr.meta));
+        if self.reads_strings() {
+            let held = strings_of(&attr.meta);
+            for (strings, test) in [(&held.strings, false), (&held.of_test, true)] {
+                for one in strings {
+                    self.string(one, held.kind, Some(&held.attribute), test);
+                }
+            }
+        }
+    }
+
+    /// Whether a string met here is to be taken. Those in a macro's arguments are, once, as tokens.
+    fn reads_strings(&self) -> bool {
+        self.literals == Literals::Read && !self.in_macro
+    }
+
+    fn string(&mut self, literal: &LitStr, kind: SiteKind, in_: Option<&str>, test: bool) {
+        let span = literal.span();
+        let site = Site {
+            subject: MemberSubject::Literals,
+            name: literal.value(),
+            in_: in_.map(ToOwned::to_owned),
+            declares: None,
+            kind: Some(kind),
+            test: self.in_test || test,
+        };
+        self.out.sites.push(ReadSite {
+            site,
+            position: self.position_of(span),
+            end: Some(self.lines.position(span.end())),
         });
     }
 
-    fn call(&mut self, name: String, span: proc_macro2::Span) {
-        self.member(MemberSubject::Calls, name, None, None, span);
+    /// Each string among tokens that are no syntax tree, or are a macro's.
+    fn string_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        if !self.reads_strings() {
+            return;
+        }
+        let mut found = Vec::new();
+        strings_among(tokens, &mut found);
+        for one in &found {
+            self.string(one, SiteKind::Code, None, false);
+        }
+    }
+
+    fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
+        for one in &applies.attributes {
+            let subject = MemberSubject::Attributes;
+            self.word(subject, &one.name, Some(kind), one.test, one.span.start());
+        }
+    }
+
+    /// Each attribute and each `mod` among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
+    fn written_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        self.written_attributes(tokens);
+        let mut modules = Modules::default();
+        modules.among(tokens, false);
+        self.modules(modules);
+    }
+
+    fn written_attributes(&mut self, tokens: &proc_macro2::TokenStream) {
+        let mut found = Vec::new();
+        attributes_among(tokens, &mut found);
+        for (kind, applies) in found {
+            self.applied_names(&applies, kind);
+        }
+    }
+
+    fn modules(&mut self, modules: Modules) {
+        for one in modules.found {
+            let subject = MemberSubject::Modules;
+            self.word(
+                subject,
+                &one.name,
+                Some(one.kind),
+                one.test,
+                one.span.start(),
+            );
+        }
+    }
+
+    /// The keyword and the attributes of a `mod`, and the module it declares.
+    fn module_words(&mut self, module: &syn::ItemMod) {
+        for attr in &module.attrs {
+            self.visit_attribute(attr);
+        }
+        self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
+        let kind = match module.content {
+            None => SiteKind::File,
+            Some(_) => SiteKind::Inline,
+        };
+        let (subject, span) = (MemberSubject::Modules, module.ident.span());
+        self.word(
+            subject,
+            &name_of(&module.ident),
+            Some(kind),
+            false,
+            span.start(),
+        );
+    }
+
+    /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
+    /// `member_sites` counts as it did.
+    fn site(&mut self, site: Site, start: proc_macro2::LineColumn) {
+        let position = self.lines.position(start);
+        let is_a_word = match site.subject {
+            MemberSubject::Keywords
+            | MemberSubject::Attributes
+            | MemberSubject::Cfg
+            | MemberSubject::Modules
+            | MemberSubject::Implementations
+            | MemberSubject::MacroNames
+            | MemberSubject::Literals => true,
+            MemberSubject::Members | MemberSubject::Calls => false,
+        };
+        if site.test || is_a_word {
+            self.out.sites.push(ReadSite {
+                site,
+                position,
+                end: None,
+            });
+            return;
+        }
+        self.out.member_sites.push(ReadMemberSite {
+            site: MemberSite {
+                file: self.cx.file.to_owned(),
+                subject: site.subject,
+                name: site.name,
+                in_: site.in_,
+                declares: site.declares,
+                kind: site.kind,
+            },
+            position,
+        });
     }
 
     /// An out-of-line `mod x;`: the edge parent to child, `self::x` from here, when the tree
     /// holds the child. One it does not (no file, or a declaring file the tree does not reach) is
     /// a limit; only a `#[path]` one is an edge the resolver refuses.
     fn module_edge(&mut self, module: &syn::ItemMod) {
+        if self.in_test {
+            return;
+        }
         let position = self.position_of(module.ident.span());
         let name = name_of(&module.ident);
         if self.cx.place.is_none() {
-            self.limit(
+            self.lost_path(
                 format!("`mod {name};` cannot be placed: this file is under no target root"),
                 position,
             );
             return;
         }
         let mut path = self.module_at(self.current());
+        path.retain(|one| !is_block_segment(one));
         path.push(name.clone());
         let held = has_path_attribute(&module.attrs)
             || self.cx.tree().is_some_and(|tree| {
@@ -787,8 +1565,11 @@ impl Reader<'_, '_> {
             });
         if !held {
             // The index says so itself when it looked for the file and found none.
-            if !self.out.limits.iter().any(|one| one.position == position) {
-                self.limit(
+            let mut said = self.out.limits.iter_mut();
+            if let Some(said) = said.find(|one| one.position == position) {
+                said.lost_path = true;
+            } else {
+                self.lost_path(
                     format!("`mod {name};` is not in the module tree the workspace index reads"),
                     position,
                 );
@@ -805,6 +1586,9 @@ impl Reader<'_, '_> {
                 symbol: "*".to_owned(),
                 kind: BindingKind::Namespace,
                 local: Some(name),
+                path: None,
+                glob: false,
+                declares: true,
             }),
             position,
         });
@@ -819,9 +1603,9 @@ impl Reader<'_, '_> {
         };
         let mut path = self.module_at(self.current());
         path.push(name_of(&module.ident));
-        self.scopes.push(Scope {
+        self.scopes.push(Open {
+            names: Rc::default(),
             module: Some(path),
-            ..Scope::default()
         });
         for item in items {
             if let Item::Mod(inner) = item {
@@ -831,19 +1615,28 @@ impl Reader<'_, '_> {
         self.scopes.pop();
     }
 
-    /// Whether a node inside an item is skipped as a test one, recording `reason` for it.
-    fn skips(
+    /// Visits a node inside an item, which these attributes may put under `#[cfg(test)]`: `reason`
+    /// is then recorded, and only names are read.
+    fn gated(
         &mut self,
         attrs: &[Attribute],
         node: &impl syn::spanned::Spanned,
         reason: &str,
-    ) -> bool {
-        let skipped = is_cfg_test(attrs);
-        if skipped {
-            let position = self.position_of(node.span());
-            self.limit(reason.to_owned(), position);
+        visit: impl FnOnce(&mut Self),
+    ) {
+        if self.in_test || !is_cfg_test(attrs) {
+            visit(self);
+            return;
         }
-        skipped
+        let position = self.position_of(node.span());
+        self.limit(reason.to_owned(), position);
+        self.within_test(visit);
+    }
+
+    fn within_test(&mut self, visit: impl FnOnce(&mut Self)) {
+        let before = std::mem::replace(&mut self.in_test, true);
+        visit(self);
+        self.in_test = before;
     }
 }
 
@@ -856,11 +1649,12 @@ fn derives_of(meta: &Meta) -> Vec<Path> {
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if is_cfg_test(item_attrs(item)) {
+        if !self.in_test && is_cfg_test(&item_attrs(item)) {
             if let Item::Mod(module) = item
                 && module.content.is_none()
             {
                 self.module_edge(module);
+                self.within_test(|me| me.module_words(module));
                 return;
             }
             let position = self.position_of(syn::spanned::Spanned::span(item));
@@ -868,13 +1662,20 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             if let Item::Mod(module) = item {
                 self.test_modules(module);
             }
+            self.within_test(|me| visit::visit_item(me, item));
             return;
         }
-        self.procedural_limits(item_attrs(item));
+        self.procedural_limits(&item_attrs(item));
         visit::visit_item(self, item);
     }
 
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        for attr in &item.attrs {
+            self.attribute(attr);
+        }
+        if self.in_test {
+            return;
+        }
         let mut leaves = Vec::new();
         use_leaves(&item.tree, &[], &self.lines, &mut leaves);
         let here = self.current();
@@ -906,6 +1707,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        for attr in &item.attrs {
+            self.attribute(attr);
+        }
+        if self.in_test {
+            return;
+        }
         let name = name_of(&item.ident);
         if name == "self" {
             return;
@@ -939,17 +1746,21 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        for attr in &item.attrs {
-            self.visit_attribute(attr);
-        }
+        self.module_words(item);
         let Some((_, items)) = &item.content else {
             self.module_edge(item);
             return;
         };
-        let mut path = self.module_at(self.current());
+        let at = self.current();
+        let mut path = self.module_at(at);
+        if self.scopes.get(at).is_some_and(|one| one.module.is_none()) {
+            path.push(block_segment(at));
+        }
         path.push(name_of(&item.ident));
-        let scope = scope_of(items.iter(), Some(path), &self.lines);
-        self.scopes.push(scope);
+        self.scopes.push(Open {
+            names: Rc::new(scope_of(items.iter(), &self.lines)),
+            module: Some(path),
+        });
         for inner in items {
             self.visit_item(inner);
         }
@@ -960,6 +1771,15 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         // `macro_rules!` defines a macro; its body is a pattern, not code. What it expands to is
         // read at no call, so an import or a call written in it reaches no rule.
         if let Some(name) = &item.ident {
+            for attr in &item.attrs {
+                self.attribute(attr);
+            }
+            self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
+            for body in expansions(&item.mac.tokens) {
+                self.written_tokens(&body);
+            }
+            self.predicates(cfgs::in_rules(&item.mac.tokens));
+            self.string_tokens(&item.mac.tokens);
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -974,14 +1794,32 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_block(&mut self, block: &'ast syn::Block) {
-        let items = block.stmts.iter().filter_map(|stmt| match stmt {
-            syn::Stmt::Item(item) => Some(item),
-            syn::Stmt::Local(_) | syn::Stmt::Expr(..) | syn::Stmt::Macro(_) => None,
+        // No path is looked up in test code.
+        if self.in_test {
+            visit::visit_block(self, block);
+            return;
+        }
+        let items = || {
+            block.stmts.iter().filter_map(|stmt| match stmt {
+                syn::Stmt::Item(item) => Some(item),
+                syn::Stmt::Local(_) | syn::Stmt::Expr(..) | syn::Stmt::Macro(_) => None,
+            })
+        };
+        let mut inline = Inline::new();
+        let mut module = self.module_at(self.current());
+        module.push(block_segment(self.scopes.len()));
+        inline_modules(items(), &module, &self.lines, &mut inline);
+        let held: Vec<Vec<String>> = inline.keys().cloned().collect();
+        self.inline.extend(inline);
+        self.scopes.push(Open {
+            names: Rc::new(scope_of(items(), &self.lines)),
+            module: None,
         });
-        let scope = scope_of(items, None, &self.lines);
-        self.scopes.push(scope);
         visit::visit_block(self, block);
         self.scopes.pop();
+        for path in held {
+            self.inline.remove(&path);
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
@@ -990,58 +1828,54 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::Stmt::Macro(one) => one.attrs.as_slice(),
             syn::Stmt::Item(_) | syn::Stmt::Expr(..) => &[],
         };
-        if !self.skips(attrs, stmt, TEST_CODE) {
-            visit::visit_stmt(self, stmt);
-        }
+        self.gated(attrs, stmt, TEST_CODE, |me| visit::visit_stmt(me, stmt));
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
-        if !self.skips(expr_attrs(expr), expr, TEST_CODE) {
-            visit::visit_expr(self, expr);
-        }
+        self.gated(expr_attrs(expr), expr, TEST_CODE, |me| {
+            visit::visit_expr(me, expr);
+        });
     }
 
     fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-        if !self.skips(&arm.attrs, arm, TEST_CODE) {
-            visit::visit_arm(self, arm);
-        }
+        self.gated(&arm.attrs, arm, TEST_CODE, |me| visit::visit_arm(me, arm));
     }
 
     fn visit_field(&mut self, field: &'ast syn::Field) {
-        if !self.skips(&field.attrs, field, TEST_CODE) {
-            visit::visit_field(self, field);
-        }
+        self.gated(&field.attrs, field, TEST_CODE, |me| {
+            visit::visit_field(me, field);
+        });
     }
 
     fn visit_variant(&mut self, variant: &'ast syn::Variant) {
-        if !self.skips(&variant.attrs, variant, TEST_CODE) {
-            visit::visit_variant(self, variant);
-        }
+        self.gated(&variant.attrs, variant, TEST_CODE, |me| {
+            visit::visit_variant(me, variant);
+        });
     }
 
     fn visit_field_value(&mut self, value: &'ast syn::FieldValue) {
-        if !self.skips(&value.attrs, value, TEST_CODE) {
-            visit::visit_field_value(self, value);
-        }
+        self.gated(&value.attrs, value, TEST_CODE, |me| {
+            visit::visit_field_value(me, value);
+        });
     }
 
     fn visit_field_pat(&mut self, pat: &'ast syn::FieldPat) {
-        if !self.skips(&pat.attrs, pat, TEST_CODE) {
-            visit::visit_field_pat(self, pat);
-        }
+        self.gated(&pat.attrs, pat, TEST_CODE, |me| {
+            visit::visit_field_pat(me, pat);
+        });
     }
 
     /// A parameter of a function or a closure.
     fn visit_pat_type(&mut self, pat: &'ast syn::PatType) {
-        if !self.skips(&pat.attrs, pat, TEST_CODE) {
-            visit::visit_pat_type(self, pat);
-        }
+        self.gated(&pat.attrs, pat, TEST_CODE, |me| {
+            visit::visit_pat_type(me, pat);
+        });
     }
 
     fn visit_bare_fn_arg(&mut self, arg: &'ast syn::BareFnArg) {
-        if !self.skips(&arg.attrs, arg, TEST_CODE) {
-            visit::visit_bare_fn_arg(self, arg);
-        }
+        self.gated(&arg.attrs, arg, TEST_CODE, |me| {
+            visit::visit_bare_fn_arg(me, arg);
+        });
     }
 
     fn visit_generic_param(&mut self, param: &'ast syn::GenericParam) {
@@ -1050,9 +1884,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::GenericParam::Const(one) => &one.attrs,
             syn::GenericParam::Lifetime(one) => &one.attrs,
         };
-        if !self.skips(attrs, param, TEST_CODE) {
-            visit::visit_generic_param(self, param);
-        }
+        self.gated(attrs, param, TEST_CODE, |me| {
+            visit::visit_generic_param(me, param);
+        });
     }
 
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
@@ -1062,14 +1896,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
         let owner = name_of(&item.ident);
         if let Fields::Named(fields) = &item.fields {
-            for field in fields.named.iter().filter(|one| !is_cfg_test(&one.attrs)) {
+            for field in &fields.named {
                 if let Some(ident) = &field.ident {
                     self.member(
-                        MemberSubject::Members,
-                        name_of(ident),
-                        Some(owner.clone()),
-                        Some(DeclarationKind::Class),
-                        ident.span(),
+                        &field.attrs,
+                        ident,
+                        SiteKind::Field,
+                        &owner,
+                        DeclarationKind::Class,
                     );
                 }
             }
@@ -1079,15 +1913,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_item_union(&mut self, item: &'ast syn::ItemUnion) {
         let owner = name_of(&item.ident);
-        let fields = item.fields.named.iter();
-        for field in fields.filter(|one| !is_cfg_test(&one.attrs)) {
+        for field in &item.fields.named {
             if let Some(ident) = &field.ident {
                 self.member(
-                    MemberSubject::Members,
-                    name_of(ident),
-                    Some(owner.clone()),
-                    Some(DeclarationKind::Class),
-                    ident.span(),
+                    &field.attrs,
+                    ident,
+                    SiteKind::Field,
+                    &owner,
+                    DeclarationKind::Class,
                 );
             }
         }
@@ -1111,24 +1944,17 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
     )]
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Trait), unsafety);
         let owner = name_of(&item.ident);
         for inner in &item.items {
-            let (ident, attrs) = match inner {
-                syn::TraitItem::Fn(one) => (&one.sig.ident, &one.attrs),
-                syn::TraitItem::Type(one) => (&one.ident, &one.attrs),
-                syn::TraitItem::Const(one) => (&one.ident, &one.attrs),
+            let (ident, attrs, kind) = match inner {
+                syn::TraitItem::Fn(one) => (&one.sig.ident, &one.attrs, SiteKind::Function),
+                syn::TraitItem::Type(one) => (&one.ident, &one.attrs, SiteKind::Type),
+                syn::TraitItem::Const(one) => (&one.ident, &one.attrs, SiteKind::Constant),
                 _ => continue,
             };
-            if is_cfg_test(attrs) {
-                continue;
-            }
-            self.member(
-                MemberSubject::Members,
-                name_of(ident),
-                Some(owner.clone()),
-                Some(DeclarationKind::Interface),
-                ident.span(),
-            );
+            self.member(attrs, ident, kind, &owner, DeclarationKind::Interface);
         }
         self.with_generics(&item.generics, |me| visit::visit_item_trait(me, item));
     }
@@ -1138,6 +1964,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
     )]
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Impl), unsafety);
+        if !self.in_macro
+            && let Some((site, span)) = implementation_of(item, self.in_test)
+        {
+            self.site(site, span.start());
+        }
         let owner = match item.self_ty.as_ref() {
             Type::Path(path) => path
                 .path
@@ -1153,22 +1986,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .copied()
                 .unwrap_or(DeclarationKind::Other);
             for inner in &item.items {
-                let (ident, attrs) = match inner {
-                    syn::ImplItem::Fn(one) => (&one.sig.ident, &one.attrs),
-                    syn::ImplItem::Type(one) => (&one.ident, &one.attrs),
-                    syn::ImplItem::Const(one) => (&one.ident, &one.attrs),
+                let (ident, attrs, kind) = match inner {
+                    syn::ImplItem::Fn(one) => (&one.sig.ident, &one.attrs, SiteKind::Function),
+                    syn::ImplItem::Type(one) => (&one.ident, &one.attrs, SiteKind::Type),
+                    syn::ImplItem::Const(one) => (&one.ident, &one.attrs, SiteKind::Constant),
                     _ => continue,
                 };
-                if is_cfg_test(attrs) {
-                    continue;
-                }
-                self.member(
-                    MemberSubject::Members,
-                    name_of(ident),
-                    Some(owner.clone()),
-                    Some(declares),
-                    ident.span(),
-                );
+                self.member(attrs, ident, kind, &owner, declares);
             }
         }
         self.with_generics(&item.generics, |me| visit::visit_item_impl(me, item));
@@ -1186,11 +2010,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::ImplItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if self.skips(attrs, item, TEST_ITEM) {
-            return;
-        }
-        self.procedural_limits(attrs);
-        visit::visit_impl_item(self, item);
+        self.gated(attrs, item, TEST_ITEM, |me| {
+            me.procedural_limits(attrs);
+            visit::visit_impl_item(me, item);
+        });
     }
 
     #[expect(
@@ -1205,11 +2028,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::TraitItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if self.skips(attrs, item, TEST_ITEM) {
-            return;
-        }
-        self.procedural_limits(attrs);
-        visit::visit_trait_item(self, item);
+        self.gated(attrs, item, TEST_ITEM, |me| {
+            me.procedural_limits(attrs);
+            visit::visit_trait_item(me, item);
+        });
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
@@ -1242,9 +2064,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::ForeignItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if !self.skips(attrs, item, TEST_ITEM) {
-            visit::visit_foreign_item(self, item);
-        }
+        self.gated(attrs, item, TEST_ITEM, |me| {
+            visit::visit_foreign_item(me, item);
+        });
     }
 
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
@@ -1253,12 +2075,76 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         });
     }
 
+    fn visit_item_foreign_mod(&mut self, item: &'ast syn::ItemForeignMod) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Extern), unsafety);
+        visit::visit_item_foreign_mod(self, item);
+    }
+
+    fn visit_signature(&mut self, signature: &'ast syn::Signature) {
+        let kind = Some(SiteKind::Function);
+        self.keyword("async", kind, signature.asyncness.map(|one| one.span));
+        self.keyword("unsafe", kind, signature.unsafety.map(|one| one.span));
+        visit::visit_signature(self, signature);
+    }
+
+    fn visit_expr_unsafe(&mut self, expr: &'ast syn::ExprUnsafe) {
+        let span = Some(expr.unsafe_token.span);
+        self.keyword("unsafe", Some(SiteKind::Block), span);
+        visit::visit_expr_unsafe(self, expr);
+    }
+
+    fn visit_expr_async(&mut self, expr: &'ast syn::ExprAsync) {
+        let span = Some(expr.async_token.span);
+        self.keyword("async", Some(SiteKind::Block), span);
+        visit::visit_expr_async(self, expr);
+    }
+
+    fn visit_expr_closure(&mut self, expr: &'ast syn::ExprClosure) {
+        let span = expr.asyncness.map(|one| one.span);
+        self.keyword("async", Some(SiteKind::Closure), span);
+        visit::visit_expr_closure(self, expr);
+    }
+
+    fn visit_type_bare_fn(&mut self, of: &'ast syn::TypeBareFn) {
+        let span = of.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Type), span);
+        visit::visit_type_bare_fn(self, of);
+    }
+
+    /// Syntax that syn keeps as it is written, such as an `unsafe static` in an `extern` block.
+    fn visit_token_stream(&mut self, tokens: &'ast proc_macro2::TokenStream) {
+        let Some(first) = tokens.clone().into_iter().next() else {
+            return;
+        };
+        let attrs = syn::parse2::<Verbatim>(tokens.clone()).map_or_default(|one| one.attrs);
+        let position = self.position_of(first.span());
+        self.limit(VERBATIM.to_owned(), position);
+        let read = |me: &mut Self| {
+            me.unsafe_tokens(tokens, None);
+            me.written_tokens(tokens);
+            me.predicates(cfgs::in_code(tokens));
+            me.string_tokens(tokens);
+            let mut found = Vec::new();
+            async_among(tokens, &mut found);
+            for (span, kind) in found {
+                me.keyword("async", kind, Some(span));
+            }
+        };
+        if is_cfg_test(&attrs) {
+            self.within_test(read);
+        } else {
+            read(self);
+        }
+    }
+
     // `pub(in crate::a)` names where a name is visible, not something it uses.
     fn visit_vis_restricted(&mut self, _restricted: &'ast syn::VisRestricted) {}
 
     /// An attribute's own path, and the paths a `derive` lists, through any `cfg_attr`. Other
     /// arguments are tokens the attribute reads, not paths.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
+        self.attribute(attr);
         for meta in &applied(attr).metas {
             self.read_path(meta.path());
             if meta.path().is_ident("derive") {
@@ -1273,12 +2159,20 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     /// starts with the trait or, when there is none, with a name of the type's own.
     fn visit_qself(&mut self, qself: &'ast syn::QSelf) {
         visit::visit_qself(self, qself);
-        self.after_bare_type = qself.position == 0;
+        if qself.position == 0 {
+            self.before =
+                path_of_type(&qself.ty).map_or(Before::Type, |of| Before::Path(of.clone()));
+        }
     }
 
     fn visit_path(&mut self, path: &'ast Path) {
-        if !std::mem::take(&mut self.after_bare_type) {
-            self.read_path(path);
+        match std::mem::replace(&mut self.before, Before::Nothing) {
+            Before::Nothing => self.read_path(path),
+            Before::Type => {}
+            Before::Path(mut whole) => {
+                whole.segments.extend(path.segments.iter().cloned());
+                self.read_path(&whole);
+            }
         }
         visit::visit_path(self, path);
     }
@@ -1287,32 +2181,51 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         if let Expr::Path(callee) = call.func.as_ref()
             && let Some(last) = callee.path.segments.last()
         {
-            self.call(name_of(&last.ident), last.ident.span());
+            let is_bare = callee.qself.is_none()
+                && callee.path.leading_colon.is_none()
+                && callee.path.segments.len() == 1;
+            let kind = if is_bare {
+                SiteKind::Function
+            } else {
+                SiteKind::Path
+            };
+            self.call(name_of(&last.ident), kind, last.ident.span());
         }
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.call(name_of(&call.method), call.method.span());
+        self.call(name_of(&call.method), SiteKind::Method, call.method.span());
         visit::visit_expr_method_call(self, call);
+    }
+
+    fn visit_lit_str(&mut self, literal: &'ast LitStr) {
+        if self.reads_strings() {
+            self.string(literal, SiteKind::Code, None, false);
+        }
     }
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         self.read_path(&mac.path);
+        self.unsafe_tokens(&mac.tokens, Some(SiteKind::Macro));
+        self.predicates(cfgs::in_call(mac));
+        self.string_tokens(&mac.tokens);
         let names = segments_of(&mac.path);
         let Some(last) = mac.path.segments.last() else {
             return;
         };
         let name = name_of(&last.ident);
-        self.call(format!("{name}!"), last.ident.span());
+        self.call(format!("{name}!"), SiteKind::Macro, last.ident.span());
         let position = self.position_of(last.ident.span());
-        let include = name == "include"
-            && (names.len() == 1
-                || names
-                    .first()
-                    .is_some_and(|first| first == "std" || first == "core"));
-        if include {
+        let is_of_std = names.len() == 1
+            || names
+                .first()
+                .is_some_and(|first| first == "std" || first == "core");
+        if name == "include" && is_of_std {
             match mac.parse_body::<LitStr>() {
+                Ok(_) if self.in_test => {
+                    self.limit(format!("`{name}!` in test code is not followed"), position);
+                }
                 Ok(literal) => self.out.edges.push(ReadEdge {
                     specifier: literal.value(),
                     binding: None,
@@ -1323,21 +2236,40 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     position,
                 ),
             }
+            self.written_tokens(&mac.tokens);
             return;
         }
-        match mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
-            Ok(exprs) => {
-                for expr in &exprs {
-                    self.visit_expr(expr);
-                }
+        let around = std::mem::replace(&mut self.in_macro, true);
+        if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
+            for expr in &exprs {
+                self.visit_expr(expr);
             }
-            Err(_) => self.limit(
+        } else if let Some(body) = (name == "matches" && is_of_std)
+            .then(|| mac.parse_body::<MatchesBody>().ok())
+            .flatten()
+        {
+            self.visit_expr(&body.value);
+            self.visit_pat(&body.pattern);
+            if let Some(guard) = &body.guard {
+                self.visit_expr(guard);
+            }
+        } else {
+            if name == "cfg_select" && is_of_std {
+                self.written_attributes(&mac.tokens);
+                let mut modules = Modules::default();
+                modules.selected(&mac.tokens, false);
+                self.modules(modules);
+            } else {
+                self.written_tokens(&mac.tokens);
+            }
+            self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
                 ),
                 position,
-            ),
+            );
         }
+        self.in_macro = around;
     }
 }
 
@@ -1360,7 +2292,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
     };
     let at = |ident: &syn::Ident| lines.position(ident.span().start());
     for item in items {
-        if is_cfg_test(item_attrs(item)) {
+        if is_cfg_test(&item_attrs(item)) {
             continue;
         }
         let (vis, ident, declares) = match item {
@@ -1391,11 +2323,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
                 continue;
             }
             Item::Macro(one) => {
-                let exported = one
-                    .attrs
-                    .iter()
-                    .any(|attr| attr.path().is_ident("macro_export"));
-                if let (Some(ident), true) = (&one.ident, exported) {
+                if let (Some(ident), true) = (&one.ident, is_macro_exported(&one.attrs)) {
                     sites.push(site(
                         name_of(ident),
                         BindingKind::Named,
@@ -1449,7 +2377,12 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
 }
 
 /// Reads one file's facts, as if it sat at `file` in the index.
-pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
+pub fn read_file_facts_use_case(
+    index: &WorkspaceIndex,
+    file: &str,
+    text: &str,
+    literals: Literals,
+) -> ReadFacts {
     let place = index.place_of(file);
     let krate = place
         .as_ref()
@@ -1472,6 +2405,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         None => out.limits.push(ReadLimit {
             reason: "this file is under no target root of a package the workspace index reads, so it has no module path".to_owned(),
             position: Position::START,
+            lost_path: false,
         }),
         Some(place) if place.node.is_none() => {
             let root = index
@@ -1479,9 +2413,10 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
                 .map_or_default(|target| target.root.clone());
             out.limits.push(ReadLimit {
                 reason: format!(
-                    "no `mod` declaration reaches this file from {root}; its module path is the one its layout gives"
+                    "no `mod` declaration reaches this file from {root}, and one that a macro writes is not seen; its module path is the one its layout gives"
                 ),
                 position: Position::START,
+                lost_path: false,
             });
         }
         Some(_) => {}
@@ -1490,6 +2425,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         .extend(index.limits_of(file).iter().map(|one| ReadLimit {
             reason: one.reason.clone(),
             position: one.position,
+            lost_path: false,
         }));
     let parsed = match syn::parse_file(text) {
         Ok(parsed) => parsed,
@@ -1497,6 +2433,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
             out.limits.push(ReadLimit {
                 reason: format!("the file does not parse: {error}"),
                 position: lines.position(error.span().start()),
+                lost_path: false,
             });
             out.unparsed = true;
             return out;
@@ -1506,14 +2443,25 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         .place
         .as_ref()
         .map_or_default(|one| one.module_path.clone());
+    let mut inline = Inline::new();
+    if cx.place.as_ref().is_some_and(|one| one.node.is_none()) {
+        inline_modules(parsed.items.iter(), &module, &lines, &mut inline);
+    }
     let mut declared = HashMap::new();
     declared_types(&parsed.items, &mut declared);
     let mut reader = Reader {
         cx: &cx,
-        scopes: vec![scope_of(parsed.items.iter(), Some(module), &lines)],
+        scopes: vec![Open {
+            names: Rc::new(scope_of(parsed.items.iter(), &lines)),
+            module: Some(module),
+        }],
+        inline,
         generics: Vec::new(),
         declared,
-        after_bare_type: false,
+        before: Before::Nothing,
+        in_test: false,
+        in_macro: false,
+        literals,
         out,
         lines,
     };
@@ -1524,8 +2472,15 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     for item in &parsed.items {
         reader.visit_item(item);
     }
+    for (site, span) in macro_names(&parsed.items) {
+        reader.site(site, span.start());
+    }
     let mut out = reader.out;
     out.export_sites = export_sites(file, &parsed.items, &reader.lines);
+    out.items = item_sites(&parsed.items, &reader.lines)
+        .into_iter()
+        .map(|(site, position)| ReadItemSite { site, position })
+        .collect();
     out
 }
 

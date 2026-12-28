@@ -3504,7 +3504,7 @@
         "ceiling": 0
       },
       "vacant": {
-        "count": 0,
+        "count": 1,
         "ceiling": 0
       },
       "slack": {
@@ -3521,7 +3521,8 @@
       "partial": []
     },
     "campaigns": [],
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
   },
   "snapshot": {
     "version": 2,
@@ -3568,7 +3569,7 @@
         "ceiling": 0
       },
       "vacant": {
-        "count": 0,
+        "count": 1,
         "ceiling": 0
       },
       "slack": {
@@ -3589,7 +3590,13 @@
         "packages/zzprobe"
       ]
     },
-    "vacant": [],
+    "vacant": [
+      {
+        "node": "graph.reach.to",
+        "allowances": 0,
+        "graph": "campaigns-use-cases-reach-no-adapter"
+      }
+    ],
     "violations": [
       {
         "kind": "export",

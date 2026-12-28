@@ -1,0 +1,19 @@
+# Listings that could never hold, each with what to write.
+resolve:
+  scopes: [{ files: "", language: typescript }]
+tree:
+  "src/{module}/":
+    layout: open
+    children: {}
+    members:
+      - { message: m, subject: members, allow: a, listedIn: { file: src/a.ts, subject: members } }
+      - { message: m, subject: members, listedIn: { file: "src/*/a.ts", subject: members } }
+      - { message: m, subject: members, listedIn: { file: "src/{other}/a.ts", subject: members } }
+      - { message: m, subject: members, listedIn: { file: "src/{module}/", subject: members } }
+      - { message: m, subject: members, listedIn: { file: "/src/a.ts", subject: members } }
+      - { message: m, subject: members, listedIn: { file: src/a.ts, subject: calls, in: a } }
+      - { message: m, subject: members, listedIn: { file: src/a.ts, subject: macroNames, in: "x::g!" } }
+      - message: m
+        subject: members
+        files: ["{x}/{y}.ts", "{y}.ts"]
+        listedIn: { file: "src/{y}.ts", subject: members }

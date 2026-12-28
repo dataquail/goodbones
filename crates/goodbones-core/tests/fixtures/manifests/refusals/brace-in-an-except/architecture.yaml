@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+deny: [{ message: m, match: "lib/**", except: "src/{a,b}/**" }]
+tree: {}

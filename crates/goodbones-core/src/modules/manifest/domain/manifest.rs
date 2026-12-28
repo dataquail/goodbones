@@ -8,12 +8,17 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ConfigInvalid;
-use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::kernel::facts::{
+    BindingKind, DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind,
+};
 use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, render_manifest_path};
 use crate::kernel::paths;
-use crate::kernel::value::{Object, Value, json_quote};
+use crate::kernel::value::{Object, Value, js_number, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
-use crate::modules::manifest::domain::schema::{Field, Issue, Schema, check, optional, required};
+use crate::modules::manifest::domain::filters::FilterTables;
+use crate::modules::manifest::domain::schema::{
+    Field, Issue, Refinement, Schema, check, described, optional, required,
+};
 use crate::ports::ExportFix;
 #[cfg(doc)]
 use crate::ports::ResolveScope;
@@ -36,15 +41,28 @@ impl Globs {
     }
 }
 
-/// A prohibition: `match`/`matchNot` describe the target, `except` the importers it does not
-/// apply to.
+/// A prohibition: `match`/`matchNot`, `external` or `builtin` describe the target, `symbols` or
+/// `symbolsNot` the names an import pulls from it, `files` the importers and `except` those it does
+/// not apply to. One at the root has `match` alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Denial {
-    #[serde(rename = "match")]
-    pub match_: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols_not: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub except: Option<Globs>,
     pub message: String,
@@ -77,17 +95,39 @@ pub struct ImportedBySpec {
     pub match_not: Option<Globs>,
 }
 
-/// What shape the variable part of a name must have.
+/// A node's `name`: a rule, inherited by what is beneath it, or `off`, which ends an inherited one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum NamingSpec {
+    Off(NamingOff),
+    Rule(NamingRule),
+}
+
+/// The word `off`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NamingOff {
+    #[serde(rename = "off")]
+    Off,
+}
+
+/// What shape the variable part of a name must have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NamingRule {
     Convention(String),
     Regex {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         regex: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
+        /// Judge a file's name up to its last dot, and not to its first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        whole: Option<bool>,
     },
     Like {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         like: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
@@ -101,12 +141,31 @@ pub struct MembersProbeSpec {
     pub name: String,
 }
 
+/// Another file that has to list what an entry of `members` is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListingSpec {
+    pub file: String,
+    pub subject: MemberSubject,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<Globs>,
+}
+
 /// Which names a file may declare or call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MembersSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
     pub subject: MemberSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<SiteKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
     pub in_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,7 +177,35 @@ pub struct MembersSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_in: Option<ListingSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract: Option<ExtractSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<MembersProbeSpec>,
+}
+
+/// How a text becomes the names that an entry judges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<ContentSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop: Option<Vec<ContentSpec>>,
+    pub find: FindSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known: Option<FindSpec>,
+}
+
+/// A regex whose every match gives a name, written `as` its groups say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindSpec {
+    #[serde(flatten)]
+    pub regex: ContentSpec,
+    /// Of `find` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unless: Option<Vec<String>>,
+    #[serde(rename = "as")]
+    pub as_: String,
 }
 
 /// A `surface` rule's naming demand.
@@ -148,13 +235,25 @@ pub struct SourceProbeSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SurfaceSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<BindingKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declares: Option<Vec<DeclarationKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reexport: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_not: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Vec<ItemVisibility>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     pub match_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,6 +277,9 @@ pub struct SurfaceSpec {
 pub struct ExportProbeSpec {
     pub source: String,
     pub symbol: String,
+    /// The file the snippet is read as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 /// Which importers may name a given exported symbol.
@@ -196,6 +298,61 @@ pub struct ExportRestriction {
     pub fix: Option<ExportFix>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<ExportProbeSpec>,
+}
+
+/// The most lines a file may have, as an entry of its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinesSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    pub max: f64,
+}
+
+/// The highest ceiling: no pack reads a file of 4 GiB, so none has more lines, and a rule that says so
+/// could never report. Every whole number up to it is exact.
+const MOST_LINES: f64 = 4_294_967_295.0;
+
+impl LinesSpec {
+    /// `max`, of which the codec takes whole numbers alone, up to [`MOST_LINES`].
+    pub fn ceiling(&self) -> usize {
+        js_number(self.max).parse().unwrap_or(usize::MAX)
+    }
+}
+
+/// What the text of a file that an entry asks for must hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentSpec {
+    pub regex: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<String>,
+}
+
+/// What a file owes, as an entry of its own: which files, and the paths each owes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequiresEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<ContentSpec>,
+}
+
+/// One item of `requires`: a sibling of the node's file, or an entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RequiresSpec {
+    Sibling(String),
+    Entry(RequiresEntry),
 }
 
 /// One node of the tree.
@@ -219,7 +376,9 @@ pub struct ManifestNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<Vec<SurfaceSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub requires: Option<Vec<String>>,
+    pub lines: Option<Vec<LinesSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Vec<RequiresSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_not: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,6 +388,14 @@ pub struct ManifestNode {
 impl ManifestNode {
     pub fn is_open(&self) -> bool {
         self.layout.as_deref() == Some("open")
+    }
+
+    /// Whether the folder is closed to every file: it says so, or it says nothing beneath one that
+    /// is.
+    pub fn is_strict(&self, beneath_strict: bool) -> bool {
+        self.layout
+            .as_deref()
+            .map_or(beneath_strict, |one| one == "strict")
     }
 }
 
@@ -250,7 +417,10 @@ pub struct GraphOrphansSpec {
     pub within: Globs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within_not: Option<Globs>,
-    pub entry: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_targets: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -361,10 +531,82 @@ pub struct Manifest {
     pub limits: Option<LimitsSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aliases: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<FilterTables>,
     pub tree: IndexMap<String, ManifestNode>,
 }
 
 pub const CONVENTIONS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"];
+/// What a node's `name` may be as a word: a convention, or `off`.
+const NAMINGS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case", "off"];
+
+const ABOUT_NAME: &str = "The shape of a name. On a folder: its own segment where the key captures \
+it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, \
+and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key \
+says of the same file still holds.";
+
+const ABOUT_LAYOUT: &str = "Which files the folder may hold. `closed`, the default: of the source files, \
+only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in \
+the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, \
+except where another key makes the same folder strict.";
+
+const ABOUT_ID: &str = "The rule's name, in place of the one built from its place: what `check` \
+prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. \
+Entries may share one only where they have the same `message`, to the byte, and are then one rule: one \
+finding for each file and subject. \
+Giving a rule an `id` renames it, so its entries in a baseline go stale.";
+
+const ABOUT_REQUIRES: &str = "The files that a file owes. A string is about the files of a file key, and \
+is a path from the file's own folder, where `{base}` is the file's name without its last ending. An \
+entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.";
+
+const ABOUT_FILES: &str = "On a folder: which files below it the entry is about, as globs from the \
+folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in \
+`{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` \
+is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.";
+
+const ABOUT_EXCEPT: &str = "The files the rule is not about, as globs from the repository's root: a \
+whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A \
+`{capture}` of the path stands in it.";
+
+const ABOUT_FILTERS: &str = "Tables for `{capture|name}`: what a captured value stands for, where it is \
+not itself. A value that a table does not name passes unchanged. The cases `pascal`, `camel`, `snake`, \
+`kebab`, `lower` and `upper` are there without one.";
+
+const ABOUT_MATCH_NAMES: &str = "The names the rule speaks of, as globs over a whole name. A `{capture}` of \
+the path stands for its value, and `{capture|pascal}` for it in that case.";
+
+const ABOUT_ALLOW_NAMES: &str = "The names that are fine, as globs over a whole name. A `{capture}` of the \
+path stands for its value, and `{capture|pascal}` for it in that case.";
+
+const ABOUT_CONVENTION_REGEX: &str = "The shape of a name. A `{capture}` of the path stands for its value, \
+and may go through a filter; write a brace that is the regex's own as `\\{`.";
+
+const ABOUT_PATHS: &str = "What each file owes, from the repository's root. `{dir}` is the file's \
+folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of \
+the tree.";
+
+const ABOUT_LINES: &str = "Ceilings on how many lines a file has. The last line counts whether or not a \
+line end follows it, and an empty file has none.";
+
+const ABOUT_MAX_LINES: &str = "The most lines a file may have, a whole number. With `0` only an empty file \
+passes.";
+
+const ABOUT_CONTENT: &str = "What the text of each file of `paths` must hold. A file that is there and does \
+not hold it is reported itself, by the file that asks for it. One that an empty file has already is \
+refused.";
+
+const ABOUT_CONTENT_REGEX: &str = "Searched for in the whole text, where `^` is its start. The syntax is \
+that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no \
+look-around and no back-reference.";
+
+const ABOUT_CONTENT_FLAGS: &str = "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a \
+line end too.";
+
+const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
+out, one in the language of `module`, where its path is in a scope. State it where the scopes are \
+written by ending, or where `module` is a package.";
+
 pub const DECLARATION_KINDS: &[&str] = &[
     "function",
     "class",
@@ -376,6 +618,162 @@ pub const DECLARATION_KINDS: &[&str] = &[
     "other",
 ];
 pub const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
+
+/// Every [`SiteKind`].
+const SITE_KINDS: &[&str] = &[
+    "function",
+    "field",
+    "type",
+    "constant",
+    "method",
+    "path",
+    "macro",
+    "block",
+    "closure",
+    "impl",
+    "trait",
+    "extern",
+    "attribute",
+    "inner",
+    "outer",
+    "predicate",
+    "file",
+    "inline",
+    "code",
+    "doc",
+    "nameValue",
+    "list",
+];
+
+/// Every [`MemberSubject`].
+const SUBJECTS: &[&str] = &[
+    "members",
+    "calls",
+    "keywords",
+    "attributes",
+    "cfg",
+    "modules",
+    "implementations",
+    "macroNames",
+    "literals",
+];
+
+const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
+what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by \
+its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` \
+names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each \
+module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. \
+`macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: \
+each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has \
+the last seven.";
+
+const ABOUT_IN: &str = "What holds the name, by its own name: the declaration of a member, the trait of one \
+of the `implementations`, the macro of one of the `macroNames`, \
+or the attribute that a string is in.";
+
+const ABOUT_LISTED_IN: &str = "Another file that has to list each name the rule is about: one it does not \
+list is a violation, in the file that has the name. In the place of `allow`.";
+
+const ABOUT_LISTING_FILE: &str = "The path of that file from the root of the repository, with the captures \
+of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.";
+
+const ABOUT_LISTING_SUBJECT: &str =
+    "Which names of that file are the list, as the `subject` of an entry.";
+
+/// Every [`ItemKind`].
+const ITEM_KINDS: &[&str] = &[
+    "function",
+    "struct",
+    "union",
+    "enum",
+    "trait",
+    "type",
+    "constant",
+    "static",
+    "module",
+    "use",
+    "impl",
+    "macro",
+    "macroDefinition",
+    "externCrate",
+    "externBlock",
+    "other",
+];
+
+/// Every [`ItemVisibility`].
+const VISIBILITIES: &[&str] = &["public", "restricted", "private"];
+
+const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `members` has `function`, \
+`field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and \
+`macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
+`macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
+`kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a \
+`target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. \
+`modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc \
+comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does \
+not tell them apart.";
+
+const ABOUT_EXTRACT: &str = "How the text of a string becomes the names that `match`, `matchNot` and `allow` \
+judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, \
+whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path \
+does not stand in one.";
+
+const ABOUT_WHEN: &str = "Which texts are read. Left out, every one.";
+
+const ABOUT_DROP: &str = "What is cut from the text before a name is looked for: each match, one regex \
+after the other.";
+
+const ABOUT_FIND: &str = "Where the names are: each match gives one. A name counts once a file.";
+
+const ABOUT_KNOWN: &str = "What the same text declares by itself: a name found that is one of these is \
+passed over.";
+
+const ABOUT_AS: &str = "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or \
+nothing where it took no part, and it may go through a filter, as `{group|lower}`.";
+
+const ABOUT_UNLESS: &str =
+    "Groups of the regex. A match in which every one of them took part gives no name.";
+
+const ABOUT_ENTRY: &str = "The files that nothing has to import. An orphans rule states this, \
+`buildTargets`, or both.";
+
+const ABOUT_BUILD_TARGETS: &str = "`true`: a file that a build starts at is an entry, whatever it is \
+called. Under a Rust scope that is the root of each target of a package: its library, binaries, tests, \
+examples, benches and build script, as `Cargo.toml` has them. No other pack knows its targets.";
+
+const ABOUT_TESTS: &str = "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed \
+over.";
+
+const ABOUT_ITEMS: &str = "The kinds of top-level item the rule speaks of, private ones too. With \
+`items`, `itemsNot` or `visibility` an entry is about every top-level item of a file and not about its \
+exports, so it takes no `kinds`, `declares` or `reexport`. `macro` is a call of one, and \
+`macroDefinition` a `macro_rules!`. A `use` is an item for each name it binds.";
+
+const ABOUT_ITEMS_NOT: &str = "The rule speaks of every kind of top-level item but these. In the place of \
+`items`.";
+
+const ABOUT_VISIBILITY: &str = "The items it speaks of: `public` is a plain `pub`, `restricted` a \
+`pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.";
+
+const ABOUT_DENIED_MATCH: &str = "The targets, by path. An entry states one of `match`, `external` and \
+`builtin`.";
+
+const ABOUT_DENIED_EXTERNAL: &str = "The packages, each by its whole name, as npm or its `Cargo.toml` has \
+it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the \
+package. A package in this repository is a path: write its `match`.";
+
+const ABOUT_DENIED_BUILTIN: &str = "The modules of the runtime, each by its whole name: `node:fs`, which is \
+not `node:fs/promises`, or a crate the compiler ships, such as `std`.";
+
+const ABOUT_DENIED_SYMBOLS: &str = "The names that may not be imported from the target; without it, the \
+import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in \
+which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: \
+`time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an \
+import that does not say which names it uses, as `import * as` does not, is refused.";
+
+const ABOUT_DENIED_SYMBOLS_NOT: &str = "The only names that may be imported from the target. Lets go what \
+a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own \
+namespace is never let go.";
 
 /// `Globs`: one glob or a list of them.
 pub fn globs() -> Schema {
@@ -393,27 +791,198 @@ fn array(item: Schema) -> Schema {
     Schema::Array(Box::new(item))
 }
 
+/// One line, with no space around it and no `/` in it.
+const ID: &str = r"^[^/\s]([^/\n\r]*[^/\s])?$";
+
+/// An entry's `id`. A generated name always holds a `/`, so the two never meet.
+pub fn id_field() -> Field {
+    optional(
+        "id",
+        described(
+            ABOUT_ID,
+            Schema::Refine(Box::new(Schema::String), Refinement::Pattern(ID)),
+        ),
+    )
+}
+
+/// A list of these words that holds at least one: a rule about none would never report.
+fn some_of(words: &'static [&'static str]) -> Schema {
+    Schema::Refine(
+        Box::new(array(Schema::Literals(words))),
+        Refinement::MinLength(1),
+    )
+}
+
+/// A list that holds at least one string.
+fn some_strings() -> Schema {
+    Schema::Refine(Box::new(strings()), Refinement::MinLength(1))
+}
+
+/// The keys of an entry of `imports.deny` that one of the root's `deny` does not take.
+const OF_A_NODE_ALONE: [&str; 5] = ["files", "external", "builtin", "symbols", "symbolsNot"];
+
+/// What the schema alone does not say of an entry of `imports.deny`.
+fn denial_issues(value: &Value) -> Vec<(ManifestPath, String)> {
+    let has = |key: &str| value.as_object().is_some_and(|one| one.contains_key(key));
+    let mut issues = Vec::new();
+    let targets = ["match", "external", "builtin"];
+    if targets.iter().filter(|key| has(key)).count() != 1 {
+        issues.push((
+            Vec::new(),
+            "an entry states one of `match`, `external` and `builtin`, and no two of them. Write an entry for each, under one `id`".to_owned(),
+        ));
+    }
+    if has("matchNot") && !has("match") {
+        issues.push((
+            vec![Segment::from("matchNot")],
+            "`matchNot` is about the paths of a `match`, and there is none".to_owned(),
+        ));
+    }
+    if has("symbols") && has("symbolsNot") {
+        issues.push((
+            vec![Segment::from("symbolsNot")],
+            "an entry states `symbols` or `symbolsNot`, and not both".to_owned(),
+        ));
+    }
+    issues
+}
+
+/// An entry of a node's `imports.deny`.
+fn node_denial() -> Schema {
+    let entry = Schema::Struct(vec![
+        id_field(),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("match", described(ABOUT_DENIED_MATCH, globs())),
+        optional("matchNot", globs()),
+        optional("external", described(ABOUT_DENIED_EXTERNAL, some_strings())),
+        optional("builtin", described(ABOUT_DENIED_BUILTIN, some_strings())),
+        optional("symbols", described(ABOUT_DENIED_SYMBOLS, some_strings())),
+        optional(
+            "symbolsNot",
+            described(ABOUT_DENIED_SYMBOLS_NOT, some_strings()),
+        ),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required("message", Schema::String),
+    ]);
+    Schema::Refine(Box::new(entry), Refinement::Filter(denial_issues))
+}
+
+/// An entry of the root's `deny`, which holds for every file, of whatever language.
 fn denial() -> Schema {
     Schema::Struct(vec![
+        id_field(),
         required("match", globs()),
         optional("matchNot", globs()),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         required("message", Schema::String),
+    ])
+}
+
+fn listing() -> Schema {
+    Schema::Struct(vec![
+        required("file", described(ABOUT_LISTING_FILE, Schema::String)),
+        required(
+            "subject",
+            described(ABOUT_LISTING_SUBJECT, Schema::Literals(SUBJECTS)),
+        ),
+        optional("in", described(ABOUT_IN, globs())),
+    ])
+}
+
+/// A flag of [`TextRegex`](crate::kernel::text_regex::TextRegex), or some of them.
+const FLAGS: &str = "^[ims]+$";
+
+fn content() -> Schema {
+    Schema::Struct(vec![
+        required("regex", described(ABOUT_CONTENT_REGEX, Schema::String)),
+        optional(
+            "flags",
+            described(
+                ABOUT_CONTENT_FLAGS,
+                Schema::Refine(Box::new(Schema::String), Refinement::Pattern(FLAGS)),
+            ),
+        ),
+    ])
+}
+
+/// The fields of a regex as [`content`] has them, before those of `then`.
+fn regex_and(then: Vec<Field>) -> Schema {
+    let Schema::Struct(mut fields) = content() else {
+        return Schema::Struct(then);
+    };
+    fields.extend(then);
+    Schema::Struct(fields)
+}
+
+fn extract() -> Schema {
+    let as_field = || required("as", described(ABOUT_AS, Schema::String));
+    let unless = Schema::Refine(Box::new(strings()), Refinement::MinLength(1));
+    let unless = optional("unless", described(ABOUT_UNLESS, unless));
+    let drop = Schema::Refine(Box::new(array(content())), Refinement::MinLength(1));
+    Schema::Struct(vec![
+        optional("when", described(ABOUT_WHEN, content())),
+        optional("drop", described(ABOUT_DROP, drop)),
+        required(
+            "find",
+            described(ABOUT_FIND, regex_and(vec![unless, as_field()])),
+        ),
+        optional("known", described(ABOUT_KNOWN, regex_and(vec![as_field()]))),
+    ])
+}
+
+fn lines() -> Schema {
+    let whole = Schema::Refine(Box::new(Schema::Finite), Refinement::Whole);
+    let count = Schema::Refine(Box::new(whole), Refinement::GreaterThanOrEqualTo(0.0));
+    let count = Schema::Refine(Box::new(count), Refinement::LessThanOrEqualTo(MOST_LINES));
+    Schema::Struct(vec![
+        id_field(),
+        required("message", Schema::String),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required("max", described(ABOUT_MAX_LINES, count)),
+    ])
+}
+
+fn requires() -> Schema {
+    Schema::Union(vec![
+        Schema::String,
+        Schema::Struct(vec![
+            id_field(),
+            required("message", Schema::String),
+            optional("files", described(ABOUT_FILES, globs())),
+            optional("except", described(ABOUT_EXCEPT, globs())),
+            required("paths", described(ABOUT_PATHS, strings())),
+            optional("content", described(ABOUT_CONTENT, content())),
+        ]),
     ])
 }
 
 /// The name the tree node's definition is published under.
 pub const MANIFEST_NODE: &str = "ManifestNode";
 
+fn layout() -> Schema {
+    let layouts = Schema::Literals(&["open", "closed", "strict"]);
+    described(ABOUT_LAYOUT, layouts)
+}
+
 /// One node of the tree, as the core decodes it: a family's `node_fields` are beside these.
 pub fn node_schema() -> Schema {
     let naming = Schema::Union(vec![
-        Schema::Literals(CONVENTIONS),
+        Schema::Literals(NAMINGS),
         Schema::Struct(vec![
+            id_field(),
             required("regex", Schema::String),
             optional("message", Schema::String),
+            optional(
+                "whole",
+                described(
+                    "Judge a file's name up to its last dot. Left out, up to its first.",
+                    Schema::Boolean,
+                ),
+            ),
         ]),
         Schema::Struct(vec![
+            id_field(),
             required("like", Schema::String),
             optional("message", Schema::String),
         ]),
@@ -422,7 +991,7 @@ pub fn node_schema() -> Schema {
         optional("message", Schema::String),
         optional("allow", globs()),
         optional("external", strings()),
-        optional("deny", array(denial())),
+        optional("deny", array(node_denial())),
         optional("reset", Schema::Boolean),
         optional("unrestricted", Schema::Boolean),
     ]);
@@ -432,13 +1001,23 @@ pub fn node_schema() -> Schema {
         optional("matchNot", globs()),
     ]);
     let members = Schema::Struct(vec![
+        id_field(),
         required("message", Schema::String),
-        required("subject", Schema::Literals(&["members", "calls"])),
-        optional("in", globs()),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required(
+            "subject",
+            described(ABOUT_SUBJECT, Schema::Literals(SUBJECTS)),
+        ),
+        optional("kinds", described(ABOUT_KINDS, some_of(SITE_KINDS))),
+        optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
+        optional("in", described(ABOUT_IN, globs())),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
-        optional("match", globs()),
+        optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
-        optional("allow", globs()),
+        optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
+        optional("listedIn", described(ABOUT_LISTED_IN, listing())),
+        optional("extract", described(ABOUT_EXTRACT, extract())),
         optional(
             "probe",
             Schema::Struct(vec![
@@ -448,19 +1027,31 @@ pub fn node_schema() -> Schema {
         ),
     ]);
     let surface = Schema::Struct(vec![
+        id_field(),
         required("message", Schema::String),
+        optional("files", described(ABOUT_FILES, globs())),
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("reexport", Schema::Boolean),
-        optional("match", globs()),
+        optional("items", described(ABOUT_ITEMS, some_of(ITEM_KINDS))),
+        optional("itemsNot", described(ABOUT_ITEMS_NOT, some_of(ITEM_KINDS))),
+        optional(
+            "visibility",
+            described(ABOUT_VISIBILITY, some_of(VISIBILITIES)),
+        ),
+        optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
+        optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
         optional("forbid", Schema::Boolean),
-        optional("allow", globs()),
+        optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
         optional(
             "convention",
             Schema::Union(vec![
                 Schema::Literals(CONVENTIONS),
-                Schema::Struct(vec![required("regex", Schema::String)]),
+                Schema::Struct(vec![required(
+                    "regex",
+                    described(ABOUT_CONVENTION_REGEX, Schema::String),
+                )]),
             ]),
         ),
         optional(
@@ -470,7 +1061,7 @@ pub fn node_schema() -> Schema {
                 optional("max", Schema::Finite),
             ]),
         ),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         optional(
             "probe",
             Schema::Struct(vec![required("source", Schema::String)]),
@@ -479,13 +1070,14 @@ pub fn node_schema() -> Schema {
     Schema::Struct(vec![
         optional("message", Schema::String),
         optional("partial", Schema::Boolean),
-        optional("layout", Schema::Literals(&["open"])),
-        optional("name", naming),
+        optional("layout", layout()),
+        optional("name", described(ABOUT_NAME, naming)),
         optional("imports", imports),
         optional("importedBy", imported_by),
         optional("members", array(members)),
         optional("surface", array(surface)),
-        optional("requires", strings()),
+        optional("lines", described(ABOUT_LINES, array(lines()))),
+        optional("requires", described(ABOUT_REQUIRES, array(requires()))),
         optional("requiresNot", strings()),
         optional(
             "children",
@@ -538,13 +1130,14 @@ pub fn manifest_schema() -> Schema {
         required("module", globs()),
         optional("symbols", strings()),
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         optional("fix", Schema::Literals(&["subpath-namespace-import"])),
         optional(
             "probe",
             Schema::Struct(vec![
                 required("source", Schema::String),
                 required("symbol", Schema::String),
+                optional("from", described(ABOUT_PROBE_FROM, Schema::String)),
             ]),
         ),
     ]);
@@ -559,7 +1152,11 @@ pub fn manifest_schema() -> Schema {
         required("message", Schema::String),
         required("within", globs()),
         optional("withinNot", globs()),
-        required("entry", globs()),
+        optional("entry", described(ABOUT_ENTRY, globs())),
+        optional(
+            "buildTargets",
+            described(ABOUT_BUILD_TARGETS, Schema::Boolean),
+        ),
     ]);
     let reach = Schema::Struct(vec![
         required("name", Schema::String),
@@ -599,6 +1196,13 @@ pub fn manifest_schema() -> Schema {
         optional("graph", graph),
         optional("limits", limits),
         optional("aliases", Schema::Record(Box::new(Schema::String))),
+        optional(
+            "filters",
+            described(
+                ABOUT_FILTERS,
+                Schema::Record(Box::new(Schema::Record(Box::new(Schema::String)))),
+            ),
+        ),
         required(
             "tree",
             Schema::Record(Box::new(Schema::Lazy(MANIFEST_NODE, node_schema))),
@@ -997,6 +1601,24 @@ fn claimed_keys(
     Ok(claimed)
 }
 
+/// Why an entry of the root's `deny` has no such key, where one of a node has it.
+fn root_deny_refused(path: &[Segment]) -> Option<&'static str> {
+    let [Segment::Key(deny), Segment::Index(_), Segment::Key(key)] = path else {
+        return None;
+    };
+    (deny == "deny" && OF_A_NODE_ALONE.contains(&key.as_str())).then_some(
+        "is no key of the root's `deny`, which holds for every file: files of two languages name packages, builtins and symbols differently. Write the entry in the `imports.deny` of a node of `tree`, as a folder's",
+    )
+}
+
+/// A manifest that does not decode, by all that is wrong with it.
+fn undecoded(config_path: &str, lines: &[String]) -> ConfigInvalid {
+    refused(
+        config_path,
+        format!("the manifest does not decode:\n{}", lines.join("\n")),
+    )
+}
+
 /// Expands, splits off the families the core does not own, and decodes what is left.
 pub fn decode_manifest(
     config_path: &str,
@@ -1043,10 +1665,7 @@ pub fn decode_manifest(
             })
             .collect();
         if !uninstalled.is_empty() {
-            return Err(refused(
-                config_path,
-                format!("the manifest does not decode:\n{}", uninstalled.join("\n")),
-            ));
+            return Err(undecoded(config_path, &uninstalled));
         }
     }
 
@@ -1084,14 +1703,14 @@ pub fn decode_manifest(
         }
     }
     if !issues.is_empty() {
-        let lines: Vec<String> = issues
-            .iter()
-            .map(|one| describe(&one.path, &one.message))
-            .collect();
-        return Err(refused(
-            config_path,
-            format!("the manifest does not decode:\n{}", lines.join("\n")),
-        ));
+        let said = |one: &Issue| {
+            root_deny_refused(&one.path)
+                .unwrap_or(&one.message)
+                .to_owned()
+        };
+        let lines = issues.iter().map(|one| describe(&one.path, &said(one)));
+        let lines: Vec<String> = lines.collect();
+        return Err(undecoded(config_path, &lines));
     }
     let manifest: Manifest = serde_json::from_value(core.to_serde()).map_err(|error| {
         refused(
@@ -1114,12 +1733,9 @@ pub fn decode_manifest(
             | Value::String(_)
             | Value::Array(_) => Object::new(),
         };
-        let spec = extension.decode(&slice, &describe).map_err(|lines| {
-            refused(
-                config_path,
-                format!("the manifest does not decode:\n{}", lines.join("\n")),
-            )
-        })?;
+        let spec = extension
+            .decode(&slice, &describe)
+            .map_err(|lines| undecoded(config_path, &lines))?;
         decoded_extensions.push((extension.id().to_owned(), spec));
     }
 

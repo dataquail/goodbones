@@ -10,8 +10,10 @@ publish.workspace = true
 [dependencies]
 icu_collator.workspace = true
 icu_locale_core.workspace = true
+icu_normalizer.workspace = true
 ignore.workspace = true
 indexmap.workspace = true
+regex.workspace = true
 regress.workspace = true
 saphyr-parser.workspace = true
 serde.workspace = true

@@ -31,6 +31,7 @@ use goodbones_core::modules::baseline::domain::baseline::Baseline;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     ManifestFile, read_manifest_file,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::{
     CollectOptions, collect_findings_use_case,
@@ -161,6 +162,7 @@ impl Repo {
             &self.policy,
             &self.file_system,
             &self.files,
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts_of,
             CollectOptions { graph: true },
         );
@@ -197,6 +199,7 @@ impl Repo {
             },
             &Readers {
                 text_of: &|_| "".into(),
+                as_is_of: &|_| "".into(),
                 facts_of: &facts_of,
                 is_unparsed: &|_| false,
                 is_unsure: &|_| false,
@@ -276,6 +279,32 @@ tree:
     assert_eq!(
         file(&atlas, "src/m/z.ts").chain,
         ["src", "src/k", "src/k/z.ts"]
+    );
+}
+
+#[test]
+fn a_violation_is_of_the_nodes_whose_entries_report_it_and_not_of_all_that_share_the_id() {
+    const SHARED: &str = r#"
+resolve: { scopes: [{ files: "", language: typescript }] }
+tree:
+  src/:
+    children:
+      odd/: { layout: open, imports: { message: Its list., allow: ["src/odd/**"], deny: [{ id: no-pure, match: "src/pure/**", message: Not this. }] } }
+      pure/: { layout: open, imports: { message: Its list., allow: ["src/**", "vendor.ts"], deny: [{ id: no-pure, match: "src/pure/**", message: Not this. }] } }
+"#;
+    let repo = repo_of(&["src/odd/c.ts", "src/pure/b.ts"], SHARED);
+    let atlas = repo.atlas(repo.manifest());
+    let found: Vec<_> = atlas
+        .violations
+        .iter()
+        .map(|one| (one.rule.as_str(), one.nodes.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("no-pure", vec!["src/odd".to_owned()]),
+            ("src/odd/imports", vec!["src/odd".to_owned()])
+        ]
     );
 }
 

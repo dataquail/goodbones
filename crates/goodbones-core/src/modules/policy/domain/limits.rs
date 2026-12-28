@@ -5,7 +5,7 @@
 use indexmap::IndexMap;
 
 use crate::kernel::js_regex::JsRegex;
-use crate::modules::manifest::domain::glob::{GlobOptions, glob_to_regex_source, prefixed};
+use crate::modules::manifest::domain::glob::{GlobOptions, glob_to_regex_source, whole};
 use crate::modules::manifest::domain::lower::expand_aliases;
 use crate::modules::manifest::domain::manifest::{Globs, LimitsSpec, Manifest, PerFamily};
 use crate::modules::policy::domain::bound::Bound;
@@ -37,7 +37,7 @@ pub fn outside_of(manifest: &Manifest) -> Result<Vec<JsRegex>, LimitsInvalid> {
                 GlobOptions::referring(1),
             )
             .map_err(|error| LimitsInvalid { detail: error.0 })?;
-            JsRegex::new(&prefixed(&compiled.source)).map_err(|error| LimitsInvalid {
+            JsRegex::new(&whole(&compiled.source)).map_err(|error| LimitsInvalid {
                 detail: error.to_string(),
             })
         })

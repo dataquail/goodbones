@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: \"src\" states a `name` that judges nothing: a key beneath it takes every file and states one of its own. Leave one of the two out."
+}

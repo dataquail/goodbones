@@ -1,326 +1,291 @@
-//! #171's acceptance: omni-template's `[[crate]]`, `[[crate_check]]` and `[[crate_feature]]`
-//! rules in the cargo family's vocabulary (`tests/fixtures/omni-cargo.yaml`), through this bin's
-//! own `check`, over a copy of omni's fixture workspace (#170's, taken at 35da018).
-//!
-//! Every rule's own probe in omni's `crates/architecture.toml` must be refused, and the cases of
-//! `xtask/src/probes.rs`'s `table()` that judge these rules must answer as they do there. A
-//! verdict is "a violation whose message begins `[<omni rule id>]`". A dependency on a crate the
-//! fixture lacks is planted as omni plants it: a stub under `vendor/`, outside the workspace.
-//! cargo-deny's verdicts in that table are its own, and out of scope.
+//! omni-template's architecture policy in goodbones' vocabulary, held by `test` to omni's own probes
+//! and cases (#361). The policy, the workspace it is over and what each holds are in
+//! `goodbones-rust/tests/fixtures/omni`, whose README says where they are from.
 
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
-use crate::tests::{invoke, write};
+use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
+use serde_json::Value;
 
-const FIXTURE: &str = concat!(
+use crate::tests::invoke;
+
+pub(crate) const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../goodbones-rust/tests/fixtures/omni"
 );
-const POLICY: &str = include_str!("../tests/fixtures/omni-cargo.yaml");
+pub(crate) const POLICY: &str =
+    include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.yaml");
+/// Every rule of omni's with the one here that states it, and every case.
+const CASES: &str = include_str!("../tests/fixtures/omni-cases.yaml");
 
-const DOMAIN: &str = "crates/modules/todos/domain";
-const APPLICATION: &str = "crates/modules/todos/application";
-const INFRASTRUCTURE: &str = "crates/modules/todos/infrastructure";
+/// So that a case dropped from one of the files that are not omni's is seen.
+const DIFFERENCES: usize = 52;
+const ENGINE: usize = 296;
 
-/// Each `[[crate]]` rule's probe: the rule, the crate, and what it may not take.
-const CRATE_PROBES: [(&str, &str, &str); 20] = [
-    ("module-domain", DOMAIN, "omni-cqrs"),
-    ("module-application", APPLICATION, "tokio-postgres"),
-    ("module-infrastructure", INFRASTRUCTURE, "todos-interface"),
-    (
-        "module-interface",
-        "crates/modules/todos/interface",
-        "database",
-    ),
-    (
-        "module-imports",
-        "crates/modules/todos/imports",
-        "user-application",
-    ),
-    ("module-exports", "crates/modules/user/exports", "database"),
-    ("module-module", "crates/modules/todos/module", "axum"),
-    ("kernel", "crates/kernel", "database"),
-    ("database", "crates/database", "axum"),
-    ("contracts", "crates/contracts", "database"),
-    ("platform-infra", "crates/platform-infra", "todos-domain"),
-    ("app", "crates/app", "todos-application"),
-    ("platform-worker", "crates/platform-worker", "todos-module"),
-    ("platform-native", "crates/platform-native", "todos-module"),
-    ("client", "crates/client", "app"),
-    ("cli", "crates/cli", "app"),
-    ("mcp", "crates/mcp", "app"),
-    ("test-support", "crates/test-support", "todos-domain"),
-    ("jobs", "crates/jobs", "axum"),
-    ("xtask", "xtask", "kernel"),
-];
+pub(crate) fn yaml(text: &str) -> Value {
+    parse_yaml(text).unwrap().value.to_serde()
+}
 
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
+fn printed(arguments: &[&str]) -> (bool, Value) {
+    let (result, terminal, _) = invoke(Path::new(FIXTURE), arguments, &[], true);
+    let printed = terminal.stdout.take();
+    let read = serde_json::from_str(&printed).unwrap_or_else(|_| panic!("{result:?}\n{printed}"));
+    (result.is_ok(), read)
+}
+
+/// What a plant is planted over is a tree that the same policy passes, the slack of its grants and the
+/// files of no pack among it.
+#[test]
+fn the_workspace_as_it_stands_is_allowed() {
+    let (passes, report) = printed(&["check", "crates", "xtask", "--json"]);
+    for list in ["violations", "unresolved", "unparsed", "unread"] {
+        assert_eq!(report[list], serde_json::json!([]), "{list}");
+    }
+    assert!(passes);
+}
+
+/// The verdicts `test` gives for a file, once every one of them holds.
+pub(crate) fn held(file: &str) -> Vec<Value> {
+    let (_, read) = printed(&["test", file, "--json"]);
+    let rows = read["expectations"].as_array().unwrap();
+    let wrong: Vec<_> = rows.iter().filter(|one| one["holds"] == false).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rows.clone()
+}
+
+#[test]
+fn goodbones_differs_from_the_xtask_as_the_epic_says() {
+    let rows = held("differences.test.yaml");
+    assert_eq!(rows.len(), DIFFERENCES);
+    for row in rows {
+        let name = row["name"].as_str().unwrap();
+        let known = ["accepted - ", "undecided - "];
+        assert!(known.iter().any(|one| name.starts_with(one)), "{name}");
     }
 }
 
-struct Fixture(tempfile::TempDir);
+#[test]
+fn the_edges_of_the_rules_hold() {
+    assert_eq!(held("engine.test.yaml").len(), ENGINE);
+}
 
-impl Fixture {
-    fn new(policy: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        copy_dir(Path::new(FIXTURE), dir.path());
-        write(dir.path(), "architecture.yaml", policy);
-        Self(dir)
-    }
+/// Whether a rule here says in what it reports which of omni's it is: by its name, or by what its
+/// message begins with in brackets.
+fn names(finding: &Value, id: &str) -> bool {
+    let tag = format!("[{id}] ");
+    finding["ruleName"] == id || finding["message"].as_str().unwrap().starts_with(&tag)
+}
 
-    fn root(&self) -> &Path {
-        self.0.path()
-    }
-
-    fn edit(&self, file: &str, change: impl Fn(String) -> String) {
-        let before = std::fs::read_to_string(self.root().join(file)).unwrap();
-        let after = change(before.clone());
-        assert_ne!(before, after, "{file} is unchanged");
-        write(self.root(), file, &after);
-    }
-
-    /// The fixture crate of that name, or a stub for it.
-    fn crate_named(&self, name: &str) -> PathBuf {
-        let mut pending = vec![self.root().join("crates")];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else if path.ends_with("Cargo.toml")
-                    && std::fs::read_to_string(&path)
-                        .unwrap()
-                        .contains(&format!("name = \"{name}\""))
-                {
-                    return path.parent().unwrap().to_path_buf();
-                }
+/// What the list says that no verdict states, and what the verdicts have that the list does not, a
+/// line for each.
+fn unaccounted(cases: &Value, rows: &[Value]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut known = BTreeSet::new();
+    let rules = cases["rules"].as_object().unwrap();
+    let mut look = |name: &str, word: &str, id: &str| {
+        known.insert(name.to_owned());
+        let Some(rule) = rules.get(id) else {
+            out.push(format!("{name}: the list has no rule {id}"));
+            return;
+        };
+        let found = rows
+            .iter()
+            .find(|one| one["name"] == name && one["expected"] == word && one["rule"] == *rule);
+        let Some(found) = found else {
+            out.push(format!("{name}: nothing states that {id} is {word}"));
+            return;
+        };
+        for finding in found["refusedBy"].as_array().unwrap() {
+            if !names(finding, id) {
+                let rule = &finding["ruleName"];
+                out.push(format!("{name}: {rule} does not say that it is {id}"));
             }
         }
-        let stub = format!("vendor/{name}");
-        if !self.root().join(&stub).exists() {
-            self.plant_crate(&stub, name);
-        }
-        self.root().join(stub)
+    };
+    // `[slack]` has no probe of its own: its two cases are of omni's own tree.
+    for id in rules.keys().filter(|one| *one != "allowlist-slack") {
+        look(&format!("{id}, its own probe"), "refused", id);
     }
-
-    fn plant_crate(&self, dir: &str, name: &str) {
-        write(
-            self.root(),
-            &format!("{dir}/Cargo.toml"),
-            &format!(
-                "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lints]\nworkspace = true\n"
-            ),
-        );
-        write(
-            self.root(),
-            &format!("{dir}/src/lib.rs"),
-            "#![forbid(unsafe_code)]\n",
-        );
-    }
-
-    /// Adds a dependency under `key`, with whatever else its table says.
-    fn depend(&self, crate_dir: &str, key: &str, package: &str, rest: &str) {
-        let up = "../".repeat(crate_dir.split('/').count());
-        let target = self.crate_named(package);
-        let path = format!(
-            "{up}{}",
-            target.strip_prefix(self.root()).unwrap().display()
-        );
-        let line = format!("{key} = {{ path = \"{path}\"{rest} }}\n");
-        self.edit(&format!("{crate_dir}/Cargo.toml"), |text| {
-            let mut kept: String = text
-                .lines()
-                .filter(|one| !one.starts_with(&format!("{key} = {{")))
-                .map(|one| format!("{one}\n"))
-                .collect();
-            if !kept.contains("[dependencies]\n") {
-                kept.push_str("\n[dependencies]\n");
+    let mut empty = Vec::new();
+    for (name, case) in ["cases", "real"]
+        .iter()
+        .flat_map(|list| cases[list].as_object().unwrap())
+    {
+        let mut verdicts = 0;
+        for word in ["refused", "allowed"] {
+            for id in case[word].as_array().into_iter().flatten() {
+                verdicts += 1;
+                look(name, word, id.as_str().unwrap());
             }
-            kept.replacen("[dependencies]\n", &format!("[dependencies]\n{line}"), 1)
-        });
+        }
+        if (verdicts == 0) != case["elsewhere"].is_string() {
+            empty.push(format!("{name}: it needs verdicts, or a tool that has it"));
+        }
     }
+    out.extend(empty);
+    let stated: BTreeSet<String> = rows
+        .iter()
+        .map(|one| one["name"].as_str().unwrap().to_owned())
+        .collect();
+    let extra = stated.difference(&known);
+    out.extend(extra.map(|one| format!("{one}: a name that the list does not have")));
+    out
+}
 
-    /// Every violation's message, and what `check` failed with.
-    fn check(&self) -> Vec<String> {
-        let (result, terminal, _) = invoke(
-            self.root(),
-            &["check", "crates", "xtask", "--json"],
-            &[],
-            true,
-        );
-        let printed = terminal.stdout.borrow().clone();
-        let report: serde_json::Value =
-            serde_json::from_str(&printed).unwrap_or_else(|_| panic!("{result:?}\n{printed}"));
-        let messages: Vec<String> = report["violations"]
+#[test]
+fn every_rule_and_case_of_omnis_is_stated() {
+    let cases = yaml(CASES);
+    let rows = held("architecture.test.yaml");
+    assert_eq!(unaccounted(&cases, &rows), Vec::<String>::new());
+    let of = |list: &str| cases[list].as_object().unwrap().clone();
+    // The 138, and `allowlist-slack`.
+    assert_eq!(
+        ["rules", "cases", "real"].map(|list| of(list).len()),
+        [139, 41, 42]
+    );
+    // Their verdicts too: a case may lose one of its rules here and in the file at once.
+    let verdicts = |list: &str| -> usize {
+        let words = |case: &Value| {
+            let of = |word: &str| case[word].as_array().map_or(0, Vec::len);
+            of("refused") + of("allowed")
+        };
+        cases[list].as_object().unwrap().values().map(words).sum()
+    };
+    assert_eq!([verdicts("cases"), verdicts("real")], [45, 45]);
+    let elsewhere = of("cases").into_iter().chain(of("real"));
+    let elsewhere: Vec<String> = elsewhere
+        .filter(|(_, case)| case["elsewhere"].is_string())
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(
+        elsewhere,
+        ["cargo-deny: omni-postgres wraps tokio-postgres for database"]
+    );
+}
+
+#[test]
+fn a_line_of_the_list_that_nothing_states_is_seen() {
+    let row = |name: &str, expected: &str, rule: &str, found: Value| serde_json::json!({ "name": name, "expected": expected, "rule": rule, "refusedBy": found });
+    let by = |message: &str| serde_json::json!([{ "ruleName": "x/0", "message": message }]);
+    let rows = [
+        row("r, its own probe", "refused", "x/0", by("[r] No.")),
+        row("c", "allowed", "x/0", serde_json::json!([])),
+    ];
+    let of = |rules: &str, case: &str, rows: &[Value]| {
+        let text = format!("rules: {{ {rules} }}\ncases: {{ c: {{ {case} }} }}\nreal: {{}}\n");
+        unaccounted(&yaml(&text), rows)
+    };
+    let none = Vec::<String>::new();
+    assert_eq!(of("r: x/0", "allowed: [r]", &rows), none);
+    // The wrong way round, a rule that is another here, and one that the list has not.
+    assert_eq!(
+        of("r: x/0", "refused: [r]", &rows),
+        ["c: nothing states that r is refused"]
+    );
+    assert_eq!(
+        of("r: x/1", "allowed: [r]", &rows),
+        [
+            "r, its own probe: nothing states that r is refused",
+            "c: nothing states that r is allowed"
+        ]
+    );
+    assert_eq!(
+        of("r: x/0", "allowed: [s]", &rows),
+        ["c: the list has no rule s"]
+    );
+    // A rule that refuses, and says that it is another.
+    let odd = [
+        row("r, its own probe", "refused", "x/0", by("[s] No.")),
+        rows[1].clone(),
+    ];
+    assert_eq!(
+        of("r: x/0", "allowed: [r]", &odd),
+        ["r, its own probe: \"x/0\" does not say that it is r"]
+    );
+    // A case with no verdict and no other tool, and an expectation of no case.
+    assert_eq!(
+        of("r: x/0", "allowed: []", &rows),
+        [
+            "c: it needs verdicts, or a tool that has it",
+            "c: a name that the list does not have"
+        ]
+    );
+}
+
+/// The modules that a glob over source files names: `root_ops` of `../domain/src/*/root_ops.rs`.
+fn modules(glob: &str) -> Vec<String> {
+    let (_, below) = glob.split_once("/src/").unwrap_or_default();
+    below
+        .split('/')
+        .map(|one| one.trim_end_matches(".rs"))
+        .filter(|one| !one.trim_matches('*').is_empty() && !one.starts_with('{'))
+        .filter(|one| !["lib", "mod"].contains(one))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every text under `match` and `matchNot` of each `deny`, by the crate folder it is of.
+fn denied(node: &Value, out: &mut BTreeMap<String, BTreeSet<String>>) {
+    let texts = |one: &Value| match one {
+        Value::String(text) => vec![text.clone()],
+        Value::Array(all) => all
+            .iter()
+            .filter_map(|one| one.as_str().map(str::to_owned))
+            .collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
+    };
+    for entry in node["deny"].as_array().into_iter().flatten() {
+        for glob in ["match", "matchNot"]
+            .iter()
+            .flat_map(|key| texts(&entry[key]))
+        {
+            let folder: Vec<&str> = glob.split('/').take(2).collect();
+            out.entry(folder.join("/"))
+                .or_default()
+                .extend(modules(&glob));
+        }
+    }
+    match node {
+        Value::Object(fields) => fields.values().for_each(|one| denied(one, out)),
+        Value::Array(all) => all.iter().for_each(|one| denied(one, out)),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// An inline module is in the file around it, so a `deny` over files does not see one. ADR 7 asks that
+/// every name a `deny` has is in the entry that refuses it inline.
+#[test]
+fn a_tier_that_a_deny_names_is_never_inline() {
+    let policy = yaml(POLICY);
+    let crates = &policy["tree"]["crates/"]["children"];
+    let entries = [
+        (
+            "crates/modules",
+            &crates["modules/"]["children"]["{module}/"],
+        ),
+        ("crates/kernel", &crates["kernel/"]),
+        ("crates/platform-infra", &crates["platform-infra/"]),
+    ];
+    let mut named = BTreeMap::new();
+    denied(&policy["tree"], &mut named);
+    for (folder, node) in entries {
+        let listed: BTreeSet<&str> = node["members"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|one| {
-                assert_eq!(one["kind"], "cargo", "{one}");
-                one["message"].as_str().unwrap().to_owned()
-            })
+            .filter(|one| one["id"] == "a-tier-is-a-file")
+            .flat_map(|one| one["match"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
             .collect();
-        assert_eq!(result.is_ok(), messages.is_empty());
-        messages
-    }
-
-    fn refuses(&self, id: &str) -> bool {
-        self.check()
+        let found = named.remove(folder).unwrap();
+        assert!(!found.is_empty(), "{folder}");
+        let missing: Vec<_> = found
             .iter()
-            .any(|one| one.starts_with(&format!("[{id}]")))
+            .filter(|one| !listed.contains(one.as_str()))
+            .collect();
+        assert!(missing.is_empty(), "{folder}: {missing:?}");
     }
-}
-
-#[test]
-fn the_fixture_as_it_stands_is_allowed() {
-    assert_eq!(Fixture::new(POLICY).check(), Vec::<String>::new());
-}
-
-#[test]
-fn every_crate_rule_refuses_its_own_probe() {
-    let mut silent = Vec::new();
-    for (id, crate_dir, dependency) in CRATE_PROBES {
-        let fixture = Fixture::new(POLICY);
-        fixture.depend(crate_dir, dependency, dependency, "");
-        if !fixture.refuses(id) {
-            silent.push(id);
-        }
-    }
-    assert_eq!(silent, Vec::<&str>::new());
-}
-
-/// A check's id, and its probe.
-type CheckProbe = (&'static str, fn(&Fixture));
-
-#[test]
-fn every_crate_check_refuses_its_own_probe() {
-    let probes: [CheckProbe; 6] = [
-        ("workspace-forbids-unsafe", |one| {
-            write(
-                one.root(),
-                "Cargo.toml",
-                "[workspace]\nresolver = \"3\"\nmembers = [\"xtask\"]\n",
-            );
-        }),
-        ("crate-kind-declared", |one| {
-            one.plant_crate("crates/modules/todos/zz_extra", "zz-probe");
-        }),
-        ("workspace-member", |one| {
-            one.plant_crate("crates/zz_stray", "zz-probe");
-        }),
-        ("no-renamed-workspace-deps", |one| {
-            one.depend(
-                APPLICATION,
-                "todos_domain_alias",
-                "todos-domain",
-                ", package = \"todos-domain\"",
-            );
-        }),
-        ("lints-workspace", |one| {
-            one.edit("crates/kernel/Cargo.toml", |text| {
-                text.replace("[lints]\nworkspace = true\n", "")
-            });
-        }),
-        ("forbid-unsafe-code", |one| {
-            write(
-                one.root(),
-                "crates/kernel/src/lib.rs",
-                "pub fn probe() {}\n",
-            );
-        }),
-    ];
-    for (id, plant) in probes {
-        let fixture = Fixture::new(POLICY);
-        plant(&fixture);
-        assert!(fixture.refuses(id), "{id}");
-    }
-}
-
-const FEATURES: &str = "domain-kernel-without-application";
-
-#[test]
-fn the_crate_feature_rule_refuses_its_own_probe() {
-    let fixture = Fixture::new(POLICY);
-    fixture.depend(DOMAIN, "kernel", "kernel", ", features = [\"application\"]");
-    assert!(fixture.refuses(FEATURES));
-}
-
-#[test]
-fn the_feature_table_cases_answer_as_in_omni() {
-    let fixture = Fixture::new(POLICY);
-    fixture.edit("crates/kernel/Cargo.toml", |text| {
-        text.replace(
-            "[features]\n",
-            "[features]\ndefault = [\"full\"]\nfull = [\"application\"]\n",
-        )
-    });
-    assert!(fixture.refuses(FEATURES));
-
-    let fixture = Fixture::new(POLICY);
-    fixture.depend(
-        APPLICATION,
-        "kernel",
-        "kernel",
-        ", features = [\"application\"]",
-    );
-    assert_eq!(fixture.check(), Vec::<String>::new());
-}
-
-#[test]
-fn the_dependency_table_cases_answer_as_in_omni() {
-    let refused = [
-        ("module-infrastructure", INFRASTRUCTURE, "deadpool"),
-        ("module-domain", DOMAIN, "axum"),
-        ("module-application", APPLICATION, "reqwest"),
-        ("module-infrastructure", INFRASTRUCTURE, "reqwest"),
-        ("platform-infra", "crates/platform-infra", "openssl"),
-        ("module-application", APPLICATION, "user-exports"),
-        ("module-domain", DOMAIN, "omni-unit-of-work"),
-    ];
-    for (id, crate_dir, dependency) in refused {
-        let fixture = Fixture::new(POLICY);
-        fixture.depend(crate_dir, dependency, dependency, "");
-        assert!(fixture.refuses(id), "{id} takes {dependency}");
-    }
-    let fixture = Fixture::new(POLICY);
-    fixture.depend(INFRASTRUCTURE, "platform-infra", "platform-infra", "");
-    assert_eq!(fixture.check(), Vec::<String>::new());
-}
-
-/// omni proves slack on its real tree, which the fixture is not: there, `database` drops `time`.
-/// Here `database` takes everything it is granted, and then drops `time` too.
-#[test]
-fn the_slack_check_refuses_an_unused_grant() {
-    let database = POLICY.split("  \"crates/database/\":").nth(1).unwrap();
-    let database = database.split("\n  \"").next().unwrap();
-    let policy = format!(
-        "resolve: {{ scopes: [{{ files: \"\", language: rust }}] }}\ncargo:\n  slack:\n    message: \"[allowlist-slack] Delete the entry.\"\ntree:\n  \"crates/database/\":{}\n",
-        database.replace("[pretty_assertions]", "[]")
-    );
-    let fixture = Fixture::new(&policy);
-    for name in ["serde_json", "time", "tokio", "uuid"] {
-        fixture.depend("crates/database", name, name, "");
-    }
-    assert_eq!(fixture.check(), Vec::<String>::new());
-    fixture.edit("crates/database/Cargo.toml", |text| {
-        text.lines()
-            .filter(|one| !one.starts_with("time = "))
-            .map(|one| format!("{one}\n"))
-            .collect()
-    });
-    assert_eq!(
-        fixture.check(),
-        [
-            "[allowlist-slack] Delete the entry. (crates-database: external \"time\", which no crate uses)"
-        ]
-    );
+    // Of the other crates a `deny` names the whole, and no module.
+    assert!(named.values().all(BTreeSet::is_empty), "{named:?}");
 }

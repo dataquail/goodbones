@@ -8,14 +8,14 @@ works. To catch that, every compiled rule carries a **probe**: a synthetic case,
 rule's own pattern, that the rule must reject. If any rule passes its probe, the policy refuses to
 load and `check` fails.
 
-| Family      | The probe                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `imports`   | a file the rule's `from` selects, importing a target it must refuse                                    |
-| `exports`   | an importer outside `except`, naming a restricted symbol                                               |
-| `members`   | a selected file declaring or calling a name the rule must reject                                       |
-| `surface`   | a selected file exporting a site the rule must reject, or (for `count`) a surface of the wrong size    |
-| `structure` | a filename the layout must reject; for parity, a sibling it must demand                                |
-| `graph`     | a small graph the rule must report: two files importing each other, a lone file, an edge outside `via` |
+| Family      | The probe                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `imports`   | a file the rule's `from` selects, importing a target it must refuse                                                                                                 |
+| `exports`   | an importer outside `except`, naming a restricted symbol                                                                                                            |
+| `members`   | a selected file declaring or calling a name the rule must reject                                                                                                    |
+| `surface`   | a selected file exporting a site the rule must reject, or (for `count`) a surface of the wrong size                                                                 |
+| `structure` | a filename the layout must reject; for `requires`, a sibling it must demand, and an empty one where it states a `content`; for `lines`, a file of one line too many |
+| `graph`     | a small graph the rule must report: two files importing each other, a lone file, an edge outside `via`                                                              |
 
 A rule that admits everything by design, such as the layout of a
 [`layout: open`](/goodbones/architecture-rules/manifest/structure/) folder, has no probe.
@@ -26,10 +26,11 @@ A generated probe proves a rule **can** fire, not that it fires on the code you 
 meets a parser: a `members` rule about a declaration shape the parser doesn't read passes its probe
 and enforces nothing. For that, write the probe yourself.
 
-Some `members` rules load only with a probe you write. The generated name is the first pattern of
-`match` without its wildcards, then `ZzProbe`: `findZzProbe` for `"find*"`. So `"find*"` and
-`"use[A-Z]*"` need none, while `[readFile]` and `"*File"`, which do not match a name that goes on, are
-refused at load until the rule has its own.
+Some rules load only with a probe you write. The generated name is one that the first pattern of `match`
+selects, with the captures of the node's path filled in. A `matchNot` or an `allow` that lets that name
+through, or a `convention` beside a `match`, needs a snippet with a name that breaks the rule. So does a
+`count` with a `max` of one or more over a `match` for which no second name is found, such as `useCart`.
+Over default exports alone that count can never report, since a file has one at most.
 
 ## Writing the probe yourself
 
@@ -68,7 +69,28 @@ exports:
       symbol: makeCommandBus
 ```
 
+Where the manifest names several languages, `probe.from` can say which file the snippet is read as.
+See [Exports](/goodbones/architecture-rules/manifest/exports/#authored-probes).
+
 `imports` rules have no authored probe.
+
+### Below a capture
+
+The snippet is read as a file made from the node's path. Its captures hold `alpha`, `beta`, `gamma` and
+`delta`, in the order they are written, so a name built from one is built from these:
+
+```yaml
+"src/{module}/":
+  children:
+    "{command}.ts":
+      surface:
+        - message: "`{name}` is not in snake_case."
+          match: "{command}_*"
+          convention: snake_case
+          probe: { source: "export const beta_X = 1;" } # read as src/alpha/beta.ts
+```
+
+Where such a rule is refused, the message has the path and what each capture holds in it.
 
 ## Two more habits
 

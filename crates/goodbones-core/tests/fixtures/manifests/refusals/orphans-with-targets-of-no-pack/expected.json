@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the orphans rule \"dead\" states `buildTargets`, and no language of `resolve.scopes` knows the files a build starts at. Name them in `entry`."
+}

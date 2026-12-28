@@ -13,15 +13,17 @@ mod svelte;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
-use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
+use goodbones_core::ports::{
+    ExportFix, FactExtractor, Language, ModuleResolver, NameOf, ResolveScope,
+};
 
 pub use extract::{
     EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
     TypescriptFactExtractor, facts_of_text, parses, read_text, source_facts_of,
 };
 pub use resolve::{
-    TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,
-    make_module_resolver, npm_package_of,
+    Planted, TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions,
+    decode_typescript_scope_options, make_module_resolver, npm_package_of,
 };
 pub use svelte::is_svelte_component;
 
@@ -54,6 +56,11 @@ impl TypescriptLanguage {
 /// The pack, as `typescriptLanguage()` builds it. The `syntax` matcher a campaign's `syntax`
 /// term needs is #172's.
 pub fn typescript_language() -> TypescriptLanguage {
+    typescript_language_over(Planted::default())
+}
+
+/// The pack over the disk with files planted over it.
+pub fn typescript_language_over(planted: Planted) -> TypescriptLanguage {
     let owned = |list: &[&str]| list.iter().map(|one| (*one).to_owned()).collect();
 
     TypescriptLanguage {
@@ -65,7 +72,7 @@ pub fn typescript_language() -> TypescriptLanguage {
         package_markers: owned(&["package.json"]),
         source_roots: owned(&["src"]),
         extractor: TypescriptFactExtractor,
-        reads: resolve::Reads::default(),
+        reads: resolve::Reads::over(planted),
     }
 }
 
@@ -105,6 +112,20 @@ impl Language for TypescriptLanguage {
 
     fn declaration_kinds(&self) -> &[DeclarationKind] {
         &DeclarationKind::ALL
+    }
+
+    // `"/users/{id}": User` is a member, and `export { a as "b/c" }` an export.
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        let is_first = |one: char| matches!(one, '_' | '$') || one.is_alphabetic();
+        match of {
+            NameOf::Member | NameOf::Export => true,
+            NameOf::Call | NameOf::Holder => {
+                name.starts_with(is_first)
+                    && name
+                        .chars()
+                        .all(|one| is_first(one) || one.is_alphanumeric())
+            }
+        }
     }
 
     fn make_resolver(

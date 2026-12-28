@@ -37,7 +37,10 @@ in each sector. It only shrinks on its own. It lives at `<ledger>/<campaign>/<ob
 ```
 
 Holdouts are `file` or `file#subject`, relative to the sector's root, one per line. A sector's own
-holdout (a failed `sector` term) is `~`.
+holdout (a failed `sector` term) is `~`. One on the
+[`content`](/goodbones/architecture-rules/manifest/structure/#what-a-required-file-says) of a file that an end
+state requires names who asks and by which rule: `WHY.md#src/billing/index.ts, by says-why`. Where that file
+is outside the sector, it is written from the repository's root, as `/docs/WHY.md`.
 
 ## The arithmetic
 
@@ -63,6 +66,9 @@ equation and fails `check`.
 goodbones objectives clear [<campaign>[/<objective>]] [roots...]
 goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [roots...]
 ```
+
+Give both the roots that `check` has. `clear` takes a holdout outside the roots it is given for one that is
+gone, and drops its entry.
 
 **`clear`** reconciles the ledger with the code, never adding a holdout:
 

@@ -21,6 +21,13 @@ pub trait FactExtractor {
     /// The facts, and whether the text was parsed: one answer, so the two cannot disagree.
     fn read(&self, file: &str, text: &str) -> Extraction;
 
+    /// [`FactExtractor::read`], and every string of the text as a site of the subject `literals`. They
+    /// are many, so a host asks for them only where a rule does, and what it holds of the one
+    /// reading never answers for the other. A pack that has no such subject has none to add.
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        self.read(file, text)
+    }
+
     fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
         self.read(file, text).facts
     }

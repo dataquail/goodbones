@@ -1,3 +1,3 @@
 #![forbid(unsafe_code)]
-pub use user_exports::user_access_domain_events;
-pub use user_exports::user_access_queries;
+pub use organization_exports::organization_access_queries;
+pub use role_exports::role_access_queries;

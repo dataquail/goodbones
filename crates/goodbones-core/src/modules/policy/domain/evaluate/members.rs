@@ -1,21 +1,61 @@
 //! Judging one declared or called name against the `members` rules that select its file.
 //! Ported from the evaluation half of `packages/core/src/core/members.ts`.
 
-use crate::kernel::facts::MemberSite;
 use crate::kernel::violation::{Violation, ViolationKind};
-use crate::modules::policy::domain::members::{CompiledMemberRule, reports_site};
+use crate::modules::policy::domain::evaluate::structure::{Names, Texts};
+use crate::modules::policy::domain::extract::shown;
+use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reported_names};
+use crate::modules::policy::domain::patterns::Captures;
+use crate::ports::FileSystem;
 
-/// The violations of one site, against the rules already selected for its file, in rule order.
-pub fn evaluate_member_site(selected: &[&CompiledMemberRule], site: &MemberSite) -> Vec<Violation> {
-    selected
-        .iter()
-        .filter(|rule| reports_site(rule, site))
-        .map(|rule| Violation {
-            kind: ViolationKind::Member,
-            rule_name: rule.name.clone(),
-            message: rule.message.clone(),
-            file: site.file.clone(),
-            subject: Some(site.name.clone()),
+/// Why the list of a rule does not have a name, or `None` where it does.
+fn unlisted(names: &Names, list: &str, (site, name): (Said<'_>, &str)) -> Option<String> {
+    match names {
+        Names::Missing => Some(format!("there is no {list} to list it")),
+        Names::Unparsed => Some(format!("{list} does not parse, so it lists nothing")),
+        Names::Read { .. } if site.is_nameless() => {
+            Some(format!("{list} cannot list a type without a name"))
+        }
+        Names::Read { listed, in_tests } => {
+            let is_listed = listed.contains(name) || (site.test && in_tests.contains(name));
+            (!is_listed).then(|| format!("{list} does not list it"))
+        }
+    }
+}
+
+/// The violations of one site, against the rules already selected for its file, in rule order. The
+/// list of a rule is said in the message and not in the subject, which stays the name alone.
+pub fn evaluate_member_site(
+    selected: &[(&CompiledMemberRule, Captures)],
+    (file_system, texts): (&dyn FileSystem, &Texts<'_>),
+    file: &str,
+    site: Said<'_>,
+) -> Vec<Violation> {
+    let reported = selected.iter().flat_map(|(rule, captures)| {
+        let names = reported_names(rule, captures, site).into_iter();
+        names.map(move |name| (rule, captures, name))
+    });
+    reported
+        .filter_map(|(rule, captures, name)| {
+            let message = match &rule.listed_in {
+                None => rule.message.clone(),
+                Some(listing) => {
+                    let list = listing.file(captures);
+                    let names = texts.names(listing, captures, &list, file_system);
+                    let why = unlisted(&names, &list, (site, &name))?;
+                    format!("{} ({why})", rule.message)
+                }
+            };
+            Some(Violation {
+                kind: ViolationKind::Member,
+                rule_name: rule.name.clone(),
+                message,
+                file: file.to_owned(),
+                subject: Some(match &rule.extract {
+                    None => name.into_owned(),
+                    Some(_) => shown(&name),
+                }),
+            })
         })
         .collect()
 }
@@ -25,13 +65,14 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::kernel::facts::{DeclarationKind, MemberSubject, SourceFacts};
+    use crate::kernel::facts::{DeclarationKind, MemberSite, MemberSubject, SourceFacts};
     use crate::modules::manifest::domain::rules::MemberRule;
+    use crate::modules::policy::domain::evaluate::structure::Read;
     use crate::modules::policy::domain::members::{
         compile_member_rule, compile_member_rules, member_rules_failing_their_probe,
         member_rules_selecting,
     };
-    use crate::testing::FactExtractorFake;
+    use crate::testing::{FactExtractorFake, FileSystemFake};
 
     const PORT: &str = "packages/server/src/modules/todos/domain/todo/todos.repository.ts";
     const VIEW: &str = "packages/web/features/todos/todos.view.tsx";
@@ -84,10 +125,18 @@ mod tests {
 
     fn violations_at(rules: &[Value], site: &MemberSite) -> Vec<String> {
         let compiled = compile(rules);
-        evaluate_member_site(&member_rules_selecting(&compiled, &site.file), site)
-            .into_iter()
-            .map(|one| one.rule_name)
-            .collect()
+        evaluate_member_site(
+            &member_rules_selecting(&compiled, &site.file),
+            (
+                &FileSystemFake::default(),
+                &Texts::new(&|_| "".into(), &|_| Read::default()),
+            ),
+            &site.file,
+            site.into(),
+        )
+        .into_iter()
+        .map(|one| one.rule_name)
+        .collect()
     }
 
     fn member(name: &str, declaration: &str, declares: DeclarationKind) -> MemberSite {
@@ -97,6 +146,7 @@ mod tests {
             name: name.to_owned(),
             in_: Some(declaration.to_owned()),
             declares: Some(declares),
+            kind: None,
         }
     }
 
@@ -115,6 +165,7 @@ mod tests {
             name: name.to_owned(),
             in_: None,
             declares: None,
+            kind: None,
         }
     }
 
@@ -252,6 +303,7 @@ mod tests {
                     name: "findOneById".to_owned(),
                     in_: Some("TodosRepositoryShape".to_owned()),
                     declares: Some(DeclarationKind::Type),
+                    kind: None,
                 }],
                 ..SourceFacts::default()
             },

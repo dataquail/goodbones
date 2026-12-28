@@ -46,6 +46,11 @@ impl FileSystem for FileSystemRecorded {
         self.disk.exists(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        note(&self.asked, path);
+        self.disk.is_file(path)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         note(&self.asked, path);
         self.disk.read_text(path)

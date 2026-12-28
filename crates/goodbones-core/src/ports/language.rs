@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ScopeInvalid;
-use crate::kernel::facts::{BindingKind, DeclarationKind};
+use crate::kernel::facts::{
+    BindingKind, DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind,
+};
 use crate::kernel::js_regex::JsRegex;
 use crate::ports::fact_extractor::FactExtractor;
 use crate::ports::module_resolver::ModuleResolver;
@@ -35,6 +37,53 @@ pub struct ResolveScope {
     pub options: Option<serde_json::Value>,
 }
 
+/// What a pack's facts can say beyond the kinds of ADR 3 (ADR 7). A rule that names more is refused,
+/// since it could never report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Vocabulary {
+    /// Each subject, and the kinds the pack tells apart in it.
+    pub subjects: &'static [(MemberSubject, &'static [SiteKind])],
+    /// Each keyword the pack looks for, with the kinds one may have.
+    pub keywords: &'static [(&'static str, &'static [SiteKind])],
+    /// The names of `cfg` that the pack takes for one wherever a macro is handed them.
+    pub handed_to_macros: &'static [&'static str],
+    /// What each kind of declaration can hold, as a `members` rule names both. Empty where the pack
+    /// does not tell kinds apart.
+    pub holders: &'static [(DeclarationKind, &'static [SiteKind])],
+    /// Each kind of top-level item, and the visibilities one may have: none for one that has no
+    /// visibility at all.
+    pub items: &'static [(ItemKind, &'static [ItemVisibility])],
+    /// Whether its resolver knows the files a build starts at ([`ModuleResolver::is_build_target`]).
+    pub build_targets: bool,
+    /// Whether an import names a path below its target, `time::SystemTime::now`, and each use of one
+    /// is read, or one name at the most.
+    pub paths: bool,
+}
+
+impl Default for Vocabulary {
+    fn default() -> Self {
+        Self {
+            subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
+            keywords: &[],
+            handed_to_macros: &[],
+            holders: &[],
+            items: &[],
+            build_targets: false,
+            paths: false,
+        }
+    }
+}
+
+/// What a name is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameOf {
+    Member,
+    Call,
+    Export,
+    /// The declaration that holds a member.
+    Holder,
+}
+
 /// A language pack. The core and the manifest ask nothing else of one.
 pub trait Language {
     /// The name a `resolve.scopes` entry selects the pack by.
@@ -57,6 +106,14 @@ pub trait Language {
     fn binding_kinds(&self) -> &[BindingKind];
     /// The declaration kinds its extractor can produce (ADR 3).
     fn declaration_kinds(&self) -> &[DeclarationKind];
+    /// What else its extractor can say.
+    fn vocabulary(&self) -> Vocabulary {
+        Vocabulary::default()
+    }
+    /// Whether its extractor may read such a name. A rule about none that it may could never report.
+    fn may_name(&self, _of: NameOf, _name: &str) -> bool {
+        true
+    }
     /// A resolver for the files one scope covers, or the scope refused.
     fn make_resolver(
         &self,

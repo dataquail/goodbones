@@ -1,0 +1,26 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/:
+    layout: open
+    requires:
+      - { message: undeclared, files: "{a}_x.ts", paths: ["{b}.md"] }
+      - { message: in one of two, files: ["{a}_x.ts", "*_y.ts"], paths: ["{a}.md"] }
+      - { message: a pattern, files: "*.ts", paths: ["*.md"] }
+      - { message: no such filter, files: "{a}_x.ts", paths: ["{a|nope}.md"] }
+      - { message: a filter in files, files: "{a|pascal}.ts", paths: ["a.md"] }
+      - { message: a kept name, files: "{base}_x.ts", paths: ["{base}.md"] }
+      - { message: nothing asked, files: "*.ts", paths: [] }
+      - { message: no files, files: [], paths: ["a.md"] }
+      - { message: never judged, files: ["*.ts", "**/*.sql"], paths: ["a.md"] }
+    children:
+      "{dir}/":
+        layout: open
+        requires: [{ message: declared above, paths: ["{dir}/a.md"] }]
+      "a.ts":
+        requires: [{ message: files on a file, files: "*.ts", paths: ["a.md"] }]
+      "a.sql":
+        requires: [{ message: a key never judged, paths: ["a.md"] }]

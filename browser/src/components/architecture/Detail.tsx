@@ -1,4 +1,5 @@
 import type { Atlas, AtlasFile, AtlasFolder, AtlasNode, EdgeStatus } from "../lib/model.js";
+import { denialLabel, straysOf } from "./rows.js";
 import type { Selection } from "./selection.js";
 
 // What the manifest says about the thing under the pointer, in the CLI's
@@ -87,6 +88,10 @@ const Overview = ({
         <dd className={atlas.unresolved.length > 0 ? "bad" : "good"}>{atlas.unresolved.length}</dd>
         <dt>unparsed</dt>
         <dd className={atlas.unparsed.length > 0 ? "bad" : "good"}>{atlas.unparsed.length}</dd>
+        <dt>unread</dt>
+        <dd className={atlas.unread.length > 0 ? "bad" : "good"}>
+          {new Set(atlas.unread.flatMap((one) => one.files)).size}
+        </dd>
         <dt>cycles</dt>
         <dd className={atlas.cycles > 0 ? "bad" : "good"}>{atlas.cycles}</dd>
       </dl>
@@ -118,6 +123,28 @@ const Overview = ({
             </li>
           ))}
       </ul>
+      {atlas.unread.length > 0 ? (
+        <>
+          <h3>Unread</h3>
+          <p className="muted small">
+            A node states a rule over these files, and no pack reads them, so it judged nothing.
+          </p>
+          <ul className="list">
+            {atlas.unread.map((one) => (
+              <li key={`${one.folder} ${one.node} ${one.language ?? ""}`}>
+                <span className="mono">{one.files.join(", ")}</span>
+                <span className="muted">
+                  {" "}
+                  {one.rules.join(", ")}
+                  {one.language === undefined
+                    ? ": no scope covers them"
+                    : `: handed to the ${one.language} pack`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {atlas.unparsed.length > 0 ? (
         <>
           <h3>Unparsed</h3>
@@ -241,6 +268,9 @@ const NodeCrumbs = ({
 const UNPARSED_FILE =
   "goodbones could not parse this file, so no rule saw what it imports, declares, calls or exports.";
 
+const UNREAD_FILE =
+  "No pack reads this file, so the rules stated over what it imports, declares, calls or exports judged nothing.";
+
 const FileDetail = ({
   atlas,
   onSelect,
@@ -256,7 +286,7 @@ const FileDetail = ({
   const node = file.node === null ? null : atlas.manifest.nodes.find((one) => one.id === file.node);
   const out = atlas.edges.filter((edge) => edge.from === path);
   const into = atlas.edges.filter((edge) => edge.to === path);
-  const violations = atlas.violations.filter((one) => one.file === path);
+  const violations = atlas.violations.filter((one) => (one.shownOn ?? one.file) === path);
   const unresolved = atlas.unresolved.filter((one) => one.file === path);
 
   // The allowlist in force: every allowance down the chain, nearest last.
@@ -271,6 +301,9 @@ const FileDetail = ({
         <p className="muted">Outside the walk: reached from it, governed by nothing.</p>
       ) : null}
       {atlas.unparsed.includes(path) ? <p className="bad">{UNPARSED_FILE}</p> : null}
+      {atlas.unread.some((one) => one.files.includes(path)) ? (
+        <p className="bad">{UNREAD_FILE}</p>
+      ) : null}
       <NodeCrumbs atlas={atlas} chain={file.chain} onSelect={onSelect} />
       {node?.message !== null && node?.message !== undefined ? (
         <p className="message">{node.message}</p>
@@ -304,8 +337,8 @@ const FileDetail = ({
                 </li>
               ))}
               {(one.imports?.deny ?? []).map((denial) => (
-                <li key={denial.message} className="chip deny" title={denial.message}>
-                  deny {denial.match.join(" | ")}
+                <li key={denialLabel(denial)} className="chip deny" title={denial.message}>
+                  {denialLabel(denial)}
                 </li>
               ))}
             </ul>
@@ -400,15 +433,23 @@ const FileDetail = ({
         <>
           <h3>Owes</h3>
           <ul className="list">
-            {file.requires.map((owed) => (
-              <li key={owed.sibling} className={owed.present ? "" : "bad"}>
-                <span className={`verdict ${owed.present ? "allowed" : "refused"}`}>
-                  {owed.present ? "✓" : "✗"}
-                </span>
-                <span className="mono">{owed.sibling}</span>
-                <span className="muted small"> {owed.rule}</span>
-              </li>
-            ))}
+            {file.requires.map((owed, index) => {
+              const met = owed.present && owed.holds !== false;
+
+              return (
+                <li key={index} className={met ? "" : "bad"}>
+                  <span className={`verdict ${met ? "allowed" : "refused"}`}>
+                    {met ? "✓" : "✗"}
+                  </span>
+                  <span className="mono">{owed.sibling}</span>
+                  <span className="muted small">
+                    {" "}
+                    {owed.rule}
+                    {owed.holds === false ? ", which its text does not match" : ""}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : null}
@@ -433,7 +474,9 @@ const FileDetail = ({
         <ul className="list">
           {violations.map((one) => (
             <li key={one.fingerprint} className={`violation ${one.baselined ? "baselined" : ""}`}>
-              <span className="family">{one.kind}</span> {one.message}
+              <span className="family">{one.kind}</span>{" "}
+              {one.shownOn === undefined ? null : <span className="mono">{one.file}: </span>}
+              {one.message}
               {one.baselined ? <span className="muted small"> (baselined)</span> : null}
             </li>
           ))}
@@ -464,7 +507,11 @@ const FolderDetail = ({
       return node?.folder === true;
     }) ?? (folder.node === null ? [] : [folder.node]);
 
-  const violations = atlas.violations.filter((one) => one.file.startsWith(`${path}/`));
+  const violations = atlas.violations.filter((one) =>
+    (one.shownOn ?? one.file).startsWith(`${path}/`),
+  );
+
+  const strays = straysOf(atlas).filter((one) => folderOf(one.file) === path);
 
   const out = atlas.edges.filter(
     (edge) => edge.from.startsWith(`${path}/`) && !edge.to.startsWith(`${path}/`),
@@ -501,6 +548,19 @@ const FolderDetail = ({
         <dt>violations</dt>
         <dd className={violations.length > 0 ? "bad" : "good"}>{violations.length}</dd>
       </dl>
+      {strays.length === 0 ? null : (
+        <>
+          <h3>Files of no key</h3>
+          <ul className="list">
+            {strays.map((one) => (
+              <li key={one.fingerprint} className={`violation ${one.baselined ? "baselined" : ""}`}>
+                <span className="mono">{one.file.slice(path.length + 1)}</span> {one.message}
+                {one.baselined ? <span className="muted small"> (baselined)</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3>Reaches</h3>
       <ul className="list">
         {[...new Set(out.map((edge) => folderOf(edge.to)))].sort().map((target) => (
@@ -565,7 +625,7 @@ const NodeDetail = ({
   }
 
   const governed = atlas.files.filter((file) => file.chain.includes(id));
-  const violations = atlas.violations.filter((one) => node.rules.includes(one.rule));
+  const violations = atlas.violations.filter((one) => one.nodes.includes(id));
 
   return (
     <>
@@ -604,8 +664,8 @@ const NodeDetail = ({
               </li>
             ))}
             {node.imports.deny.map((denial) => (
-              <li key={denial.message} className="chip deny" title={denial.message}>
-                deny {denial.match.join(" | ")}
+              <li key={denialLabel(denial)} className="chip deny" title={denial.message}>
+                {denialLabel(denial)}
               </li>
             ))}
           </ul>
@@ -650,6 +710,23 @@ const NodeDetail = ({
           </ul>
         </>
       ) : null}
+      {node.lines !== undefined ? (
+        <>
+          <h3>lines</h3>
+          <ul className="list">
+            {node.lines.map((entry, index) => (
+              <li key={index}>
+                <span className="family">at most {entry.max}</span> {entry.message}
+                <span className="muted small">
+                  {" "}
+                  {entry.files.length > 0 ? entry.files.join(" | ") : "every file"}
+                  {entry.except.length > 0 ? `, except ${entry.except.join(" | ")}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {node.requires.length > 0 ? (
         <>
           <h3>requires</h3>
@@ -657,6 +734,31 @@ const NodeDetail = ({
             {node.requires.map((one) => (
               <li key={one} className="chip">
                 {one}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {node.requiresEntries !== undefined ? (
+        <>
+          {node.requires.length > 0 ? null : <h3>requires</h3>}
+          <ul className="list">
+            {node.requiresEntries.map((entry, index) => (
+              <li key={index}>
+                {entry.message}
+                <span className="muted small">
+                  {" "}
+                  {entry.files.length > 0 ? entry.files.join(" | ") : "every file"}
+                  {entry.except.length > 0 ? `, except ${entry.except.join(" | ")}` : ""}
+                  {entry.content === undefined ? "" : `, with ${entry.content} in it`}
+                </span>
+                <ul className="chips">
+                  {entry.paths.map((path) => (
+                    <li key={path} className="chip">
+                      {path}
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
@@ -682,7 +784,7 @@ const NodeDetail = ({
                 type="button"
                 className="link mono"
                 onClick={() => {
-                  onSelect({ kind: "file", path: one.file });
+                  onSelect({ kind: "file", path: one.shownOn ?? one.file });
                 }}
               >
                 {one.file}

@@ -29,7 +29,7 @@ pub(crate) fn facts_use_case(
             error.node_message(&at)
         ))
     })?;
-    let read = policy.extractor().read(&relative, &text);
+    let read = policy.extractor().read_with_literals(&relative, &text);
     Ok(FileFacts {
         facts: read.facts,
         unparsed: read.unparsed,

@@ -8,26 +8,32 @@
 //!   language server or a base-mode host builds another for another tree.
 //! - **Facts** follow ADR 3's rules: `use` leaves and paths of two or more segments, classified
 //!   in Rust's scopes, split where the index says a module ends, spelled by crate identity.
-//! - **`#[cfg(test)]`**: every item under it is skipped and recorded as a limit, since an inline
-//!   test module has no path a policy could tell it apart by. A file reached through an
+//! - **`#[cfg(test)]`**: every item under it is recorded as a limit, since an inline test
+//!   module has no path a policy could tell it apart by. Only its names are read, apart from the
+//!   others, for a rule with `tests: true`. A file reached through an
 //!   out-of-line `#[cfg(test)] mod x;` is read: the declaration is still an edge, and the file's
 //!   own items are read with the package's dev-dependencies in its extern prelude, since a
 //!   policy tells that file apart by its path.
 //! - **Limits** (`facts --json`'s `limits`) carry a 1-based line and a 1-based column counted in
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
+mod cfgs;
+mod items;
 mod kernel;
+mod literals;
 pub mod modules;
 pub mod scope;
 mod syntax;
+mod words;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
-use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
+use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SiteKind};
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -35,7 +41,8 @@ use serde_json::Value;
 pub use kernel::Position;
 use kernel::inside;
 pub use modules::facts::domain::read_facts::{
-    ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite, source_facts_of,
+    Literals, ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite,
+    ReadSite, source_facts_of,
 };
 pub use modules::facts::use_cases::read_file_facts::read_file_facts_use_case;
 pub use modules::resolve::RustModuleResolver;
@@ -133,7 +140,12 @@ impl RustFactExtractor<'_> {
 
     /// The facts with the position each came from.
     pub fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
-        read_file_facts_use_case(&self.index_for(file), file, text)
+        read_file_facts_use_case(&self.index_for(file), file, text, Literals::Left)
+    }
+
+    /// Those facts, and every string of the file.
+    pub fn read_facts_with_literals(&self, file: &str, text: &str) -> ReadFacts {
+        read_file_facts_use_case(&self.index_for(file), file, text, Literals::Read)
     }
 }
 
@@ -149,6 +161,10 @@ pub fn extraction_of(read: &ReadFacts) -> Extraction {
 impl FactExtractor for RustFactExtractor<'_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
         extraction_of(&self.read_facts(file, text))
+    }
+
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        extraction_of(&self.read_facts_with_literals(file, text))
     }
 }
 
@@ -197,6 +213,99 @@ const DECLARATION_KINDS: [DeclarationKind; 7] = [
     DeclarationKind::Other,
 ];
 
+/// What an `unsafe` may be of. One in a place that has no word here has no kind.
+const UNSAFE: &[SiteKind] = &[
+    SiteKind::Function,
+    SiteKind::Block,
+    SiteKind::Impl,
+    SiteKind::Trait,
+    SiteKind::Extern,
+    SiteKind::Type,
+    SiteKind::Attribute,
+    SiteKind::Macro,
+];
+
+/// What a keyword may be of, whichever it is.
+const KEYWORDS: &[SiteKind] = &[
+    SiteKind::Function,
+    SiteKind::Block,
+    SiteKind::Closure,
+    SiteKind::Impl,
+    SiteKind::Trait,
+    SiteKind::Extern,
+    SiteKind::Type,
+    SiteKind::Attribute,
+    SiteKind::Macro,
+];
+
+/// What an `async` may be of.
+const ASYNC: &[SiteKind] = &[SiteKind::Function, SiteKind::Block, SiteKind::Closure];
+
+/// What a trait and an `impl` block hold.
+const HELD: &[SiteKind] = &[SiteKind::Function, SiteKind::Type, SiteKind::Constant];
+
+const VOCABULARY: Vocabulary = Vocabulary {
+    subjects: &[
+        (
+            MemberSubject::Members,
+            &[
+                SiteKind::Function,
+                SiteKind::Field,
+                SiteKind::Type,
+                SiteKind::Constant,
+            ],
+        ),
+        (
+            MemberSubject::Calls,
+            &[
+                SiteKind::Function,
+                SiteKind::Method,
+                SiteKind::Path,
+                SiteKind::Macro,
+            ],
+        ),
+        (MemberSubject::Keywords, KEYWORDS),
+        (
+            MemberSubject::Attributes,
+            &[SiteKind::Inner, SiteKind::Outer],
+        ),
+        (MemberSubject::Cfg, &[SiteKind::Predicate, SiteKind::Macro]),
+        (MemberSubject::Modules, &[SiteKind::File, SiteKind::Inline]),
+        (MemberSubject::Implementations, &[]),
+        (MemberSubject::MacroNames, &[]),
+        (
+            MemberSubject::Literals,
+            &[
+                SiteKind::Code,
+                SiteKind::Doc,
+                SiteKind::NameValue,
+                SiteKind::List,
+            ],
+        ),
+    ],
+    keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
+    handed_to_macros: cfgs::TARGETS,
+    // An `impl` block's members are of the type it is for, by what this file declares that to be.
+    holders: &[
+        (
+            DeclarationKind::Class,
+            &[
+                SiteKind::Function,
+                SiteKind::Field,
+                SiteKind::Type,
+                SiteKind::Constant,
+            ],
+        ),
+        (DeclarationKind::Interface, HELD),
+        (DeclarationKind::Enum, HELD),
+        (DeclarationKind::Type, HELD),
+        (DeclarationKind::Other, HELD),
+    ],
+    items: items::ITEMS,
+    build_targets: true,
+    paths: true,
+};
+
 impl RustLanguage<'_> {
     pub fn rust_extractor(&self) -> &RustFactExtractor<'_> {
         &self.extractor
@@ -238,6 +347,23 @@ impl Language for RustLanguage<'_> {
 
     fn declaration_kinds(&self) -> &[DeclarationKind] {
         &DECLARATION_KINDS
+    }
+
+    fn vocabulary(&self) -> Vocabulary {
+        VOCABULARY
+    }
+
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        let name = match of {
+            NameOf::Call => name.strip_suffix('!').unwrap_or(name),
+            // `pub const _`, and the `*` of a glob.
+            NameOf::Export if matches!(name, "_" | "*") => return true,
+            NameOf::Export | NameOf::Member | NameOf::Holder => name,
+        };
+        let is_first = |one: char| one == '_' || one.is_alphabetic();
+        name != "_"
+            && name.starts_with(is_first)
+            && name.chars().all(|one| one == '_' || one.is_alphanumeric())
     }
 
     fn make_resolver(

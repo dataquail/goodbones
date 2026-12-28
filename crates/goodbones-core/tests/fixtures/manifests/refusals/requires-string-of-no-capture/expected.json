@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: \"src/*.ts\" requires \"{nope}.md\", which names {nope}, and no part of its path declares that.\n\"src/*.tsx\" requires \"{dir}/a.md\", which names {dir}, and no part of its path declares that. A string starts at the file's folder already."
+}

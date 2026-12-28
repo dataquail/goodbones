@@ -10,6 +10,8 @@
 use indexmap::IndexMap;
 use toml::{Table, Value};
 
+use crate::modules::workspace::domain::platform::predicates_of;
+
 /// The tables a dependency is declared in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DependencyKind {
@@ -79,6 +81,42 @@ pub enum BuildScript {
     Path(String),
 }
 
+/// Whether Cargo looks for the targets of a kind that the manifest does not write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discovery {
+    On,
+    Off,
+    /// The manifest writes a target of the kind, and no `auto…` key: edition 2015 then looks for none.
+    ByEdition,
+}
+
+impl Discovery {
+    pub fn is_on(self, edition: Edition) -> bool {
+        match self {
+            Self::On => true,
+            Self::Off => false,
+            Self::ByEdition => edition == Edition::Later,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Edition {
+    /// What a package has that states none.
+    #[default]
+    Of2015,
+    Later,
+}
+
+impl Edition {
+    fn stated(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            None | Some("2015") => Self::Of2015,
+            Some(_) => Self::Later,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageSection {
     pub name: String,
@@ -86,12 +124,14 @@ pub struct PackageSection {
     pub workspace: Option<String>,
     /// `package.version`, when it is written here rather than inherited.
     pub version: Option<String>,
+    /// `package.edition`, or `None` where it is the workspace's.
+    pub edition: Option<Edition>,
     pub build: BuildScript,
     pub autolib: bool,
-    pub autobins: bool,
-    pub autotests: bool,
-    pub autoexamples: bool,
-    pub autobenches: bool,
+    pub autobins: Discovery,
+    pub autotests: Discovery,
+    pub autoexamples: Discovery,
+    pub autobenches: Discovery,
     pub lib: Option<TargetSpec>,
     pub proc_macro: bool,
     pub bins: Vec<TargetSpec>,
@@ -100,6 +140,8 @@ pub struct PackageSection {
     pub benches: Vec<TargetSpec>,
     /// Every table's entries, `[target.'…'.*]` included, in the order written.
     pub dependencies: Vec<DependencySpec>,
+    /// Each predicate that a `[target.'cfg(…)']` key names, once, an empty table's too.
+    pub target_predicates: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     /// `[lints] workspace = true`.
@@ -112,6 +154,8 @@ pub struct WorkspaceSection {
     pub exclude: Vec<String>,
     /// `[workspace.package] version`.
     pub version: Option<String>,
+    /// `[workspace.package] edition`.
+    pub edition: Edition,
     /// `[workspace.dependencies]`, by key.
     pub dependencies: IndexMap<String, DependencySpec>,
     /// The level `[workspace.lints.rust]` sets `unsafe_code` to.
@@ -227,6 +271,14 @@ fn dependency_tables(table: &Table, out: &mut Vec<DependencySpec>, limits: &mut 
     }
 }
 
+fn discovery_of(root: &Table, package: &Table, key: &str, kind: &str) -> Discovery {
+    match package.get(key).and_then(Value::as_bool) {
+        Some(false) => Discovery::Off,
+        None if root.contains_key(kind) => Discovery::ByEdition,
+        Some(true) | None => Discovery::On,
+    }
+}
+
 fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option<PackageSection> {
     let Some(name) = string_of(package.get("name")) else {
         limits.push("`package.name` is not a string".to_owned());
@@ -261,12 +313,16 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         name,
         workspace,
         version: string_of(package.get("version")),
+        edition: match package.get("edition") {
+            Some(Value::Table(_)) => None,
+            stated => Some(Edition::stated(stated)),
+        },
         build,
         autolib: flag(package, "autolib", true),
-        autobins: flag(package, "autobins", true),
-        autotests: flag(package, "autotests", true),
-        autoexamples: flag(package, "autoexamples", true),
-        autobenches: flag(package, "autobenches", true),
+        autobins: discovery_of(root, package, "autobins", "bin"),
+        autotests: discovery_of(root, package, "autotests", "test"),
+        autoexamples: discovery_of(root, package, "autoexamples", "example"),
+        autobenches: discovery_of(root, package, "autobenches", "bench"),
         lib,
         proc_macro,
         bins: targets_of(root, "bin"),
@@ -274,6 +330,7 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         examples: targets_of(root, "example"),
         benches: targets_of(root, "bench"),
         dependencies,
+        target_predicates: Vec::new(),
         features: root
             .get("features")
             .and_then(Value::as_table)
@@ -316,6 +373,11 @@ fn workspace_of(workspace: &Table, limits: &mut Vec<String>) -> WorkspaceSection
                 .get("package")
                 .and_then(Value::as_table)
                 .and_then(|package| package.get("version")),
+        ),
+        edition: Edition::stated(
+            workspace
+                .get("package")
+                .and_then(|package| package.get("edition")),
         ),
         dependencies,
         unsafe_code,
@@ -360,9 +422,25 @@ fn patches_of(root: &Table, limits: &mut Vec<String>) -> Vec<PatchSpec> {
     patches
 }
 
-/// Reads one manifest's text, or says why it does not parse.
+/// The predicates that the `[target.….*]` keys name.
+fn target_predicates_of(root: &Table) -> Result<Vec<String>, String> {
+    let targets = root.get("target").and_then(Value::as_table);
+    let mut out: Vec<String> = Vec::new();
+    for key in targets.into_iter().flat_map(Table::keys) {
+        for name in predicates_of(key)? {
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Reads one manifest's text, or says why it does not parse: as TOML, or by the key of a `target` table,
+/// which Cargo refuses the whole manifest for.
 pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
     let root: Table = toml::from_str(text).map_err(|error| error.message().to_owned())?;
+    let target_predicates = target_predicates_of(&root)?;
     let mut limits = Vec::new();
     let workspace = root
         .get("workspace")
@@ -372,7 +450,11 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
         .get("package")
         .or_else(|| root.get("project"))
         .and_then(Value::as_table)
-        .and_then(|package| package_of(&root, package, &mut limits));
+        .and_then(|package| package_of(&root, package, &mut limits))
+        .map(|package| PackageSection {
+            target_predicates,
+            ..package
+        });
     let patches = patches_of(&root, &mut limits);
     Ok(CargoManifest {
         workspace,
@@ -384,7 +466,7 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BuildScript, DependencyKind, read_cargo_manifest};
+    use super::{BuildScript, DependencyKind, Discovery, read_cargo_manifest};
 
     #[test]
     fn it_reads_the_names_targets_and_dependencies() {
@@ -433,7 +515,7 @@ cc = "1"
         let package = manifest.package.unwrap();
         assert_eq!(package.name, "my-app");
         assert_eq!(package.build, BuildScript::Off);
-        assert!(!package.autobins);
+        assert_eq!(package.autobins, Discovery::Off);
         assert!(package.proc_macro);
         assert_eq!(package.lib.unwrap().name.as_deref(), Some("app"));
         assert_eq!(package.bins[0].path.as_deref(), Some("src/tool.rs"));
@@ -469,5 +551,38 @@ cc = "1"
                 .unwrap();
         assert_eq!(manifest.limits.len(), 2);
         assert!(read_cargo_manifest("[package").is_err());
+    }
+
+    #[test]
+    fn it_names_the_predicates_of_every_target_table() {
+        let named = |tables: &str| {
+            let text = format!("[package]\nname = \"a\"\n{tables}\n");
+            read_cargo_manifest(&text).map(|one| one.package.unwrap().target_predicates)
+        };
+        for (tables, names) in [
+            ("[target.'cfg(unix)'.dependencies]", vec!["unix"]),
+            (
+                "[target.\"cfg(target_os = \\\"x\\\")\".dependencies]",
+                vec!["target_os"],
+            ),
+            ("[target.'cfg(unix)']", vec!["unix"]),
+            (
+                "[target]\n'cfg(unix)' = { dependencies = {} }",
+                vec!["unix"],
+            ),
+            (
+                "[target.'cfg(unix)'.dependencies]\n[target.'cfg(not(unix))'.dev-dependencies]\n[target.'cfg(windows)'.build-dependencies]",
+                vec!["unix", "windows"],
+            ),
+            ("[target.wasm32-unknown-unknown.dependencies]", vec![]),
+            ("# [target.'cfg(unix)'.dependencies]", vec![]),
+            ("[package.metadata.a]\ncheck-cfg = ['cfg(unix)']", vec![]),
+        ] {
+            assert_eq!(named(tables).unwrap(), names, "{tables}");
+        }
+        assert_eq!(
+            named("[target.'cfg(unix windows)'.dependencies]").unwrap_err(),
+            "`[target.'cfg(unix windows)']` is no `cfg` that Cargo reads"
+        );
     }
 }

@@ -53,6 +53,13 @@ Write the first manifest by hand. `goodbones init` writes a TypeScript scope, so
 ([#310](https://github.com/dataquail/goodbones/issues/310)).
 :::
 
+### One for a whole workspace
+
+[A longer example](https://github.com/dataquail/goodbones/tree/main/crates/goodbones-rust/tests/fixtures/omni)
+states the policy of [omni-template](https://github.com/dataquail/omni-template), a workspace of 55 crates:
+what each crate may depend on, what each folder holds, what each tier may import, and which file owes a test.
+Its `architecture.test.yaml` plants what each rule refuses, and what is near it and stays legal.
+
 ## What is an import
 
 - **Every leaf of a `use`,** and every path in an expression, a type or a macro's arguments that leads
@@ -61,6 +68,8 @@ Write the first manifest by hand. `goodbones init` writes a TypeScript scope, so
 - **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
   cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
   that in mind.
+- **A module is `db.rs` or `db/mod.rs`,** and `src/db` or `src/db/**` in a pattern is about both, and about what
+  is beneath `src/db/`. `src/db/` leaves `db.rs` out.
 
 A path is split where the module ends: `crate::domain::Todo` imports the name `Todo` from the file
 that holds `crate::domain`. It then resolves by its first segment:
@@ -70,6 +79,10 @@ that holds `crate::domain`. It then resolves by its first segment:
 | `crate`, `self`, `super`, a workspace crate  | `local`    | a path glob in `allow`                |
 | another crate                                | `external` | its Cargo package name, in `external` |
 | `std`, `core`, `alloc`, `proc_macro`, `test` | `builtin`  | its name, in `allow`: `allow: [std]`  |
+
+To refuse a part of a crate and not all of it, name it below its target:
+`{ builtin: [std], symbols: ["fs::**"] }` in
+[`imports.deny`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target).
 
 ## Declarations
 
@@ -91,23 +104,104 @@ that holds `crate::domain`. It then resolves by its first segment:
   are not members.
 - **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`.
 
+## Items
+
+A `surface` rule with [`items`, `itemsNot` or
+`visibility`](/goodbones/architecture-rules/manifest/surface/#every-top-level-item) sees every top-level
+item, private ones too. `match` meets these names:
+
+| Item                  | Its name                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| one that has a name   | that name, without the `r#` of a raw one                                             |
+| `use`                 | one item for each name it binds; `*` for a glob, `_` for `as _` and for `use a::{};` |
+| `impl`                | the type, by its last segment: `Todo` for `impl Port for crate::Todo`                |
+| a call of a macro     | `thread_local!`                                                                      |
+| `extern "C" { … }`    | the ABI, `C`                                                                         |
+| `extern crate a as b` | `b`                                                                                  |
+| anything else         | `_`                                                                                  |
+
+A `macro_rules!` is public with `#[macro_export]`, and private without. A trait alias is a `trait`. An
+item inside a `mod { … }` or a function is not a top-level one, but its members and calls are read.
+
+## Keywords and attributes
+
+A `members` rule with
+[`subject: keywords` or `attributes`](/goodbones/architecture-rules/manifest/members/#keywords-and-attributes)
+reads these:
+
+- **`unsafe`** is looked for wherever it can be written: a function, a block, an `impl`, a `trait`, an
+  `extern` block, a function type, the arguments of an attribute, as in `#[unsafe(no_mangle)]`, and the
+  tokens of a macro, the body of a `macro_rules!` included. `r#unsafe` is a name.
+- **`async`** is that of a function, a block or a closure, and not one among the tokens of a macro.
+- **An attribute** goes by its path without a leading `::`: `tracing::instrument`, and `doc` for a doc
+  comment. `cfg_attr(unix, derive(Debug))` is `cfg_attr` and `derive`, and `unsafe(no_mangle)` is `unsafe`
+  and `no_mangle`. One among the tokens of a macro is read too, but in the
+  pattern of a `macro_rules!`. A macro with a language of its own may write `#[id]` and mean no attribute, and
+  it is read as one. What `cfg_attr(false, …)` holds is not read, since it never applies. A name that a `use` renames is as written.
+
+Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
+Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
+not looked at: what follows it is read as any other.
+
+## Predicates
+
+A `members` rule with [`subject: cfg`](/goodbones/architecture-rules/manifest/members/#what-a-cfg-asks)
+reads the predicates of `#[cfg(…)]`, `#[cfg_attr(…)]`, `cfg!(…)` and `cfg_select! { … }`, wherever they are
+written: on any item, statement, field or parameter, in the body of a `macro_rules!`, and in the arguments
+of a macro or an attribute, as in `#[doc(cfg(unix))]`. `r#unix` is `unix`. Among the tokens of a macro,
+`cfg(debug)` outside an attribute is read as a call of a function. So the `unix` of `gate!(cfg(unix))` is not
+seen, even where the macro makes an attribute of it, though a `target_…` name there is. `cfg_attr(…)` is read
+anywhere.
+
+A `target_…` name that rustc has, such as `target_arch`, is looked for in the arguments of a macro or an attribute
+without a `cfg` around it too. Elsewhere it is a name like any other, and in a string or a comment
+it is nothing. A name that a macro builds, as from `$name`, is not seen.
+
+The unstable `cfg(target(os = "linux"))` is the predicate `target`, and not `target_os`.
+
+### Strings
+
+A `members` rule with [`subject: literals`](/goodbones/architecture-rules/manifest/members/#strings) reads
+every string of a file by its value: a raw one, and one with escapes, as Rust reads it.
+
+- **`code`:** a string of the code, and each string among the tokens of a macro, `macro_rules!` included.
+  `format!("a {b}")` is read as it is written, and each piece of a `concat!` is a string of its own.
+- **`doc`:** a doc comment, a line at a time, or a whole `/** … */`; and `#[doc = "…"]`.
+- **`nameValue`:** the value of another attribute, as `#[deprecated = "…"]`.
+- **`list`:** a string in the arguments of an attribute, as `#[error("…")]` and `#[cfg(feature = "…")]`, and
+  whatever a `cfg_attr` or an `unsafe(…)` holds.
+
+For the last three, `in` is the attribute: `in: error`. For `#[unsafe(link_section = "…")]` it is `link_section`, as
+for `#[link_section = "…"]`, and the kind of the first is `list`. In the tokens of a macro every string is `code`, a doc
+comment too. A byte string, a C string and an ordinary comment are not read. Strings under `#[cfg(test)]` are for
+a rule with `tests: true`.
+
 ## What it cannot see
 
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
 rule judges it:
 
-- the output of a procedural macro, the body of a `macro_rules!`, and macro arguments that are not
-  expressions;
-- whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A test module
-  in a file of its own is read: its path tells it apart;
+- the output of a procedural macro, the paths in the body of a `macro_rules!`, and those in macro
+  arguments that are not expressions. The pattern and the guard of a `matches!` are read;
+- the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
+  `safe fn` in an `extern` block. Its keywords and attributes are read;
+- whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
+  a `surface` rule with `tests: true` does judge the names, keywords, attributes, predicates, modules and implementations there; its imports stay unread. A test module
+  in a file of its own is read: its path tells it apart. A macro in it that cannot be read is a limit too;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
 
+The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
+1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
+that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
+`use` itself is judged.
+
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
-folders gives it.
+folders gives it. To refuse one, write an
+[`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).
 
 `#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
 refuses them.

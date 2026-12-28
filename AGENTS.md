@@ -17,6 +17,8 @@ enforced by one Rust binary, `goodbones`. Its families are the per-file ones (`i
 [ADR 3](docs/adr/0003-a-rust-engine.md) decides the engine, and
 [ADR 4](docs/adr/0004-the-cutover.md) where things live and what it supersedes. Read both before
 touching `crates/`; a change to what they decide is a new ADR.
+[ADR 7](docs/adr/0007-what-a-file-says-and-the-rules-over-it.md) decides the facts and the keys over them:
+read it before adding either.
 
 ## Commands
 
@@ -101,6 +103,9 @@ node beside the reason. The header lists what it cannot hold.
   `described("…", schema)` in its codec.
 - **A pack's resolver** answers `ModuleResolver::stated_target` for `goodbones test` as it would have
   answered `resolve`, and refuses a target it never answers: judged, that one passes whatever the rule.
+- **`plants` are judged by `check`'s own pass** over files held in memory (`goodbones-cli/src/planted.rs`),
+  so whatever a pack or a family reads goes through the `FileSystem` port, or `test` does not see it
+  planted. A family says which of its rules have a say in a planted file, or an `allowed` proves nothing.
 - **A pack says when it could not parse a file** (`Extraction::unparsed`), and only then. `check` fails on
   it, and holds every campaign that reads a parse ([ADR 6](docs/adr/0006-a-file-that-does-not-parse.md)).
   A resolver says it of what it reads by itself, and `unsure` is for what may be valid. A new detector

@@ -45,6 +45,7 @@ mod tests {
     use super::conformance_snapshot_use_case;
     use crate::kernel::ordering::Collation;
     use crate::modules::policy::domain::check::{CampaignsInput, ReportInput};
+    use crate::modules::policy::domain::evaluate::structure::{Read, Texts};
     use crate::modules::policy::domain::report::manifest_identity;
     use crate::modules::policy::use_cases::collect_findings::{
         CollectOptions, collect_findings_use_case,
@@ -60,6 +61,7 @@ mod tests {
             &policy,
             &FileSystemFake::default(),
             &files,
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             fixture::facts_of,
             CollectOptions { graph: true },
         );

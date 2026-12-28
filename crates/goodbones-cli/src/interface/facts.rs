@@ -1,7 +1,9 @@
 //! `facts`' text and `--json` (`facts.command.ts`): what the rules selecting a file are
 //! evaluated against.
 
-use goodbones_core::kernel::facts::{Binding, ExportSite, Limit, MemberSite, MemberSubject};
+use goodbones_core::kernel::facts::{
+    Binding, ExportSite, ItemSite, Limit, MemberSite, MemberSubject, Site,
+};
 use serde::Serialize;
 
 use crate::domain::text::pad_end;
@@ -21,6 +23,11 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
+    /// Keywords, attributes, predicates, strings, names in test code, and every top-level item (ADR 7): only where a pack reads them.
+    #[serde(skip_serializing_if = "<[Site]>::is_empty")]
+    sites: &'f [Site],
+    #[serde(skip_serializing_if = "<[ItemSite]>::is_empty")]
+    items: &'f [ItemSite],
     /// What the pack could not read (ADR 3); only a Rust file has any, so a TypeScript file's
     /// document is unchanged.
     #[serde(skip_serializing_if = "<[Limit]>::is_empty")]
@@ -28,6 +35,103 @@ struct Document<'f> {
     /// Only where it is so.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unparsed: bool,
+}
+
+/// The most characters of a string that the text form writes.
+const SHOWN: usize = 60;
+
+/// The start of a string, on one line. It may hold what should not be pasted, so it is never whole
+/// where it is long.
+fn cut(text: &str) -> String {
+    let mut chars = text.chars();
+    let start: String = chars
+        .by_ref()
+        .take(SHOWN)
+        .flat_map(char::escape_debug)
+        .collect();
+    let rest = chars.count();
+    if rest == 0 {
+        return format!("\"{start}\"");
+    }
+    format!("\"{start}…\" and {rest} more")
+}
+
+/// What only some packs read, each list under its heading, and nothing for one that is empty.
+fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
+    let in_test = |test: bool| if test { ", in test code" } else { "" };
+    let mut out = Vec::new();
+    if !items.is_empty() {
+        out.extend([String::new(), "  items:".to_owned()]);
+        out.extend(items.iter().map(|one| {
+            format!(
+                "    {} {}  ({}{})",
+                pad_end(one.item.as_str(), 9),
+                one.name,
+                one.visibility.map_or("no visibility", |own| own.as_str()),
+                in_test(one.test)
+            )
+        }));
+    }
+    let list = |heading: &str, of: &dyn Fn(&&Site) -> bool, line: &dyn Fn(&Site) -> String| {
+        let mut found = sites.iter().filter(of).map(line).peekable();
+        let is_empty = found.peek().is_none();
+        let heading = [String::new(), format!("  {heading}:")];
+        let heading = heading.into_iter().filter(move |_| !is_empty);
+        heading.chain(found).collect::<Vec<_>>()
+    };
+    let word = |one: &Site| {
+        let kind = one.kind.map_or("no kind", |kind| kind.as_str());
+        format!("    {}  ({kind}{})", one.name, in_test(one.test))
+    };
+    for subject in [
+        MemberSubject::Keywords,
+        MemberSubject::Attributes,
+        MemberSubject::Cfg,
+        MemberSubject::Modules,
+    ] {
+        out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
+    }
+    let of_holder = |one: &Site| {
+        let holder = one.in_.as_deref().unwrap_or("nothing");
+        format!("    {}  (in {holder}{})", one.name, in_test(one.test))
+    };
+    for subject in [MemberSubject::Implementations, MemberSubject::MacroNames] {
+        out.extend(list(
+            subject.as_str(),
+            &|one| one.subject == subject,
+            &of_holder,
+        ));
+    }
+    let is_literal = |one: &&Site| one.subject == MemberSubject::Literals;
+    out.extend(list("literals", &is_literal, &|one| {
+        let kind = one.kind.map_or("no kind", |kind| kind.as_str());
+        let holder = one.in_.as_ref();
+        let holder = holder.map_or_else(String::new, |holder| format!(" in {holder}"));
+        let test = in_test(one.test);
+        format!("    {}  ({kind}{holder}{test})", cut(&one.name))
+    }));
+    let is_name = |one: &&Site| match one.subject {
+        MemberSubject::Members | MemberSubject::Calls => true,
+        MemberSubject::Keywords
+        | MemberSubject::Attributes
+        | MemberSubject::Cfg
+        | MemberSubject::Modules
+        | MemberSubject::Implementations
+        | MemberSubject::MacroNames
+        | MemberSubject::Literals => false,
+    };
+    out.extend(list("in test code", &is_name, &|one| {
+        let holder = one
+            .in_
+            .as_ref()
+            .map_or_else(String::new, |holder| format!("{holder}."));
+        let kind = one.kind.map_or_else(
+            || one.subject.as_str().to_owned(),
+            |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
+        );
+        format!("    {holder}{}  ({kind})", one.name)
+    }));
+    out
 }
 
 pub(crate) fn render(read: &FileFacts, json: bool) -> String {
@@ -46,6 +150,8 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             edges,
             member_sites: &facts.member_sites,
             export_sites: &facts.export_sites,
+            sites: &facts.sites,
+            items: &facts.items,
             limits: &facts.limits,
             unparsed: read.unparsed,
         });
@@ -85,7 +191,7 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             format!(
                 "        {} {}",
                 pad_end(binding.kind.as_str(), 9),
-                binding.symbol
+                binding.whole_path()
             )
         }));
     }
@@ -116,6 +222,7 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             }
         )
     }));
+    out.extend(items_and_tests(&facts.items, &facts.sites));
     if !facts.limits.is_empty() {
         out.push(String::new());
         out.push("  limits:".to_owned());

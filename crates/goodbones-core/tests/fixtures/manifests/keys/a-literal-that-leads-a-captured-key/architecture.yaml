@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/: { layout: open }
+  "src/modules/{module}/": { name: kebab-case, children: { "*.ts": {} } }

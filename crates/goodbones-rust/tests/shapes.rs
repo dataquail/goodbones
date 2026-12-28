@@ -406,7 +406,7 @@ fn a_test_item_inside_a_trait_an_impl_or_an_extern_block_is_skipped() {
         assert!(seen.members.is_empty(), "{source}: {:?}", seen.members);
         assert_eq!(
             seen.limits,
-            ["an item under `#[cfg(test)]` is not read"],
+            ["an item under `#[cfg(test)]` is read only by a rule with `tests: true`"],
             "{source}"
         );
     }
@@ -532,7 +532,10 @@ fn a_module_declared_inside_an_inline_test_module_is_still_an_edge() {
             "crate::tt::tests::inner::deep * -> src/tt/tests/inner/deep.rs"
         ]
     );
-    assert_eq!(seen.limits, ["an item under `#[cfg(test)]` is not read"]);
+    assert_eq!(
+        seen.limits,
+        ["an item under `#[cfg(test)]` is read only by a rule with `tests: true`"]
+    );
 }
 
 /// What one file of package `a` reads as, the rest of the package as given.
@@ -871,7 +874,7 @@ fn cfg_test_gates_whatever_it_is_written_on() {
         assert!(seen.edges.is_empty(), "{source}: {:?}", seen.edges);
         assert_eq!(
             seen.limits,
-            ["code under `#[cfg(test)]` is not read"],
+            ["code under `#[cfg(test)]` is read only by a rule with `tests: true`"],
             "{source}"
         );
         assert!(!seen.members.contains(&"z".to_owned()), "{source}");
@@ -921,13 +924,14 @@ fn a_macro_definition_is_a_limit_naming_it_wherever_it_is_written() {
         &[("src/util.rs", "")],
     );
     assert!(seen.edges.is_empty(), "{:?}", seen.edges);
-    // One per definition, not per arm, and a test's own is the test item it is.
+    // One per definition and not per arm, in test code too.
     let named: Vec<&String> = seen
         .limits
         .iter()
         .filter(|one| one.contains("macro_rules!"))
         .collect();
-    assert_eq!(named.len(), 2, "{:?}", seen.limits);
+    assert_eq!(named.len(), 3, "{:?}", seen.limits);
     assert!(named[0].contains("`macro_rules! one`"));
     assert!(named[1].contains("`macro_rules! two`"));
+    assert!(named[2].contains("`macro_rules! three`"));
 }

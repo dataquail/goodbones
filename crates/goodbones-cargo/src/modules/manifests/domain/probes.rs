@@ -7,7 +7,7 @@ use goodbones_core::modules::manifest::domain::lower::probe_path_of;
 use crate::modules::manifests::domain::allowlist::allowlist_findings;
 use crate::modules::manifests::domain::checks::check_findings;
 use crate::modules::manifests::domain::policy::{
-    Allowlist, CargoPolicy, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
+    Allowlist, CargoPolicy, CfgRule, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
 };
 use crate::modules::manifests::domain::slack::slack_findings;
 use crate::modules::manifests::domain::workspace::{
@@ -133,6 +133,18 @@ fn forbids(rule: &FeatureRule, entry: &NamePattern) -> bool {
         && !allowlist_findings(&[], &[alone], &workspace).is_empty()
 }
 
+/// Whether a `cfg` rule is about some crate: one in the node's own folder, or in one beneath it where
+/// `except` takes that. That a name can meet each entry is known where it is compiled.
+fn reaches_a_crate(rule: &CfgRule) -> bool {
+    let own = &rule.selector.probe;
+    let mut dirs = ["", "/zzprobe", "/zzprobe/zzprobe"].iter();
+    dirs.any(|below| {
+        let dir = format!("{own}{below}");
+        let krate = member(dir.trim_start_matches('/'), Vec::new());
+        rule.select(&krate.dir).is_some()
+    })
+}
+
 /// A member in `dir` that breaks every check there is on one.
 fn broken(dir: &str) -> CargoWorkspace {
     CargoWorkspace {
@@ -232,6 +244,11 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
     }
     for rule in &policy.features {
         if rule.forbid.is_empty() || !rule.forbid.iter().all(|one| forbids(rule, one)) {
+            out.push(rule.place.clone());
+        }
+    }
+    for rule in &policy.cfgs {
+        if rule.forbid.is_empty() || !reaches_a_crate(rule) {
             out.push(rule.place.clone());
         }
     }

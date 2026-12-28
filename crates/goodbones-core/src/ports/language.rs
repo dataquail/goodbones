@@ -45,6 +45,8 @@ pub struct Vocabulary {
     pub subjects: &'static [(MemberSubject, &'static [SiteKind])],
     /// Each keyword the pack looks for, with the kinds one may have.
     pub keywords: &'static [(&'static str, &'static [SiteKind])],
+    /// The names of `cfg` that the pack takes for one wherever a macro is handed them.
+    pub handed_to_macros: &'static [&'static str],
     /// What each kind of declaration can hold, as a `members` rule names both. Empty where the pack
     /// does not tell kinds apart.
     pub holders: &'static [(DeclarationKind, &'static [SiteKind])],
@@ -58,10 +60,21 @@ impl Default for Vocabulary {
         Self {
             subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
             keywords: &[],
+            handed_to_macros: &[],
             holders: &[],
             items: &[],
         }
     }
+}
+
+/// What a name is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameOf {
+    Member,
+    Call,
+    Export,
+    /// The declaration that holds a member.
+    Holder,
 }
 
 /// A language pack. The core and the manifest ask nothing else of one.
@@ -89,6 +102,10 @@ pub trait Language {
     /// What else its extractor can say.
     fn vocabulary(&self) -> Vocabulary {
         Vocabulary::default()
+    }
+    /// Whether its extractor may read such a name. A rule about none that it may could never report.
+    fn may_name(&self, _of: NameOf, _name: &str) -> bool {
+        true
     }
     /// A resolver for the files one scope covers, or the scope refused.
     fn make_resolver(

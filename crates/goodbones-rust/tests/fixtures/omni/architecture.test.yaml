@@ -623,6 +623,77 @@ plants:
         text: "use base64::Engine;\n"
     refused: ["interface-encodes-in-utils"]
 
+  - name: "target-cfg-only-in-runtime, its own probe"
+    plant:
+      - write: crates/database/src/lib.rs
+        text: "#![forbid(unsafe_code)]\n#[cfg(target_arch = \"wasm32\")]\npub fn f() {}\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "real: a target_arch cfg in platform-infra"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: "#[cfg(not(target_arch = \"wasm32\"))]\nfn zz() {}\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "real: a cfg! on target_family in a module test"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/root_ops_test.rs
+        text: "fn zz() -> bool { cfg!(target_family = \"wasm\") }\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "real: the Worker may name a target"
+    plant:
+      - append: crates/platform-worker/src/lib.rs
+        text: "#[cfg(target_arch = \"wasm32\")]\nfn zz() {}\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "real: a comment or string naming target_arch is not a cfg"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "// target_arch\nconst ZZ: &str = \"target_arch\";\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target handed to a macro"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "only!(target_arch = \"wasm32\");\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target in a macro's body"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "macro_rules! m { () => { #[cfg(target_arch = \"wasm32\")] fn f() {} } }\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target handed to an attribute"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "#[only::on(target_arch = \"wasm32\")]\nfn zz() {}\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target that cfg_attr asks for"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "#[cfg_attr(target_arch = \"wasm32\", inline)]\nfn zz() {}\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target in an inline test module"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "#[cfg(test)]\nmod t { #[cfg(target_arch = \"wasm32\")] fn f() {} }\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a target in the xtask"
+    plant:
+      - append: xtask/src/main.rs
+        text: "#[cfg(target_arch = \"wasm32\")]\nfn zz() {}\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - another predicate"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "#[cfg(all(unix, target_pointer_width = \"64\"))]\nfn zz() {}\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a name that begins as a target does"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "fn zz(target_user: u8) { println!(\"{}\", target_user) }\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "allowed here - a plain name, target_arch"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: "fn zz(target_arch: u8) {}\n"
+    allowed: ["target-cfg-only-in-runtime"]
+
   # What is nearest to a refusal of the three, and legal.
   - name: "not omni's - a lint named for unsafe, and a string that says it"
     plant:

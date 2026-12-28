@@ -17,6 +17,7 @@
 //! - **Limits** (`facts --json`'s `limits`) carry a 1-based line and a 1-based column counted in
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
+mod cfgs;
 mod items;
 mod kernel;
 pub mod modules;
@@ -30,8 +31,8 @@ use std::rc::Rc;
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SiteKind};
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
-    Vocabulary,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -258,8 +259,10 @@ const VOCABULARY: Vocabulary = Vocabulary {
             MemberSubject::Attributes,
             &[SiteKind::Inner, SiteKind::Outer],
         ),
+        (MemberSubject::Cfg, &[SiteKind::Predicate, SiteKind::Macro]),
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
+    handed_to_macros: cfgs::TARGETS,
     // An `impl` block's members are of the type it is for, by what this file declares that to be.
     holders: &[
         (
@@ -324,6 +327,19 @@ impl Language for RustLanguage<'_> {
 
     fn vocabulary(&self) -> Vocabulary {
         VOCABULARY
+    }
+
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        let name = match of {
+            NameOf::Call => name.strip_suffix('!').unwrap_or(name),
+            // `pub const _`, and the `*` of a glob.
+            NameOf::Export if matches!(name, "_" | "*") => return true,
+            NameOf::Export | NameOf::Member | NameOf::Holder => name,
+        };
+        let is_first = |one: char| one == '_' || one.is_alphabetic();
+        name != "_"
+            && name.starts_with(is_first)
+            && name.chars().all(|one| one == '_' || one.is_alphanumeric())
     }
 
     fn make_resolver(

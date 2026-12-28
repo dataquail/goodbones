@@ -20,6 +20,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
+use crate::cfgs::{self, Named};
 use crate::items::item_sites;
 use crate::kernel::{LineTable, Position};
 use crate::modules::facts::domain::prelude::{
@@ -138,6 +139,7 @@ struct Reader<'c, 'i> {
 const UNREAD_ATTRIBUTE: &str =
     "the arguments of this attribute do not parse, so the paths in them are not all read";
 
+const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expression, so where the next one begins is a guess";
 const VERBATIM: &str =
     "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
 
@@ -781,7 +783,7 @@ impl Reader<'_, '_> {
             kind: Some(kind),
             test: self.in_test || is_cfg_test(attrs),
         };
-        self.site(site, ident.span());
+        self.site(site, ident.span().start());
     }
 
     fn call(&mut self, name: String, kind: SiteKind, span: proc_macro2::Span) {
@@ -793,7 +795,7 @@ impl Reader<'_, '_> {
             kind: Some(kind),
             test: self.in_test,
         };
-        self.site(site, span);
+        self.site(site, span.start());
     }
 
     fn word(
@@ -802,7 +804,7 @@ impl Reader<'_, '_> {
         name: &str,
         kind: Option<SiteKind>,
         test: bool,
-        span: proc_macro2::Span,
+        start: proc_macro2::LineColumn,
     ) {
         let site = Site {
             subject,
@@ -812,7 +814,7 @@ impl Reader<'_, '_> {
             kind,
             test: self.in_test || test,
         };
-        self.site(site, span);
+        self.site(site, start);
     }
 
     /// A keyword of the syntax tree. In a macro's arguments none is read so: `unsafe` is read there as
@@ -821,7 +823,7 @@ impl Reader<'_, '_> {
         if let Some(span) = span
             && !self.in_macro
         {
-            self.word(MemberSubject::Keywords, name, kind, false, span);
+            self.word(MemberSubject::Keywords, name, kind, false, span.start());
         }
     }
 
@@ -834,6 +836,22 @@ impl Reader<'_, '_> {
         }
     }
 
+    /// Each predicate of a `cfg`. In a macro's arguments they are read as tokens, once, whether or not they
+    /// parse.
+    fn predicates(&mut self, found: Named) {
+        if self.in_macro {
+            return;
+        }
+        if let Some(start) = found.unread {
+            let position = self.lines.position(start);
+            self.limit(UNREAD_ARM.to_owned(), position);
+        }
+        for one in found.predicates {
+            let subject = MemberSubject::Cfg;
+            self.word(subject, &one.name, Some(one.kind), one.test, one.start);
+        }
+    }
+
     /// An attribute as names and words: the paths in it are edges, which `visit_attribute` reads.
     fn attribute(&mut self, attr: &Attribute) {
         let kind = match attr.style {
@@ -843,21 +861,22 @@ impl Reader<'_, '_> {
         let applies = Applies::of(&attr.meta);
         self.applied_names(&applies, kind);
         if !self.in_macro {
-            for (span, test) in applies.unsafes {
+            for (start, test) in applies.unsafes {
                 let kind = Some(SiteKind::Attribute);
-                self.word(MemberSubject::Keywords, "unsafe", kind, test, span);
+                self.word(MemberSubject::Keywords, "unsafe", kind, test, start);
             }
         }
         if applies.unread {
             let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
             self.limit(UNREAD_ATTRIBUTE.to_owned(), position);
         }
+        self.predicates(cfgs::in_attribute(&attr.meta));
     }
 
     fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
         for one in &applies.attributes {
             let subject = MemberSubject::Attributes;
-            self.word(subject, &one.name, Some(kind), one.test, one.span);
+            self.word(subject, &one.name, Some(kind), one.test, one.span.start());
         }
     }
 
@@ -878,12 +897,12 @@ impl Reader<'_, '_> {
         self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
     }
 
-    /// A name in test code is kept apart, and so is a keyword or an attribute, so that what counts
+    /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
     /// `member_sites` counts as it did.
-    fn site(&mut self, site: Site, span: proc_macro2::Span) {
-        let position = self.position_of(span);
+    fn site(&mut self, site: Site, start: proc_macro2::LineColumn) {
+        let position = self.lines.position(start);
         let is_a_word = match site.subject {
-            MemberSubject::Keywords | MemberSubject::Attributes => true,
+            MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {
@@ -1135,6 +1154,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             for body in expansions(&item.mac.tokens) {
                 self.attribute_tokens(&body);
             }
+            self.predicates(cfgs::in_rules(&item.mac.tokens));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -1460,6 +1480,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let read = |me: &mut Self| {
             me.unsafe_tokens(tokens, None);
             me.attribute_tokens(tokens);
+            me.predicates(cfgs::in_code(tokens));
             let mut found = Vec::new();
             async_among(tokens, &mut found);
             for (span, kind) in found {
@@ -1529,6 +1550,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         self.read_path(&mac.path);
         self.unsafe_tokens(&mac.tokens, Some(SiteKind::Macro));
+        self.predicates(cfgs::in_call(mac));
         let names = segments_of(&mac.path);
         let Some(last) = mac.path.segments.last() else {
             return;

@@ -1135,3 +1135,216 @@ tree:
         "{said}"
     );
 }
+
+fn asking(dir: &str, names: &[&str]) -> CargoCrate {
+    CargoCrate {
+        target_predicates: names.iter().map(|one| (*one).to_owned()).collect(),
+        ..krate(dir, "zz", vec![external("serde")])
+    }
+}
+
+const TARGETS: &str = r#"
+tree:
+  "crates/":
+    layout: open
+    cargo:
+      cfg:
+        - { id: one-host, message: Ask the runtime., forbid: ["target_*", windows], except: crates/worker }
+        - { message: Nor here., forbid: [unix], except: ["crates/a/**", "crates/{b,c}"] }
+"#;
+
+#[test]
+fn a_target_table_may_not_ask_for_what_is_forbidden() {
+    let policy = TARGETS.replace(", \"crates/{b,c}\"", "");
+    let found = verdicts(
+        &policy,
+        vec![
+            asking("crates/a", &["target_os", "unix", "feature"]),
+            asking("crates/a/b", &["unix"]),
+            asking("crates/ab", &["unix", "windows"]),
+            asking("crates/worker", &["target_os", "unix"]),
+            asking("crates/worker/x", &["target_os"]),
+            asking("crates/workers", &["target_arch", "target_os"]),
+            asking("xtask", &["target_os"]),
+            CargoCrate {
+                member: false,
+                ..asking("crates/vendored", &["target_os"])
+            },
+        ],
+    );
+    assert_eq!(
+        found,
+        [
+            "one-host crates/a/Cargo.toml cfg(target_os)",
+            "one-host crates/ab/Cargo.toml cfg(windows)",
+            "crates/cargo-cfg-1 crates/ab/Cargo.toml cfg(unix)",
+            "crates/cargo-cfg-1 crates/worker/Cargo.toml cfg(unix)",
+            "one-host crates/workers/Cargo.toml cfg(target_arch)",
+            "one-host crates/workers/Cargo.toml cfg(target_os)",
+        ]
+    );
+    with_policy(&policy, |loaded| {
+        let policy = cargo_of(loaded.unwrap()).unwrap();
+        let said = |file: &str| explain_manifest_use_case(policy, file).unwrap();
+        assert_eq!(
+            said("crates/a/Cargo.toml").conditions,
+            ["no `[target.'cfg(…)']` table that asks for target_*, windows"]
+        );
+        assert_eq!(
+            said("crates/worker/Cargo.toml").rules,
+            [("crates/cargo-cfg-1".to_owned(), "Nor here.".to_owned())]
+        );
+        assert!(explain_manifest_use_case(policy, "xtask/Cargo.toml").is_none());
+    });
+}
+
+#[test]
+fn a_cfg_entry_leaves_the_allowlist_above_it_and_takes_captures() {
+    let policy = r#"
+tree:
+  "crates/{m}/":
+    layout: open
+    cargo: { message: None., external: [] }
+    children:
+      "{tier}/":
+        layout: open
+        cargo:
+          cfg: [{ message: No., forbid: ["{tier}_x"], except: "crates/{m}/{m}" }]
+"#;
+    let found = verdicts(
+        policy,
+        vec![
+            asking("crates/a/b", &["b_x", "a_x"]),
+            asking("crates/a/a", &["a_x"]),
+        ],
+    );
+    assert_eq!(
+        found,
+        [
+            "crates-m/cargo crates/a/b/Cargo.toml serde",
+            "crates-m/cargo crates/a/a/Cargo.toml serde",
+            "crates-m/{tier}/cargo-cfg-0 crates/a/b/Cargo.toml cfg(b_x)",
+        ]
+    );
+}
+
+#[test]
+fn a_cfg_entry_that_can_never_report_is_refused() {
+    let said = |entry: &str| {
+        refusal(&format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    cargo: {{ cfg: [{entry}] }}\n"
+        ))
+    };
+    for (entry, why) in [
+        ("{ message: No., forbid: [] }", "crates/cargo-cfg-0"),
+        (
+            "{ message: No., forbid: [unix, \"a b\"] }",
+            "cfg[0].forbid[1]",
+        ),
+        (
+            "{ message: No., forbid: [unix], except: crates }",
+            "crates/cargo-cfg-0",
+        ),
+        (
+            "{ message: No., forbid: [unix], except: \"crates/**\" }",
+            "crates/cargo-cfg-0",
+        ),
+        (
+            "{ message: No., forbid: [unix], except: \"\" }",
+            "names no path",
+        ),
+        (
+            "{ message: No., forbid: [unix], except: crates/a/Cargo.toml }",
+            "names a file",
+        ),
+        (
+            "{ message: No., forbid: [unix], except: \"{x}\" }",
+            "cargo.cfg[0].except",
+        ),
+        ("{ forbid: [unix] }", "message"),
+    ] {
+        let found = said(entry);
+        assert!(found.contains(why), "{entry}: {found}");
+    }
+    assert!(refusal(TARGETS).contains("brace that is no {capture}"));
+}
+
+#[test]
+fn an_except_is_about_folders_of_crates() {
+    let dirs = ["crates/a", "crates/a/b", "crates/a.old", "crates/ab"];
+    let held = |except: &str| -> Vec<String> {
+        let policy = format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: [unix], except: \"{except}\" }}] }}\n"
+        );
+        let crates = dirs.iter().map(|dir| asking(dir, &["unix"])).collect();
+        let name = |one: &String| one.split('/').skip(2).collect::<Vec<_>>().join("/");
+        verdicts(&policy, crates)
+            .iter()
+            .map(name)
+            .map(|one| one.replace("/Cargo.toml cfg(unix)", ""))
+            .collect()
+    };
+    for except in ["crates/a", "crates/a/", "crates/a/**"] {
+        assert_eq!(held(except), ["a.old", "ab"], "{except}");
+    }
+    assert_eq!(held("crates/a/*"), ["a", "a.old", "ab"]);
+    assert_eq!(held("crates/a.old"), ["a", "a/b", "ab"]);
+    assert!(held("crates/a*").is_empty());
+}
+
+#[test]
+fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write() {
+    let entry = |forbid: &str| {
+        format!(
+            "tree:\n  \"crates/{{m}}/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: ['{forbid}'] }}] }}\n"
+        )
+    };
+    for (forbid, write) in [
+        ("target-os", "Write `target_os`."),
+        ("target.os", "Write `target_os`."),
+        ("cfg(windows)", "Write `windows`."),
+        ("cfg(not(windows))", "Write `windows`."),
+        ("target_os = \"linux\"", "Write `target_os`."),
+        ("r#unix", "Write `unix`."),
+        ("*-*", "Write `*_*`."),
+        ("9x", "around it."),
+        ("é", "around it."),
+        ("[-.]x", "around it."),
+        ("[0-9]*", "around it."),
+        ("target[-.]os", "around it."),
+        ("[^a-zA-Z_]x", "around it."),
+        ("[!0-9]x", "write `[^0-9]x`."),
+        ("[!a-z]*", "write `[^a-z]*`."),
+        ("target-[ao]s", "Write `target_[ao]s`."),
+        ("", "around it."),
+        ("**/unix", "Write `unix`."),
+        ("unix/**", "Write `unix`."),
+        ("**/target-os", "none has one."),
+    ] {
+        let found = refusal(&entry(forbid));
+        assert!(
+            found.contains("cargo.cfg[0].forbid[0]"),
+            "{forbid}: {found}"
+        );
+        assert!(found.contains(write), "{forbid}: {found}");
+        let has_a_hint = |text: &str| text.to_lowercase().contains("write `");
+        assert_eq!(has_a_hint(&found), has_a_hint(write), "{found}");
+    }
+    for live in [
+        "target[-_]os",
+        "[^a-z]*",
+        "[.a]x",
+        "**",
+        "?_x",
+        "{m}_x",
+        "_",
+        "[a-c]b",
+        "true",
+    ] {
+        with_policy(&entry(live), |loaded| {
+            assert!(loaded.is_ok(), "{live}: {:?}", loaded.err());
+        });
+    }
+}

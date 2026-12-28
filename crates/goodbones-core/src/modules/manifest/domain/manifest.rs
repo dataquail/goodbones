@@ -519,15 +519,17 @@ const SITE_KINDS: &[&str] = &[
     "attribute",
     "inner",
     "outer",
+    "predicate",
 ];
 
 /// Every [`MemberSubject`].
-const SUBJECTS: &[&str] = &["members", "calls", "keywords", "attributes"];
+const SUBJECTS: &[&str] = &["members", "calls", "keywords", "attributes", "cfg"];
 
 const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
 what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by \
-its path, such as `tracing::instrument`, and a doc comment as `doc`. Refused for a language that does not \
-have it: Rust alone has the last two.";
+its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` \
+names, such as `target_os` or `feature`, through `not`, `all` and `any`. Refused for a language that does \
+not have it: Rust alone has the last three.";
 
 /// Every [`ItemKind`].
 const ITEM_KINDS: &[&str] = &[
@@ -556,7 +558,8 @@ const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `mem
 `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and \
 `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
 `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
-`kinds`. `attributes` has `inner` (`#![…]`) and `outer`. Refused for a language that does not tell them \
+`kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a \
+`target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. Refused for a language that does not tell them \
 apart.";
 
 const ABOUT_TESTS: &str = "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed \

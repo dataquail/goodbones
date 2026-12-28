@@ -6,6 +6,7 @@ use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
 use goodbones_core::kernel::manifest_path::Segment;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::modules::manifest::domain::filters::Filters;
 use goodbones_core::modules::manifest::domain::manifest::{Describe, ManifestExtension};
 use goodbones_core::modules::manifest::domain::schema::{Field, check, optional};
 use goodbones_core::modules::policy::load::{
@@ -97,6 +98,7 @@ impl PolicyExtension for CargoExtension {
             spec,
             nodes: &nodes,
             aliases: context.config.aliases.as_ref().unwrap_or(&empty),
+            filters: Filters::of(context.config.filters.as_ref()),
             substitutions: context.substitutions,
             policy_file: paths::relative(context.repo_root, context.config_path),
         })

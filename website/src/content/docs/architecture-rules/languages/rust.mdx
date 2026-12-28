@@ -132,6 +132,22 @@ Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a ru
 Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
 not looked at: what follows it is read as any other.
 
+## Predicates
+
+A `members` rule with [`subject: cfg`](/goodbones/architecture-rules/manifest/members/#what-a-cfg-asks)
+reads the predicates of `#[cfg(…)]`, `#[cfg_attr(…)]`, `cfg!(…)` and `cfg_select! { … }`, wherever they are
+written: on any item, statement, field or parameter, in the body of a `macro_rules!`, and in the arguments
+of a macro or an attribute, as in `#[doc(cfg(unix))]`. `r#unix` is `unix`. Among the tokens of a macro,
+`cfg(debug)` outside an attribute is read as a call of a function. So the `unix` of `gate!(cfg(unix))` is not
+seen, even where the macro makes an attribute of it, though a `target_…` name there is. `cfg_attr(…)` is read
+anywhere.
+
+A `target_…` name that rustc has, such as `target_arch`, is looked for in the arguments of a macro or an attribute
+without a `cfg` around it too. Elsewhere it is a name like any other, and in a string or a comment
+it is nothing. A name that a macro builds, as from `$name`, is not seen.
+
+The unstable `cfg(target(os = "linux"))` is the predicate `target`, and not `target_os`.
+
 ## What it cannot see
 
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
@@ -142,7 +158,7 @@ rule judges it:
 - the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
   `safe fn` in an `extern` block. Its keywords and attributes are read;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
-  a `surface` rule with `tests: true` does judge the names, keywords and attributes there; its imports stay unread. A test module
+  a `surface` rule with `tests: true` does judge the names, keywords, attributes and predicates there; its imports stay unread. A test module
   in a file of its own is read: its path tells it apart. A macro in it that cannot be read is a limit too;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that

@@ -31,6 +31,12 @@ children:
           message: "A scope is read off the syntax."
           allow: ["@rust/kernel.rs", "@rust/syntax.rs"]
           external: [syn]
+      "cfgs.rs":
+        message: "The predicates that a `cfg` names, among tokens."
+        imports:
+          message: "A predicate is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
       "items.rs":
         message: "Every top-level item of a file."
         imports:
@@ -75,6 +81,7 @@ children:
                   message: "The reader names the workspace's domain, to tell a crate from a module."
                   allow:
                     - "@core/kernel/**"
+                    - "@rust/cfgs.rs"
                     - "@rust/items.rs"
                     - "@rust/kernel.rs"
                     - "@rust/scope.rs"

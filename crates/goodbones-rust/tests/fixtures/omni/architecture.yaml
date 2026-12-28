@@ -45,6 +45,15 @@ defs:
     match: unsafe
     tests: true
 
+  # Its half over the Cargo.toml files is in `goodbones-cli/tests/fixtures/omni-cargo.yaml`.
+  target-cfg-only-in-runtime:
+    id: target-cfg-only-in-runtime
+    message: "A host difference lives in omni-runtime and omni-workers: with the Worker itself, no crate of this workspace says `cfg(target_arch ..)` in code or a Cargo.toml."
+    subject: cfg
+    match: [target_arch, target_family, target_os, target_env]
+    tests: true
+    except: "crates/platform-worker/**"
+
   # omni's `roots-only` for a command or event handler: the crate roots it may name.
   handler-imports:
     message: "[handler-imports] A handler names its own domain, the kernel, cqrs, the unit of work, its own crate and plain value crates (std, time, uuid, base64, tracing)."
@@ -93,7 +102,7 @@ exports:
 tree:
   "crates/":
     layout: open
-    members: [{ use: no-unsafe-code }]
+    members: [{ use: no-unsafe-code }, { use: target-cfg-only-in-runtime }]
     children:
       "modules/":
         message: "[modules-root] crates/modules/ holds one folder per bounded context, and its README."
@@ -105,7 +114,7 @@ tree:
 
   "xtask/src/":
     layout: open
-    members: [{ use: no-unsafe-code }]
+    members: [{ use: no-unsafe-code }, { use: target-cfg-only-in-runtime }]
 
   # A module is a top-level node because the stray-folder check, which is what refuses
   # `todos/helpers/` and `todos/domain/tests/`, is a top-level node's, and speaks with its message.

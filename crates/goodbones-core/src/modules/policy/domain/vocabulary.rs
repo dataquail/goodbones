@@ -1,11 +1,14 @@
 //! What a rule names that a language it reaches cannot say (ADR 3, ADR 7). Such a rule would pass
 //! whatever the file holds, so it is refused.
 
-use crate::kernel::facts::{DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind};
+use crate::kernel::facts::{
+    BindingKind, DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind,
+};
+use crate::modules::manifest::domain::probe_names::is_built;
 use crate::modules::manifest::domain::rules::{MemberRule, SurfaceRule};
 use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
 use crate::modules::policy::domain::patterns::first_from_match;
-use crate::ports::Language;
+use crate::ports::{Language, NameOf};
 
 /// A kind a rule names that a language it is routed to cannot produce (ADR 3).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,12 +119,15 @@ fn pair_refused(language: &dyn Language, rule: &MemberRule) -> Option<KindRefusa
     })
 }
 
-/// A rule about `keywords` that reports none of this language's in a file, whatever is written there.
-pub(crate) fn keywords_refused(
+/// A rule about `keywords`, or about what macros are handed, that reports nothing whatever is written there.
+pub(crate) fn words_refused(
     language: &dyn Language,
     rule: &CompiledMemberRule,
     file: &str,
 ) -> Option<KindRefusal> {
+    if rule.subject == MemberSubject::Cfg {
+        return handed_refused(language, rule, file);
+    }
     let keywords = language.vocabulary().keywords;
     if rule.subject != MemberSubject::Keywords || keywords.is_empty() {
         return None;
@@ -160,6 +166,112 @@ pub(crate) fn keywords_refused(
             )),
         }
     })
+}
+
+/// A rule about nothing but the names that a macro is handed, and about none that the pack looks for.
+fn handed_refused(
+    language: &dyn Language,
+    rule: &CompiledMemberRule,
+    file: &str,
+) -> Option<KindRefusal> {
+    let names = language.vocabulary().handed_to_macros;
+    let is_of_macros = rule
+        .kinds
+        .as_ref()
+        .is_some_and(|kinds| kinds.iter().all(|one| *one == SiteKind::Macro));
+    if !is_of_macros || names.is_empty() {
+        return None;
+    }
+    let captures = first_from_match(&rule.from, &rule.from_not, file)?;
+    let is_live = names.iter().any(|name| {
+        let site = Said {
+            subject: rule.subject,
+            name,
+            in_: None,
+            declares: None,
+            kind: Some(SiteKind::Macro),
+            test: false,
+        };
+        reports_site(rule, &captures, site)
+    });
+    (!is_live).then(|| KindRefusal {
+        rule: rule.place.clone(),
+        field: "kinds".to_owned(),
+        kind: SiteKind::Macro.as_str().to_owned(),
+        language: language.id().to_owned(),
+        because: Some(format!(
+            "with its `match` and `allow` the rule is about no name that is looked for in the arguments of a macro, which are {}. Leave `kinds` out for a `cfg` anywhere",
+            names.join(", ")
+        )),
+    })
+}
+
+/// What a rule is proved with that the manifest's author did not write, by its field.
+type Proving<'r> = Vec<(&'static str, NameOf, &'r str)>;
+
+/// The names that the globs of a `members` rule were found to take. One with `kinds` is held to the
+/// names of those where it is lowered.
+pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
+    if rule.probe.source.is_some() {
+        return Vec::new();
+    }
+    let of = match rule.subject {
+        MemberSubject::Members => NameOf::Member,
+        MemberSubject::Calls => NameOf::Call,
+        MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => {
+            return Vec::new();
+        }
+    };
+    let name = (rule.match_.is_some() && rule.kinds.is_none()).then_some((
+        "match",
+        of,
+        rule.probe.name.as_str(),
+    ));
+    let holder = rule.probe.in_.as_deref();
+    let holder = holder.map(|one| ("in", NameOf::Holder, one));
+    name.into_iter().chain(holder).collect()
+}
+
+/// The same of a `surface` rule over the exports.
+pub(crate) fn names_of_export(rule: &SurfaceRule) -> Proving<'_> {
+    if rule.match_.is_none() || rule.convention.is_some() || rule.about.is_some() {
+        return Vec::new();
+    }
+    let site = rule.probe.sites.iter().flatten().next();
+    let site = site.filter(|one| one.kind == BindingKind::Named);
+    site.map(|one| ("match", NameOf::Export, one.name.as_str()))
+        .into_iter()
+        .collect()
+}
+
+/// A name that none of the languages may have, so that the rule could never report.
+pub(crate) fn names_refused(
+    languages: &[&dyn Language],
+    place: &str,
+    names: &Proving<'_>,
+) -> Vec<KindRefusal> {
+    let may = |of: NameOf, name: &str| languages.iter().any(|one| one.may_name(of, name));
+    let is_dead = |of: NameOf, name: &str| !is_built(name) && !may(of, name);
+    let dead = names.iter().filter(|(_, of, name)| is_dead(*of, name));
+    dead.map(|(field, of, name)| {
+        let what = match of {
+            NameOf::Member => "member",
+            NameOf::Call => "call",
+            NameOf::Export => "export",
+            NameOf::Holder => "declaration",
+        };
+        let last = name.rsplit('/').next().filter(|one| may(*of, one));
+        let write = last.map_or_else(String::new, |one| format!(". Write `{one}`"));
+        let ids: Vec<&str> = languages.iter().map(|one| one.id()).collect();
+        KindRefusal {
+            rule: place.to_owned(),
+            field: (*field).to_owned(),
+            kind: (*name).to_owned(),
+            language: ids.join(" and "),
+            because: Some(format!("no {what} has such a name{write}")),
+        }
+    })
+    .collect()
 }
 
 /// The `items`, `itemsNot` and `visibility` of a `surface` rule that this language does not have, or

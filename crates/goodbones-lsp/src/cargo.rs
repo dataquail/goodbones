@@ -7,6 +7,7 @@ use goodbones_cargo::{
 };
 use goodbones_rust::WorkspaceIndex;
 use goodbones_rust::modules::workspace::domain::cargo_manifest::DependencyKind;
+use goodbones_rust::modules::workspace::domain::platform::predicates_of;
 use goodbones_rust::modules::workspace::domain::workspace_index::{
     Crate, Dependency, DependencyTarget,
 };
@@ -52,6 +53,7 @@ fn crate_of(index: &WorkspaceIndex, one: &Crate) -> CargoCrate {
         package: one.package.clone(),
         member: one.workspace_member,
         lints_workspace: one.lints_workspace,
+        target_predicates: one.target_predicates.clone(),
         features: one.features.clone(),
         roots: targets.chain(outside).collect(),
         dependencies: one
@@ -91,10 +93,78 @@ fn renames(line: &str, name: &str) -> bool {
         .any(|one| packed.contains(one.as_str()))
 }
 
-/// Where a `Cargo.toml` says what a finding is about: each entry taking the dependency the
-/// subject names (`serde`, or `serde/derive` for a feature of it), else the package's name when it
-/// is the subject. Nothing for a finding about the manifest as a whole.
+/// The parts of the dotted key that a text begins with, without their quotes: up to a `]`, a `=` or the end.
+fn dotted_key(text: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut quote = None;
+    let mut chars = text.chars();
+    while let Some(one) = chars.next() {
+        let of_part = match (quote, one) {
+            (Some('"'), '\\') => chars.next(),
+            (Some(open), _) if open == one => {
+                quote = None;
+                None
+            }
+            (Some(_), _) => Some(one),
+            (None, '"' | '\'') => {
+                quote = Some(one);
+                None
+            }
+            (None, '.') => {
+                parts.push(String::new());
+                None
+            }
+            (None, ']' | '=') => break,
+            (None, _) => (!one.is_whitespace()).then_some(one),
+        };
+        if let Some(last) = parts.last_mut() {
+            last.extend(of_part);
+        }
+    }
+    parts
+}
+
+/// The keys of the `target` tables whose `cfg` names a predicate, each on a line of its own.
+fn target_spots(text: &str, predicate: &str) -> Vec<Span> {
+    let mut out = Vec::new();
+    let mut table: Vec<String> = Vec::new();
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at + line.len() - line.trim_start().len();
+        at += line.len();
+        let line = line.trim();
+        let key = if let Some(header) = line.strip_prefix('[') {
+            table = dotted_key(header);
+            table.clone()
+        } else {
+            table.iter().cloned().chain(dotted_key(line)).collect()
+        };
+        // Beneath the header that has the key, a line says nothing of its own.
+        let is_stated_here = line.starts_with('[') || table.len() < 2;
+        let asks = match key.as_slice() {
+            [target, platform, ..] if target == "target" && is_stated_here => {
+                predicates_of(platform).is_ok_and(|names| names.iter().any(|one| one == predicate))
+            }
+            _ => false,
+        };
+        if asks {
+            out.push(Span {
+                start,
+                end: start + line.len(),
+            });
+        }
+    }
+    out
+}
+
+/// Where a `Cargo.toml` says what a finding is about: each `target` table for a `cfg(…)`, each entry
+/// taking the dependency the subject names (`serde`, or `serde/derive` for a feature of it), else the
+/// package's name when it is the subject. Nothing for a finding about the manifest as a whole.
 pub(crate) fn spots(text: &str, subject: Option<&str>) -> Vec<Span> {
+    let asked = subject.and_then(|one| one.strip_prefix("cfg(")?.strip_suffix(')'));
+    if let Some(predicate) = asked {
+        return target_spots(text, predicate);
+    }
     let Some(name) = subject
         .and_then(|one| one.split('/').next())
         .filter(|one| !one.is_empty())
@@ -195,5 +265,34 @@ package = "renamed"
         assert_eq!(said(Some("app")), ["name"]);
         assert!(said(Some("../out/main.rs")).is_empty());
         assert!(said(None).is_empty());
+        assert_eq!(
+            said(Some("cfg(unix)")),
+            ["[target.'cfg(unix)'.dependencies.libc]"]
+        );
+    }
+
+    #[test]
+    fn a_predicate_is_found_in_the_keys_of_target_tables() {
+        let text = r#"[target.'cfg(all(unix, feature = "windows"))'.dependencies]
+unix = "1"
+[target."cfg(target_os = \"x\")"]
+[target]
+'cfg(not(unix))' = {}
+[package.metadata]
+a = 'cfg(unix)'
+[target.'cfg(feature = "a")'.dependencies.unix]
+["target".'cfg(unix)'.dependencies]
+b = { cfg = 'cfg(unix)' }
+"#;
+        let lines = |subject: &str| -> Vec<usize> {
+            let spans = spots(text, Some(subject));
+            let line_of = |at: usize| text.get(..at).unwrap().matches('\n').count();
+            spans.iter().map(|span| line_of(span.start)).collect()
+        };
+        assert_eq!(lines("cfg(unix)"), [0, 4, 8]);
+        assert_eq!(lines("cfg(feature)"), [0, 7]);
+        assert_eq!(lines("cfg(target_os)"), [2]);
+        assert!(lines("cfg(windows)").is_empty());
+        assert!(lines("cfg(x)").is_empty());
     }
 }

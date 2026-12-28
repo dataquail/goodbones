@@ -85,6 +85,8 @@ pub enum MemberSubject {
     Keywords,
     /// An attribute, by its path.
     Attributes,
+    /// A predicate of conditional compilation, by its name.
+    Cfg,
 }
 
 impl MemberSubject {
@@ -95,6 +97,7 @@ impl MemberSubject {
             Self::Calls => "calls",
             Self::Keywords => "keywords",
             Self::Attributes => "attributes",
+            Self::Cfg => "cfg",
         }
     }
 }
@@ -112,7 +115,7 @@ pub enum SiteKind {
     Method,
     /// `a::f()`.
     Path,
-    /// A call of one, or a keyword among the tokens of one.
+    /// A call of one, or a keyword or a predicate among the tokens of one.
     Macro,
     Block,
     Closure,
@@ -126,6 +129,8 @@ pub enum SiteKind {
     Inner,
     /// `#[…]`, about what follows it.
     Outer,
+    /// A name that a `cfg` asks for.
+    Predicate,
 }
 
 impl SiteKind {
@@ -147,6 +152,7 @@ impl SiteKind {
             Self::Attribute => "attribute",
             Self::Inner => "inner",
             Self::Outer => "outer",
+            Self::Predicate => "predicate",
         }
     }
 }
@@ -266,7 +272,7 @@ pub struct MemberSite {
 }
 
 /// One name of a file that `member_sites` leaves out, since what counts those would count it: one
-/// in test code, and every keyword and attribute.
+/// in test code, and every keyword, attribute and predicate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub subject: MemberSubject,

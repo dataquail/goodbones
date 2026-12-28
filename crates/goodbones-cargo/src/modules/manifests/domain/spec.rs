@@ -62,17 +62,22 @@ pub struct NodeSpec {
     /// Dependency, then the features it may come in through.
     pub optional: Option<IndexMap<String, Vec<String>>>,
     pub features: Option<Vec<FeatureSpec>>,
+    pub cfg: Option<Vec<CfgSpec>>,
     pub reset: Option<bool>,
 }
 
 impl NodeSpec {
     /// Whether the node is an allowlist, which any `cargo` is, `{}` included, but for one that
-    /// only forbids `features`, with a `message` or without: that leaves its ancestor's in force.
+    /// only forbids `features` or a `cfg`, with a `message` or without: that leaves its ancestor's in
+    /// force.
     pub fn states_allowlist(&self) -> bool {
-        self.features.as_ref().is_none_or(Vec::is_empty)
+        let forbids_features = self.features.as_ref().is_some_and(|one| !one.is_empty());
+        let forbids_cfg = self.cfg.as_ref().is_some_and(|one| !one.is_empty());
+        !(forbids_features || forbids_cfg)
             || *self
                 != Self {
                     features: self.features.clone(),
+                    cfg: self.cfg.clone(),
                     message: self.message.clone(),
                     ..Self::default()
                 }
@@ -87,8 +92,28 @@ pub struct FeatureSpec {
     pub message: Option<String>,
 }
 
+/// Predicates that the `[target.'cfg(…)']` tables of a crate may not name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CfgSpec {
+    pub id: Option<String>,
+    pub forbid: Vec<String>,
+    /// Globs over the crates' folders, from the repository's root.
+    pub except: Option<Globs>,
+    pub message: String,
+}
+
 fn strings() -> Schema {
     Schema::Array(Box::new(Schema::String))
+}
+
+fn cfg() -> Schema {
+    let globs = Schema::Union(vec![Schema::String, strings()]);
+    Schema::Struct(vec![
+        id_field(),
+        required("forbid", described(ABOUT_CFG_FORBID, strings())),
+        optional("except", described(ABOUT_CFG_EXCEPT, globs)),
+        required("message", Schema::String),
+    ])
 }
 
 fn check() -> Schema {
@@ -104,10 +129,17 @@ fn scoped_check() -> Schema {
     ])
 }
 
+const ABOUT_CFG: &str = "The predicates that no `[target.'cfg(…)']` table of these crates may name, \
+whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.";
+const ABOUT_CFG_FORBID: &str =
+    "The names of predicates, as globs: `target_os`, `target_*`, `unix`.";
+const ABOUT_CFG_EXCEPT: &str = "The crates the rule is not about, by folder, as globs from the \
+repository's root: `crates/worker` is the crate there and any beneath it.";
+
 /// What an editor shows for the top-level `cargo`.
 const ABOUT: &str = "What the workspace's Cargo.toml files may say, as a whole.";
 /// What it shows for a tree node's.
-const ABOUT_NODE: &str = "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.";
+const ABOUT_NODE: &str = "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, the features it may turn on, and the platforms its tables may ask for.";
 
 /// The top-level `cargo`.
 pub fn cargo_schema() -> Schema {
@@ -156,6 +188,7 @@ pub fn cargo_node_schema() -> Schema {
                 optional("message", Schema::String),
             ]))),
         ),
+        optional("cfg", described(ABOUT_CFG, Schema::Array(Box::new(cfg())))),
         optional("reset", Schema::Boolean),
     ]);
     described(ABOUT_NODE, schema)

@@ -3414,17 +3414,18 @@
                             ]
                           },
                           "subject": {
-                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. Refused for a language that does not have it: Rust alone has the last two.",
+                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. Refused for a language that does not have it: Rust alone has the last three.",
                             "type": "string",
                             "enum": [
                               "members",
                               "calls",
                               "keywords",
-                              "attributes"
+                              "attributes",
+                              "cfg"
                             ]
                           },
                           "kinds": {
-                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. Refused for a language that does not tell them apart.",
+                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. Refused for a language that does not tell them apart.",
                             "anyOf": [
                               {
                                 "$ref": "#/$defs/Include"
@@ -3448,7 +3449,8 @@
                                     "extern",
                                     "attribute",
                                     "inner",
-                                    "outer"
+                                    "outer",
+                                    "predicate"
                                   ]
                                 },
                                 "minItems": 1
@@ -4082,7 +4084,7 @@
               }
             },
             "cargo": {
-              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.",
+              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, the features it may turn on, and the platforms its tables may ask for.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Use"
@@ -4232,6 +4234,80 @@
                                 "required": [
                                   "dependency",
                                   "forbid"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "cfg": {
+                      "description": "The predicates that no `[target.'cfg(…)']` table of these crates may name, whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Include"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                                  },
+                                  "forbid": {
+                                    "description": "The names of predicates, as globs: `target_os`, `target_*`, `unix`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "except": {
+                                    "description": "The crates the rule is not about, by folder, as globs from the repository's root: `crates/worker` is the crate there and any beneath it.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "forbid",
+                                  "message"
                                 ],
                                 "additionalProperties": false
                               }

@@ -287,11 +287,30 @@ describe("the end state of a campaign", () => {
       rust.scope,
       { subject: "keywords", kinds: ["macro"], match: "async" },
     ],
+    ["a predicate over TypeScript", typescript.scope, { subject: "cfg", match: "unix" }],
+    [
+      "a predicate that no macro is searched for",
+      rust.scope,
+      { subject: "cfg", kinds: ["macro"], match: "unix" },
+    ],
   ])("is refused for %s, as the tree is", (_, scope, entry) => {
     const file = scope === rust.scope ? "src/one/mod.rs" : "src/one/a.ts";
     const { code, stderr } = over(scope, file, "", entry);
     expect(stderr).toContain("cannot produce");
     expect(code).not.toBe(0);
+  });
+
+  it("is refused for a pattern that no predicate meets, with the form to write", () => {
+    const entry = { subject: "cfg", match: "target-os" };
+    const { code, stderr } = over(rust.scope, "src/one/mod.rs", "", entry);
+    expect(stderr).toContain("Write `target_os`.");
+    expect(code).not.toBe(0);
+  });
+
+  it("judges a predicate", () => {
+    const entry = { subject: "cfg", match: "unix" };
+    const { stdout } = over(rust.scope, "src/one/mod.rs", "#[cfg(unix)]\nfn f() {}\n", entry);
+    expect(stdout).toContain('"unix"');
   });
 
   it("judges a keyword", () => {

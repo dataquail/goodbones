@@ -13,7 +13,9 @@ mod svelte;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
-use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
+use goodbones_core::ports::{
+    ExportFix, FactExtractor, Language, ModuleResolver, NameOf, ResolveScope,
+};
 
 pub use extract::{
     EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
@@ -110,6 +112,20 @@ impl Language for TypescriptLanguage {
 
     fn declaration_kinds(&self) -> &[DeclarationKind] {
         &DeclarationKind::ALL
+    }
+
+    // `"/users/{id}": User` is a member, and `export { a as "b/c" }` an export.
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        let is_first = |one: char| matches!(one, '_' | '$') || one.is_alphabetic();
+        match of {
+            NameOf::Member | NameOf::Export => true,
+            NameOf::Call | NameOf::Holder => {
+                name.starts_with(is_first)
+                    && name
+                        .chars()
+                        .all(|one| is_first(one) || one.is_alphanumeric())
+            }
+        }
     }
 
     fn make_resolver(

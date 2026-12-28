@@ -32,7 +32,7 @@ type UserRepositoryShape = {
 | Field      | Meaning                                                                                                           |
 | ---------- | ----------------------------------------------------------------------------------------------------------------- |
 | `message`  | Why. `{name}` is replaced with the offending name. Required.                                                      |
-| `subject`  | `members` (declared names), `calls` (called names), `keywords` or `attributes`. Required.                         |
+| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes` or `cfg`. Required.                  |
 | `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                   |
 | `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips. |
 | `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                              |
@@ -86,6 +86,7 @@ of kind `macro` is named `panic!`, not `panic`.
 | `members`    | `function`, `field`, `type`, `constant`                                                                                                                                   |
 | `calls`      | `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`), `macro`                                                                                                        |
 | `keywords`   | `function`, `block`, `closure`, `impl`, `trait`, `extern` (an `extern` block), `type` (an `unsafe fn()` type), `attribute` (in its arguments), `macro` (among its tokens) |
+| `cfg`        | `predicate`, `macro` (a `target_…` name that a macro is handed outside a `cfg`)                                                                                           |
 | `attributes` | `inner` (`#![allow(…)]`), `outer` (`#[allow(…)]`)                                                                                                                         |
 
 ```yaml
@@ -125,6 +126,33 @@ A rule against every `unsafe` states no `kinds`. An `unsafe` in a place that has
 is looked for, is on the page of the language. `in` and `declares` are about a declaration that holds the
 name, so an entry about either subject takes neither. One whose `match`, `allow` and `kinds` leave no
 keyword to report is refused too, and so is a pattern that no attribute goes by, such as `allow(dead_code)`.
+
+## What a `cfg` asks
+
+`subject: cfg` is about each predicate that conditional compilation names: `target_os`, `unix`, `feature`,
+`test`. `not`, `all` and `any` join predicates and are none, so what is in them is reported and they are not.
+Only Rust has it.
+
+```yaml
+"crates/":
+  members:
+    - message: "`{name}` is a host difference, which the runtime crate hides."
+      subject: cfg
+      match: [target_arch, target_family, target_os, target_env, unix, windows]
+      tests: true
+      except: "crates/runtime/**"
+```
+
+- **The name is judged, and not its value:** `target_os = "linux"` is `target_os`.
+- **Leave `kinds` out.** A macro can put what it is handed in a `cfg`, as `only!(target_arch = "wasm32")`
+  may, so each `target_…` name of rustc's is also looked for in the arguments of a macro or an attribute, and has the kind `macro` there.
+  `kinds: [predicate]` passes over those, and only a rule without `kinds` holds everything.
+- **A pattern that no name can meet is refused,** with the form to write: `target_os` for `target-os` or for
+  `cfg(target_os = "linux")`. `in` and `declares` are refused too, as for a keyword.
+
+The tables of a `Cargo.toml` are held by [`cargo.cfg`](/goodbones/architecture-rules/manifest/cargo/#target-tables).
+[Where a `cfg` is read](/goodbones/architecture-rules/languages/rust/#predicates) is on the page of the
+language.
 
 ## Files
 

@@ -9,7 +9,16 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::{name_filled, path_selected};
+use crate::modules::manifest::domain::probe::{name_filled, path_selected, word_selected};
+
+const ADDED: &str = "ZzProbe";
+
+/// Whether a name was built by adding to what the glob says, which a glob with an open end takes. One of
+/// several has a number after it.
+pub(crate) fn is_built(name: &str) -> bool {
+    name.trim_end_matches(|one: char| one.is_ascii_digit())
+        .ends_with(ADDED)
+}
 
 /// A name after a glob: a character class stands for its first character, and `*`s go.
 fn name_built_on(glob: &str) -> String {
@@ -41,7 +50,7 @@ fn name_built_on(glob: &str) -> String {
         out.push(one);
         at += 1;
     }
-    format!("{}ZzProbe", out.replace('*', ""))
+    format!("{}{ADDED}", out.replace('*', ""))
 }
 
 /// What the captures of a node hold in the path of its probe.
@@ -98,9 +107,24 @@ impl<'f> ProbeValues<'f> {
         if self.selects(&glob, &built)? {
             return Ok(built);
         }
+        // One that a language may have, where there is one.
+        if let Some(word) = word_selected(&glob)
+            && self.selects(&glob, &word)?
+        {
+            return Ok(word);
+        }
         // A class that does not compile fills nothing, and is refused where its rule is compiled.
         let filled = path_selected(&glob, 0, None).ok().flatten();
-        Ok(filled.unwrap_or(built))
+        if let Some(filled) = filled {
+            return Ok(filled);
+        }
+        // A class of nothing but what is beyond ASCII, which is tried with none of it.
+        let bare = built.strip_suffix(ADDED).unwrap_or(&built);
+        Ok(if self.selects(&glob, bare)? {
+            bare.to_owned()
+        } else {
+            built
+        })
     }
 
     /// A name after a glob, as [`name_filled`] makes one. A class that does not compile fills
@@ -291,5 +315,7 @@ mod tests {
         assert_eq!(name_for("{s}_*"), "be_ta_ZzProbe");
         assert_eq!(name_for("{s|pascal}Root"), "BeTaRoot");
         assert_eq!(name_for("{m}2"), "alpha2");
+        assert_eq!(name_for("[é]"), "é");
+        assert_eq!(name_for("[éa]x"), "ax");
     }
 }

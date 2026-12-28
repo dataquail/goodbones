@@ -172,8 +172,9 @@ jobs:
       - name: Build the page
         run: pnpm run build:page
 
+      # The omni tests are the slowest, and the page changes nothing they read: `rust` runs them.
       - name: Check the bin that carries it
-        run: pnpm run check:rust:page
+        run: pnpm run check:rust:page -- --skip omni_
 
   # The end-to-end suite: generated repositories run through the release build of the Rust bin.
   # Its cache is its own, since no other job builds the release profile.

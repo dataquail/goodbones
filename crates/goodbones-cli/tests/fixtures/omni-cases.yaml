@@ -148,7 +148,7 @@ rules:
   base64-only-where-secrets-are-minted: stated
   interface-encodes-in-utils: stated
   no-cross-schema-sql: "#360: a rule over string literals"
-  messages-belong-to-a-group: "#359: a name that has to be listed in another file"
+  messages-belong-to-a-group: stated
 
 # The cases of `table()`, over the fixture workspace.
 cases:

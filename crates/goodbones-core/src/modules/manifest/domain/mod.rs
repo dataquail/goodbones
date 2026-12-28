@@ -10,6 +10,7 @@ pub mod infer;
 pub mod json_schema;
 pub(crate) mod kind_names;
 pub mod lines;
+pub mod listed;
 pub mod lower;
 pub mod manifest;
 pub mod pattern;

@@ -23,6 +23,8 @@ mod host;
 mod infrastructure;
 mod interface;
 #[cfg(test)]
+mod listed_in_tests;
+#[cfg(test)]
 mod omni_tests;
 #[cfg(test)]
 mod orphan_tests;

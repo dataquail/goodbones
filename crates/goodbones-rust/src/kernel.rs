@@ -51,26 +51,44 @@ impl Position {
 }
 
 /// Converts proc-macro2's positions (1-based line, 0-based column in chars) to [`Position`]s,
-/// which needs the line's text to count UTF-16 units.
+/// which needs to know the characters of the line that are two UTF-16 units. A file may be one line
+/// with a name at every few characters, so a line is counted once and not for each position in it.
 #[derive(Debug, Clone)]
 pub struct LineTable {
-    lines: Vec<String>,
+    lines: Vec<Line>,
+}
+
+#[derive(Debug, Clone)]
+struct Line {
+    /// In characters.
+    length: usize,
+    /// The characters of two units, by their place in the line.
+    wide: Vec<usize>,
 }
 
 impl LineTable {
     pub fn new(text: &str) -> Self {
         Self {
-            lines: text.split('\n').map(ToOwned::to_owned).collect(),
+            lines: text
+                .split('\n')
+                .map(|line| Line {
+                    length: line.chars().count(),
+                    wide: line
+                        .chars()
+                        .enumerate()
+                        .filter(|(_, one)| one.len_utf16() > 1)
+                        .map(|(at, _)| at)
+                        .collect(),
+                })
+                .collect(),
         }
     }
 
     pub fn position(&self, start: proc_macro2::LineColumn) -> Position {
         let line = start.line.max(1);
-        let units: usize = self.lines.get(line - 1).map_or(start.column, |text| {
-            text.chars()
-                .take(start.column)
-                .map(char::len_utf16)
-                .sum::<usize>()
+        let units = self.lines.get(line - 1).map_or(start.column, |line| {
+            let before = start.column.min(line.length);
+            before + line.wide.partition_point(|at| *at < before)
         });
         Position {
             line: u32::try_from(line).unwrap_or(u32::MAX),
@@ -81,7 +99,25 @@ impl LineTable {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, is_under, join, parent};
+    use super::{LineTable, inside, is_under, join, parent};
+
+    #[test]
+    fn a_column_counts_utf_16_units() {
+        let lines = LineTable::new("ab\na\u{1f600}é\u{1f600}b\n");
+        for (line, column, expected) in [
+            (1, 0, (1, 1)),
+            (1, 9, (1, 3)),
+            (2, 1, (2, 2)),
+            (2, 2, (2, 4)),
+            (2, 3, (2, 5)),
+            (2, 4, (2, 7)),
+            (2, 5, (2, 8)),
+            (9, 4, (9, 5)),
+        ] {
+            let at = lines.position(proc_macro2::LineColumn { line, column });
+            assert_eq!((at.line, at.column), expected);
+        }
+    }
 
     #[test]
     fn it_does_path_arithmetic_from_the_empty_root() {

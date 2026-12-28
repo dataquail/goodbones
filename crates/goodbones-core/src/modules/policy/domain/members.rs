@@ -1,9 +1,14 @@
 //! The `members` family, compiled. Evaluation over a walked tree is #166's.
 
 use crate::kernel::errors::PatternInvalid;
-use crate::kernel::facts::{DeclarationKind, MemberSite, MemberSubject, Site, SiteKind};
+use crate::kernel::facts::{
+    DeclarationKind, MemberSite, MemberSubject, Site, SiteKind, SourceFacts,
+};
 use crate::kernel::js_regex::JsRegex;
-use crate::modules::manifest::domain::rules::{MemberProbe, MemberRule};
+use crate::kernel::paths::normalize;
+use crate::modules::manifest::domain::glob::CaptureIndex;
+use crate::modules::manifest::domain::requires::fill_filtered;
+use crate::modules::manifest::domain::rules::{Listing, MemberProbe, MemberRule};
 use crate::modules::policy::domain::patterns::{
     Captures, Pattern, compile_filled, compile_patterns, first_from_match, matches_any,
 };
@@ -30,7 +35,65 @@ pub struct CompiledMemberRule {
     pub match_: Vec<Pattern>,
     pub match_not: Vec<Pattern>,
     pub allow: Vec<Pattern>,
+    /// The file that has to list each name, where the rule asks that of one.
+    pub listed_in: Option<CompiledListing>,
     pub probe: MemberProbe,
+}
+
+/// What a type without a name goes by.
+const NAMELESS: &str = "_";
+
+/// Which file lists the names of a rule, and which of its names are the list.
+#[derive(Debug, Clone)]
+pub struct CompiledListing {
+    file: String,
+    captures: CaptureIndex,
+    pub subject: MemberSubject,
+    in_: Vec<Pattern>,
+}
+
+impl CompiledListing {
+    /// The file that lists the names of one that the rule selects by these captures.
+    pub fn file(&self, held: &[Option<String>]) -> String {
+        let value = |name: &str| held.get(*self.captures.get(name)?).cloned().flatten();
+        normalize(&fill_filtered(&self.file, &value))
+    }
+
+    /// Whether which file it is depends on the one that is judged.
+    pub fn is_by_a_capture(&self) -> bool {
+        !self.captures.is_empty()
+    }
+
+    /// Whether the ending of the file does, or a part of it. A value may hold a dot, so the ending is
+    /// known only where one is written after the last capture, or that is a folder's.
+    pub fn ends_by_a_capture(&self) -> bool {
+        let after = self.file.rsplit_once('}').map(|(_, after)| after);
+        after.is_some_and(|after| !after.contains(['.', '/']))
+    }
+
+    /// Whether a site of that file is of the list. A type without a name is none.
+    pub fn takes(&self, held: &[Option<String>], site: Said<'_>) -> bool {
+        self.subject == site.subject
+            && !site.is_nameless()
+            && (self.in_.is_empty()
+                || site
+                    .in_
+                    .is_some_and(|inside| matches_any(&self.in_, held, inside)))
+    }
+
+    /// The patterns that `in` is, filled with the captures: with the file they tell one list from another.
+    pub fn holders(&self, held: &[Option<String>]) -> Vec<String> {
+        self.in_.iter().map(|one| one.filled(held)).collect()
+    }
+}
+
+fn compile_listing(rule: &MemberRule, one: &Listing) -> Result<CompiledListing, PatternInvalid> {
+    Ok(CompiledListing {
+        file: one.file.clone(),
+        captures: one.captures.clone(),
+        subject: one.subject,
+        in_: compile_filled(&rule.name, "listedIn.in", one.in_.as_ref())?,
+    })
 }
 
 pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, PatternInvalid> {
@@ -50,6 +113,11 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
         match_: compile_filled(&rule.name, "match", rule.match_.as_ref())?,
         match_not: compile_filled(&rule.name, "matchNot", rule.match_not.as_ref())?,
         allow: compile_filled(&rule.name, "allow", rule.allow.as_ref())?,
+        listed_in: rule
+            .listed_in
+            .as_ref()
+            .map(|one| compile_listing(rule, one))
+            .transpose()?,
         probe: rule.probe.clone(),
     })
 }
@@ -69,6 +137,14 @@ pub struct Said<'f> {
     pub declares: Option<DeclarationKind>,
     pub kind: Option<SiteKind>,
     pub test: bool,
+}
+
+impl Said<'_> {
+    /// Whether it is a type that has no name, as a tuple. The `_` it goes by tells it from no other,
+    /// so no list has it.
+    pub fn is_nameless(&self) -> bool {
+        self.subject == MemberSubject::Implementations && self.name == NAMELESS
+    }
 }
 
 impl<'f> From<&'f MemberSite> for Said<'f> {
@@ -95,6 +171,29 @@ impl<'f> From<&'f Site> for Said<'f> {
             test: site.test,
         }
     }
+}
+
+/// The files that have to list the names of a file, each once.
+pub fn lists_of(rules: &[CompiledMemberRule], file: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for rule in rules {
+        let Some(listing) = &rule.listed_in else {
+            continue;
+        };
+        if let Some(captures) = first_from_match(&rule.from, &rule.from_not, file) {
+            let list = listing.file(&captures);
+            if !out.contains(&list) {
+                out.push(list);
+            }
+        }
+    }
+    out
+}
+
+/// Every name of a file, from both lists of its facts.
+pub fn said_in(facts: &SourceFacts) -> impl Iterator<Item = Said<'_>> {
+    let sites = facts.sites.iter().map(Said::from);
+    facts.member_sites.iter().map(Said::from).chain(sites)
 }
 
 /// Whether the rule speaks of this site, in a file it selects by these captures.
@@ -125,7 +224,7 @@ pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: Sai
     rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, site.name)
 }
 
-/// Whether the rule reports this site.
+/// Whether the rule reports this site, of one that has a list if that does not name it.
 pub fn reports_site(
     rule: &CompiledMemberRule,
     captures: &[Option<String>],
@@ -145,31 +244,41 @@ pub fn member_rules_failing_their_probe<'r>(
             else {
                 return true;
             };
-            let sites = match &rule.probe.source {
-                None => vec![Site {
-                    subject: rule.subject,
-                    name: rule.probe.name.clone(),
-                    in_: rule.probe.in_.clone(),
-                    declares: rule.probe.declares.or_else(|| {
-                        rule.declares
-                            .as_ref()
-                            .and_then(|list| list.first().copied())
-                    }),
-                    kind: rule.probe.kind,
-                    test: false,
-                }],
+            // Its list is empty, unless it is the file of the probe.
+            let listing = rule.listed_in.as_ref();
+            let listing = listing.filter(|one| one.file(&captures) == rule.probe.from);
+            let reports = |site: Said<'_>, all: &[Said<'_>]| {
+                let is_listed = listing.is_some_and(|list| {
+                    let mut all = all.iter();
+                    !site.is_nameless()
+                        && all.any(|one| list.takes(&captures, *one) && one.name == site.name)
+                });
+                reports_site(rule, &captures, site) && !is_listed
+            };
+            match &rule.probe.source {
+                None => {
+                    let site = Site {
+                        subject: rule.subject,
+                        name: rule.probe.name.clone(),
+                        in_: rule.probe.in_.clone(),
+                        declares: rule.probe.declares.or_else(|| {
+                            rule.declares
+                                .as_ref()
+                                .and_then(|list| list.first().copied())
+                        }),
+                        kind: rule.probe.kind,
+                        test: false,
+                    };
+                    let site = Said::from(&site);
+                    !reports(site, &[site])
+                }
                 Some(source) => {
                     let facts = extractor.facts_of(&rule.probe.from, source);
-                    let read = facts.member_sites.iter().map(Said::from);
-                    return !read
-                        .chain(facts.sites.iter().map(Said::from))
-                        .filter(|site| site.name == rule.probe.name)
-                        .any(|site| reports_site(rule, &captures, site));
+                    let all: Vec<Said<'_>> = said_in(&facts).collect();
+                    let mut named = all.iter().filter(|site| site.name == rule.probe.name);
+                    !named.any(|site| reports(*site, &all))
                 }
-            };
-            !sites
-                .iter()
-                .any(|site| reports_site(rule, &captures, site.into()))
+            }
         })
         .collect()
 }

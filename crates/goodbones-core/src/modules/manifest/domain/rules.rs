@@ -171,6 +171,20 @@ pub struct MemberProbe {
     pub source: Option<String>,
 }
 
+/// Another file that has to list the names of a rule, lowered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    /// Its path from the root of the repository, a template over captures.
+    pub file: String,
+    /// The group that holds each capture `file` names.
+    #[serde(default, skip_serializing_if = "CaptureIndex::is_empty")]
+    pub captures: CaptureIndex,
+    pub subject: MemberSubject,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<PatternList>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberRule {
@@ -206,6 +220,9 @@ pub struct MemberRule {
     pub match_not: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow: Option<PatternList>,
+    /// The file that has to list each name, in the place of `allow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_in: Option<Listing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

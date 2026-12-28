@@ -229,6 +229,17 @@ tree:
                 subject: modules
                 kinds: [file]
                 match: "*_test"
+              # A type without a name of its own, a tuple for one, is `_`, and in no list.
+              - id: messages-belong-to-a-group
+                message: "`{name}` is in no group of its side, so no bus routes it."
+                files: "application/src/{side}/**"
+                except: *test-files
+                subject: implementations
+                in: Message
+                listedIn:
+                  file: "crates/modules/{module}/application/src/{side}/mod.rs"
+                  subject: macroNames
+                  in: "*_group"
             imports:
               unrestricted: true
               message: "[uses] A module's source may name what its tier's rules allow."

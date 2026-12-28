@@ -933,6 +933,75 @@ fn an_arm_that_is_like_a_block_ends_without_a_comma() {
     }
 }
 
+/// `name in holder`, and `test` for one in test code.
+fn held(text: &str, subject: MemberSubject) -> Vec<String> {
+    let facts = read(text);
+    let of_subject = facts.sites.iter().filter(|one| one.subject == subject);
+    of_subject
+        .map(|one| {
+            assert!(one.kind.is_none() && one.declares.is_none());
+            let holder = one.in_.as_deref().unwrap_or("-");
+            let test = if one.test { " test" } else { "" };
+            format!("{} in {holder}{test}", one.name)
+        })
+        .collect()
+}
+
+#[test]
+fn an_impl_of_a_trait_is_the_type_in_the_trait() {
+    for (text, expected) in [
+        ("impl M for A {}", &["A in M"][..]),
+        ("impl a::M<u8> for b::A<T> {}", &["A in M"]),
+        ("impl<T> M for T {}", &["T in M"]),
+        ("impl M for &'static mut A {}", &["A in M"]),
+        ("impl M for (A) {}", &["A in M"]),
+        ("impl M for <A as B>::C {}", &["C in M"]),
+        ("impl M for (A, B) {}", &["_ in M"]),
+        ("impl M for dyn A {}", &["_ in M"]),
+        ("impl r#M for r#A {}", &["A in M"]),
+        // It names the trait, so what is asked of each type that does is asked of it.
+        ("impl !M for A {}", &["A in M"]),
+        ("unsafe impl M for A {}", &["A in M"]),
+        ("impl M for A {}\nimpl M for A {}", &["A in M", "A in M"]),
+        ("fn f() { impl M for A {} }", &["A in M"]),
+        ("const _: () = { impl M for A {} };", &["A in M"]),
+        ("mod m { impl M for A {} }", &["A in M"]),
+        ("#[cfg(test)]\nimpl M for A {}", &["A in M test"]),
+        ("#[cfg(test)]\nmod m { impl M for A {} }", &["A in M test"]),
+        ("impl A {}", &[]),
+        ("#[derive(M)]\nstruct A;", &[]),
+        ("make! { impl M for A {} }", &[]),
+        ("macro_rules! make { () => { impl M for A {} } }", &[]),
+    ] {
+        assert_eq!(
+            held(text, MemberSubject::Implementations),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_name_in_a_macro_at_the_top_of_a_file_is_in_the_macro() {
+    for (text, expected) in [
+        ("g! { A }", &["A in g"][..]),
+        ("x::g!(a::A<B>, A);", &["a in g", "A in g", "B in g"]),
+        ("g! { a: { [A] } }", &["a in g", "A in g"]),
+        ("r#g! { r#A }", &["A in g"]),
+        ("g! { \"A\" 'a' 1 /* A */ }", &[]),
+        (
+            "g! { A }\ng! { A }\nh! { A }",
+            &["A in g", "A in g", "A in h"],
+        ),
+        ("#[cfg(test)]\ng! { A }", &["A in g test"]),
+        ("macro_rules! g { (A) => { B } }", &[]),
+        ("mod m { g! { A } }", &[]),
+        ("fn f() { g! { A } }", &[]),
+    ] {
+        assert_eq!(held(text, MemberSubject::MacroNames), expected, "{text}");
+    }
+}
+
 /// How many characters proc-macro2 has lexed in this thread: its spans count on from text to text, and
 /// their `Debug` says so.
 #[expect(clippy::unwrap_used, reason = "a helper of a test")]

@@ -178,6 +178,11 @@ impl Pattern {
         &self.source
     }
 
+    /// The source with what was captured in it: two that are filled alike match alike.
+    pub fn filled(&self, captures: &[Option<String>]) -> String {
+        substitute(&self.source, captures)
+    }
+
     pub fn matches(&self, captures: &[Option<String>], value: &str) -> bool {
         match &self.compiled {
             Some(compiled) => compiled.test(value),

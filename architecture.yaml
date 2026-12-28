@@ -98,6 +98,7 @@ exports:
       - "@cli/browse_tests.rs"
       - "@cli/cargo_tests.rs"
       - "@cli/families_tests.rs"
+      - "@cli/listed_in_tests.rs"
       - "@cli/omni_tests.rs"
       - "@cli/planted_tests.rs"
       - "@cli/required_text_tests.rs"

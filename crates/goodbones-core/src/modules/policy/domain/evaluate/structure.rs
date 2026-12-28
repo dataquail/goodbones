@@ -3,12 +3,14 @@
 //! `packages/core/src/core/structure.ts`.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::kernel::facts::SourceFacts;
 use crate::kernel::text_regex::TextRegex;
 use crate::kernel::violation::{Violation, ViolationKind, asked_by};
 use crate::kernel::walked::Entry;
+use crate::modules::policy::domain::members::{CompiledListing, said_in};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
     CompiledStructure, CompiledStructureLines, CompiledStructureParity, FileKind, Placed,
@@ -58,24 +60,101 @@ fn too_long(rule: &CompiledStructureLines, file: &str, count: usize) -> Violatio
     }
 }
 
-/// What a pass reads of the texts of files. Many files may ask one for the same text, so each answer is
-/// kept, for as long as the pass takes.
+/// What a file says, as a rule about another one reads it.
+#[derive(Clone, Default)]
+pub struct Read {
+    pub facts: Rc<SourceFacts>,
+    /// The facts are not all it says.
+    pub unparsed: bool,
+}
+
+/// The names of a file that are a list.
+pub enum Names {
+    /// The file is not there.
+    Missing,
+    Unparsed,
+    Read {
+        listed: HashSet<String>,
+        /// Those in test code, which list nothing for a build.
+        in_tests: HashSet<String>,
+    },
+}
+
+/// Which names of a file: of a subject, in what these patterns say.
+type WhichNames = (&'static str, Vec<String>);
+
+/// What a pass reads of files that others ask about: their texts, and the names in them. Many files may
+/// ask one for the same, so each answer is kept, for as long as the pass takes.
 pub struct Texts<'t> {
     text_of: &'t dyn Fn(&str) -> Rc<str>,
+    read: &'t dyn Fn(&str) -> Read,
+    /// By the file, and then by what is asked of it.
+    names: RefCell<HashMap<String, HashMap<WhichNames, Rc<Names>>>>,
     /// By the file, and then by the expression as it is written.
     holds: RefCell<HashMap<String, HashMap<String, bool>>>,
 }
 
 impl<'t> Texts<'t> {
-    pub fn new(text_of: &'t dyn Fn(&str) -> Rc<str>) -> Self {
+    /// `read` is asked for a file that lists names, walked or not.
+    pub fn new(text_of: &'t dyn Fn(&str) -> Rc<str>, read: &'t dyn Fn(&str) -> Read) -> Self {
         Self {
             text_of,
+            read,
+            names: RefCell::default(),
             holds: RefCell::default(),
         }
     }
 
     pub fn of(&self, file: &str) -> Rc<str> {
         (self.text_of)(file)
+    }
+
+    /// The names that `file` lists for a file which the rule of `listing` selects by `held`.
+    pub fn names(
+        &self,
+        listing: &CompiledListing,
+        held: &[Option<String>],
+        file: &str,
+        file_system: &dyn FileSystem,
+    ) -> Rc<Names> {
+        let which = (listing.subject.as_str(), listing.holders(held));
+        let known = self.names.borrow();
+        if let Some(names) = known.get(file).and_then(|one| one.get(&which)) {
+            return Rc::clone(names);
+        }
+        drop(known);
+        let names = Rc::new(if file_system.is_file(file) {
+            let read = (self.read)(file);
+            if read.unparsed {
+                Names::Unparsed
+            } else {
+                let (mut listed, mut in_tests) = (HashSet::new(), HashSet::new());
+                for site in said_in(&read.facts).filter(|one| listing.takes(held, *one)) {
+                    let names = if site.test {
+                        &mut in_tests
+                    } else {
+                        &mut listed
+                    };
+                    names.insert(site.name.to_owned());
+                }
+                Names::Read { listed, in_tests }
+            }
+        } else {
+            Names::Missing
+        });
+        self.names
+            .borrow_mut()
+            .entry(file.to_owned())
+            .or_default()
+            .insert(which, Rc::clone(&names));
+        names
+    }
+
+    /// Whether a file was asked for the names it lists, and does not parse.
+    pub fn is_unparsed_list(&self, file: &str) -> bool {
+        let known = self.names.borrow();
+        let mut asked = known.get(file).into_iter().flat_map(HashMap::values);
+        asked.any(|names| matches!(**names, Names::Unparsed))
     }
 
     /// Whether the text of a file matches.
@@ -311,7 +390,7 @@ mod tests {
         evaluate_structure(
             &compile_value(config()).unwrap(),
             file_system,
-            &Texts::new(&no_text),
+            &Texts::new(&no_text, &|_| Read::default()),
             file,
         )
         .into_iter()
@@ -367,9 +446,14 @@ mod tests {
     fn layout_subjects_are_the_basename_and_the_folder() {
         let structure = compile_value(config()).unwrap();
         let subject = |file: &str| {
-            evaluate_structure(&structure, &AllPresent, &Texts::new(&no_text), file)[0]
-                .subject
-                .clone()
+            evaluate_structure(
+                &structure,
+                &AllPresent,
+                &Texts::new(&no_text, &|_| Read::default()),
+                file,
+            )[0]
+            .subject
+            .clone()
         };
         assert_eq!(
             subject("packages/server/src/modules/todos/commands/helpers.ts").as_deref(),
@@ -543,10 +627,15 @@ mod tests {
     }
 
     fn at(structure: &CompiledStructure, file: &str) -> Vec<String> {
-        evaluate_structure(structure, &AllPresent, &Texts::new(&no_text), file)
-            .into_iter()
-            .filter_map(|one| one.subject)
-            .collect()
+        evaluate_structure(
+            structure,
+            &AllPresent,
+            &Texts::new(&no_text, &|_| Read::default()),
+            file,
+        )
+        .into_iter()
+        .filter_map(|one| one.subject)
+        .collect()
     }
 
     #[test]

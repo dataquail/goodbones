@@ -9,7 +9,7 @@ use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::baseline::domain::baseline::Baseline;
-use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::domain::findings::Findings;
 use goodbones_core::modules::policy::domain::graph::{Graph, cycles_in};
 use goodbones_core::modules::policy::domain::slack::slack_of;
@@ -165,7 +165,11 @@ pub fn build_atlas_use_case(mut input: AtlasInput<'_>) -> Result<Atlas, Unplaced
     let file_system = input.file_system;
     let text_of =
         |file: &str| -> Rc<str> { file_system.read_text(file).unwrap_or_default().into() };
-    let texts = Texts::new(&text_of);
+    let read = |file: &str| Read {
+        facts: (input.facts_of)(file),
+        unparsed: false,
+    };
+    let texts = Texts::new(&text_of, &read);
     for file in walked {
         let facts = (input.facts_of)(file);
         unresolved.extend(judged.judge(policy, file_system, &texts, file, &facts));

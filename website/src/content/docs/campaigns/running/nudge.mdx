@@ -31,6 +31,12 @@ For a file git treats as binary, or that `.gitattributes` marks `-diff`, git doe
 changed. **Any edit to such a file counts as touching all of it**, so under `onTouch: paydown` an
 edit anywhere in it counts as editing every holdout it carries.
 
+An end state may read a file outside its sector: one that
+[`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings) asks for, or the list of a
+[`listedIn`](/goodbones/architecture-rules/manifest/members/#names-that-another-file-lists). A change of it
+counts for the sector, where git shows it. **A file that git ignores is in no diff**, and where the path is a
+link, neither is an edit of what it leads to. `goodbones check` reads both.
+
 ## Output
 
 At a **defined phase**, it lists what is left and the holdouts nearest your change:

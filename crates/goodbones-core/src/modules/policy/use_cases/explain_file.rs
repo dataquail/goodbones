@@ -105,7 +105,8 @@ pub struct Explanation {
     /// The most lines it may have, by each rule that says so.
     pub lines: Vec<(Named, usize)>,
     pub exports: Vec<Named>,
-    pub members: Vec<Named>,
+    /// Each with the file that has to list the names it is about, where it asks that of one.
+    pub members: Vec<(Named, Option<String>)>,
     pub surface: Vec<Named>,
     /// The graph rules, each with its kind: `cycles`, `orphans` or `reach`. Of an orphans rule it says
     /// too that the file is an entry of it as a build target.
@@ -330,9 +331,14 @@ pub fn explain_file_use_case(
         .into_iter()
         .map(|(rule, _)| named(&rule.name, &rule.message))
         .collect();
-    let members = member_rules_selecting(&policy.member_rules, &relative)
-        .into_iter()
-        .map(|(rule, _)| named(&rule.name, &rule.message));
+    let mut members = Vec::new();
+    for (rule, captures) in member_rules_selecting(&policy.member_rules, &relative) {
+        let list = rule.listed_in.as_ref().map(|one| one.file(&captures));
+        let one = (named(&rule.name, &rule.message), list);
+        if !members.contains(&one) {
+            members.push(one);
+        }
+    }
     let surface = surface_rules_selecting(&policy.surface_rules, &relative)
         .into_iter()
         .map(|(rule, _)| named(&rule.name, &rule.message));
@@ -375,7 +381,7 @@ pub fn explain_file_use_case(
         asked,
         lines,
         exports,
-        members: once(members),
+        members,
         surface: once(surface),
         graph,
     }

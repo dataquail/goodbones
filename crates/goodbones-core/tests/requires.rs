@@ -12,7 +12,9 @@ use std::rc::Rc;
 
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
-use goodbones_core::modules::policy::domain::evaluate::structure::{Texts, evaluate_structure};
+use goodbones_core::modules::policy::domain::evaluate::structure::{
+    Read, Texts, evaluate_structure,
+};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::ports::{FileSystem, Language};
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
@@ -54,7 +56,7 @@ fn owed_beside(tree: &str, there: &[&str], file: &str) -> Vec<String> {
         evaluate_structure(
             &policy.structure,
             files,
-            &Texts::new(&|one| text_in(files, one)),
+            &Texts::new(&|one| text_in(files, one), &|_| Read::default()),
             file,
         )
         .into_iter()

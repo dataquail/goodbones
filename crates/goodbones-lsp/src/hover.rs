@@ -164,7 +164,16 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
         }
     }
     section(&mut out, "May not name (exports)", &explanation.exports);
-    section(&mut out, "Vocabulary (members)", &explanation.members);
+    if !explanation.members.is_empty() {
+        out.push_str("\n**Vocabulary (members)**\n\n");
+        for (rule, list) in &explanation.members {
+            let list = list
+                .as_ref()
+                .map_or_else(String::new, |list| format!(" (listed in `{list}`)"));
+            let sentence = first_sentence(&rule.message);
+            let _ = writeln!(out, "- `{}`{list}: {sentence}", rule.name);
+        }
+    }
     section(
         &mut out,
         "May export or declare (surface)",

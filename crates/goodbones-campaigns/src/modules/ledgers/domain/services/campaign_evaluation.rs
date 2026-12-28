@@ -16,7 +16,7 @@ use goodbones_core::modules::policy::domain::evaluate::file::{
 use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
 use goodbones_core::modules::policy::domain::exports::compile_export_rules;
 use goodbones_core::modules::policy::domain::imports::compile_import_rules;
-use goodbones_core::modules::policy::domain::members::compile_member_rules;
+use goodbones_core::modules::policy::domain::members::{compile_member_rules, lists_of};
 use goodbones_core::modules::policy::domain::structure::compile_structure;
 use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
@@ -87,7 +87,7 @@ pub(crate) fn files_for(
 /// What an end state finds in one sector.
 pub(crate) struct EndState {
     pub violations: Vec<Violation>,
-    /// What its files require, there or not.
+    /// What its files require, and what has to list their names, there or not.
     pub required: Vec<String>,
 }
 
@@ -188,6 +188,7 @@ pub(crate) fn end_state_violations(
         for rule in structure.parity.iter().filter(|rule| owes(rule, file)) {
             required.extend(required_siblings_of(rule, file));
         }
+        required.extend(lists_of(&members, file));
         found.extend(
             evaluate_file(
                 rules,

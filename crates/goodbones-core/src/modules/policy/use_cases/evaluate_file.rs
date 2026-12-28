@@ -2,7 +2,6 @@
 //! about one file at a time: the language server, `explain`.
 
 use std::borrow::Borrow;
-use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 pub use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
@@ -39,26 +38,20 @@ pub fn evaluate_file_use_case<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
-    text_of: &dyn Fn(&str) -> Rc<str>,
+    texts: &Texts<'_>,
     facts: F,
 ) -> FileFindings
 where
     F: FnOnce() -> S,
     S: Borrow<SourceFacts>,
 {
-    evaluate_file(
-        rules,
-        unresolved,
-        file_system,
-        resolver,
-        file,
-        &Texts::new(text_of),
-        facts,
-    )
+    evaluate_file(rules, unresolved, file_system, resolver, file, texts, facts)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use indexmap::IndexMap;
     use serde_json::json;
 
@@ -71,6 +64,7 @@ mod tests {
     use crate::modules::manifest::domain::rules::{
         ExportRule, ImportRule, MemberRule, StructureConfig, SurfaceRule,
     };
+    use crate::modules::policy::domain::evaluate::structure::Read;
     use crate::modules::policy::domain::exports::CompiledExportRule;
     use crate::modules::policy::domain::exports::compile_export_rules;
     use crate::modules::policy::domain::imports::CompiledImportRule;
@@ -224,7 +218,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             FILE,
-            &|_| Rc::default(),
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts,
         );
         let fingerprints: Vec<String> = findings
@@ -270,7 +264,7 @@ mod tests {
                 &FileSystemFake::new(Vec::<String>::new(), &[]),
                 &resolver(),
                 FILE,
-                &|_| Rc::default(),
+                &Texts::new(&|_| Rc::default(), &|_| Read::default()),
                 facts,
             )
             .unresolved
@@ -304,7 +298,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             "elsewhere/a.ts",
-            &|_| Rc::default(),
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             || -> SourceFacts { panic!("facts asked for a file no rule selects") },
         );
         assert_eq!(findings, FileFindings::default());
@@ -323,7 +317,7 @@ mod tests {
             &FileSystemFake::new(["src/domain/a.test.ts"], &[]),
             &resolver(),
             FILE,
-            &|_| Rc::default(),
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts,
         );
         assert!(findings.unresolved.is_empty());

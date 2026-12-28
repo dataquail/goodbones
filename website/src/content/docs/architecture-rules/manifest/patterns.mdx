@@ -40,6 +40,11 @@ A module is often a file beside its folder: `db.rs` or `db.ts` beside `db/`. The
 To leave the file out, end the pattern with a `/`. So `except: src/gen/**` leaves out `src/gen.ts` too, and
 `except: src/gen/` does not.
 
+The exception is `files`, which says which files an entry of
+[`members`](/goodbones/architecture-rules/manifest/members/#files), `surface`, `lines` or `requires` is about. A
+pattern there is the whole path below the node, so `files: "db/**"` is what is beneath `db/`, and not `db.ts`.
+For both, write the pair: `files: ["db.ts", "db/**"]`.
+
 Up to 0.4.0 a pattern was about every path that began with it, and `src/gen/**` about `src/generated.ts` too.
 For that meaning, write `src/gen*`.
 

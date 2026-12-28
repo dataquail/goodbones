@@ -221,7 +221,9 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
         MemberSubject::Keywords
         | MemberSubject::Attributes
         | MemberSubject::Cfg
-        | MemberSubject::Modules => {
+        | MemberSubject::Modules
+        | MemberSubject::Implementations
+        | MemberSubject::MacroNames => {
             return Vec::new();
         }
     };

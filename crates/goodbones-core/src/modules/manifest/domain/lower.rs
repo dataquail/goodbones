@@ -26,13 +26,16 @@ use crate::modules::manifest::domain::kind_names::{
     items_named, kinds_of_items, member_named, one_too_many, proving_items,
 };
 use crate::modules::manifest::domain::lines::{MeasuredNode, lower_lines};
+use crate::modules::manifest::domain::listed::{holder_refused, listing_refused, lower_listing};
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
     MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
-use crate::modules::manifest::domain::probe::{class_takes, no_folder, no_module, no_predicate};
+use crate::modules::manifest::domain::probe::{
+    class_takes, no_folder, no_identifier, no_module, no_predicate,
+};
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
@@ -2013,7 +2016,7 @@ impl<'m> Lowering<'m> {
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
-            if let Some(refusal) = stated_of_no_declaration(spec).or_else(|| names_nothing(spec)) {
+            if let Some(refusal) = refused_as_written(spec) {
                 self.rules
                     .refusals
                     .push(format!("members rule \"{rule_name}\" {refusal}"));
@@ -2037,6 +2040,22 @@ impl<'m> Lowering<'m> {
             let as_regex = |globs: &Globs| {
                 agreed(&about.captures, |captures| names(globs, captures, filters))?
                     .map_err(|refusal| Thrown(format!("members rule \"{rule_name}\" {refusal}")))
+            };
+            let listed_in = match &spec.listed_in {
+                None => None,
+                Some(listing) => {
+                    let path = expand_aliases(&listing.file, self.aliases);
+                    let in_ = listing.in_.as_ref().map(&as_regex).transpose()?;
+                    match lower_listing(listing, &path, in_, &about, filters) {
+                        Ok(listing) => Some(listing),
+                        Err(refusal) => {
+                            self.rules
+                                .refusals
+                                .push(format!("members rule \"{rule_name}\" {refusal}"));
+                            continue;
+                        }
+                    }
+                }
             };
             let globs = spec.match_.as_ref();
             let kind_and_name = || match &spec.kinds {
@@ -2089,6 +2108,7 @@ impl<'m> Lowering<'m> {
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 allow: spec.allow.as_ref().map(&as_regex).transpose()?,
+                listed_in,
             };
             self.rules.members.push(rule);
         }
@@ -2281,6 +2301,19 @@ impl<'m> Lowering<'m> {
     }
 }
 
+/// Why an entry of `members` may not stand, whatever files it is about.
+fn refused_as_written(spec: &MembersSpec) -> Option<String> {
+    stated_of_no_declaration(spec)
+        .or_else(|| names_nothing(spec))
+        .or_else(|| holder_refused(spec.subject, spec.in_.as_ref(), is_letter))
+        .or_else(|| listing_refused(spec, is_letter))
+}
+
+/// Whether a name may have a character. rustc takes a letter of any script in one.
+fn is_letter(one: char) -> bool {
+    one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
+}
+
 /// What a keyword, an attribute, a predicate or a module has none of, and an entry about them states.
 fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     let what = match spec.subject {
@@ -2289,6 +2322,14 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
         MemberSubject::Attributes => "attributes",
         MemberSubject::Cfg => "cfg",
         MemberSubject::Modules => "modules",
+        MemberSubject::Implementations | MemberSubject::MacroNames => {
+            return spec.declares.is_some().then(|| {
+                format!(
+                    "states `declares`, which is about the declaration of a member, and its subject is `{}`, so it would report nothing. Leave `declares` out.",
+                    spec.subject.as_str()
+                )
+            });
+        }
     };
     let stated = [
         ("in", spec.in_.is_some()),
@@ -2308,16 +2349,21 @@ fn may_be_in_a_path(one: char) -> bool {
 /// A pattern of an entry about words, or about names of some `kinds`, that none goes by, with the form
 /// to write. Without `kinds` a member may have any name: TypeScript has `"/users/{id}": User`.
 fn names_nothing(spec: &MembersSpec) -> Option<String> {
-    // rustc takes a letter of any script in a name.
-    fn is_letter(one: char) -> bool {
-        one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
-    }
     let refused = match spec.subject {
         MemberSubject::Attributes => |glob: &str, has_probe| refused_as_a_path(glob, has_probe),
         MemberSubject::Cfg => |glob: &str, _| Some(format!(", {}", no_predicate(glob, is_letter)?)),
         MemberSubject::Modules => {
             |glob: &str, _| Some(format!(", {}", no_module(glob, is_letter)?))
         }
+        MemberSubject::Implementations => {
+            |glob: &str, _| Some(format!(", {}", no_identifier(glob, "type", is_letter)?))
+        }
+        MemberSubject::MacroNames => |glob: &str, _| {
+            Some(format!(
+                ", {}",
+                no_identifier(glob, "name in a macro", is_letter)?
+            ))
+        },
         MemberSubject::Members | MemberSubject::Calls if spec.kinds.is_none() => return None,
         MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => {
             |glob: &str, _| no_folder(glob, |_| true).map(|why| format!(", {why}"))

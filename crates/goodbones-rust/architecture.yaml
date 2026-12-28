@@ -42,7 +42,7 @@ children:
         imports:
           message: "An item is read off the syntax."
           allow: ["@core/kernel/**", "@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs"]
-          external: [syn]
+          external: [proc-macro2, syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
         imports:

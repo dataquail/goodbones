@@ -9,10 +9,10 @@ use crate::kernel::walked::Entry;
 use crate::modules::policy::domain::exports::CompiledExportRule;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
-use crate::modules::policy::domain::members::CompiledMemberRule;
+use crate::modules::policy::domain::members::{CompiledMemberRule, lists_of};
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, FileKind, first_naming_match, required_siblings_of,
+    CompiledStructure, FileKind, first_naming_match, owes, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
@@ -64,6 +64,20 @@ impl CoreRules<'_> {
             .collect()
     }
 
+    /// The files that a rule reads for these, whether a walk takes them in or not: those they require,
+    /// and those that have to list their names.
+    pub fn read_for(&self, walked: &[String]) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for file in walked {
+            let parity = self.structure.parity.iter();
+            for rule in parity.filter(|rule| owes(rule, file)) {
+                out.extend(required_siblings_of(rule, file));
+            }
+            out.extend(lists_of(self.members, file));
+        }
+        out
+    }
+
     /// The rules that select a file that was planted, or that make an exception of one. An allowlist
     /// makes none: a file it leaves alone is under a narrower one. What only a look past the file
     /// can tell, a missing sibling or a graph, is asked of a file taken away too.
@@ -89,7 +103,14 @@ impl CoreRules<'_> {
             take(&rule.name, read(&rule.from));
         }
         for rule in self.members {
-            take(&rule.name, read(&rule.from));
+            // A list that is planted or taken away is judged by each file whose names it has to list.
+            let is_list =
+                |list: &String| touched.planted.contains(list) || touched.removed.contains(list);
+            let one = std::slice::from_ref(rule);
+            let mut walked = touched.walked.iter();
+            let listed = rule.listed_in.is_some()
+                && walked.any(|file| lists_of(one, file).iter().any(is_list));
+            take(&rule.name, read(&rule.from) || listed);
         }
         for rule in self.surface {
             take(&rule.name, read(&rule.from));

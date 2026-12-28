@@ -1910,6 +1910,123 @@ fn a_required_file_that_no_pack_walks_is_followed_on_the_disk_and_as_it_is_typed
     });
 }
 
+/// Two messages, whose groups are outside the root that is walked.
+fn groups() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = r#"resolve: { scopes: [{ files: "", language: rust }], unresolved: off }
+tree:
+  src/:
+    layout: open
+    members:
+      - { id: listed, message: Lost., files: "{side}/**", subject: implementations, in: Message, listedIn: { file: "lists/{side}.rs", subject: macroNames, in: "*_group" } }
+"#;
+    write(dir.path(), "architecture.yaml", manifest);
+    write(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"a\"\nedition = \"2024\"\n",
+    );
+    write(dir.path(), "src/lib.rs", "");
+    write(
+        dir.path(),
+        "src/s/a.rs",
+        "struct A;\nimpl Message for A {}\n",
+    );
+    write(dir.path(), "lists/s.rs", "my_group! { A }\n");
+    dir
+}
+
+#[test]
+fn a_list_outside_the_walk_is_followed_on_the_disk_and_as_it_is_typed() {
+    let dir = groups();
+    let root = root_of(&dir);
+    let (list, file) = ("lists/s.rs", "src/s/a.rs");
+    let roots = owned(&["src"]);
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+
+        write(&root, list, "my_group! { B }\n");
+        watched(client, &root, list, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.published(), expected(&root, &roots));
+        let shown = client.at(&root, file);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].range.start.line, 1);
+        assert!(shown[0].message.contains("(lists/s.rs does not list it)"));
+
+        let uri = Client::uri(&root, list);
+        opened(client, &uri, "my_group! { B, A }\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        // What does not parse as it is typed lists what it last did.
+        opened(client, &uri, "my_group! { B, A, \n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        opened(client, &uri, "my_group! { B, }\n");
+        client.sync();
+        assert_eq!(client.at(&root, file).len(), 1);
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, file).len(), 1);
+
+        // Saved as it does not parse, and closed: it is what the disk says, as `check` reads it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        write(&root, list, "my_group! { A\n");
+        watched(client, &root, list, FileChangeType::CHANGED);
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        assert_eq!(client.published(), expected(&root, &roots));
+
+        // Nor is what it last listed kept where it is opened again before anything asks for it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+
+        std::fs::remove_file(root.join(list)).unwrap();
+        watched(client, &root, list, FileChangeType::DELETED);
+        client.sync();
+        assert!(
+            client.at(&root, file)[0]
+                .message
+                .contains("there is no lists/s.rs")
+        );
+        assert_eq!(client.published(), expected(&root, &roots));
+        write(&root, list, "my_group! { A }\n");
+        watched(client, &root, list, FileChangeType::CREATED);
+        client.sync();
+        assert!(client.published().is_empty(), "{:?}", client.published());
+    });
+}
+
 #[test]
 fn an_end_state_reads_a_required_file_that_no_pack_walks() {
     let dir = texts();

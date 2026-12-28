@@ -52,9 +52,11 @@ impl Form {
     /// The kind of a keyword, an attribute, a predicate or a module is where it stands, and says nothing of its name.
     fn of_site(subject: MemberSubject, kind: SiteKind) -> Self {
         match subject {
-            MemberSubject::Keywords | MemberSubject::Cfg | MemberSubject::Modules => {
-                return Self::Word;
-            }
+            MemberSubject::Keywords
+            | MemberSubject::Cfg
+            | MemberSubject::Modules
+            | MemberSubject::MacroNames => return Self::Word,
+            MemberSubject::Implementations => return Self::WordOrNone,
             MemberSubject::Attributes => return Self::Path,
             MemberSubject::Members | MemberSubject::Calls => {}
         }

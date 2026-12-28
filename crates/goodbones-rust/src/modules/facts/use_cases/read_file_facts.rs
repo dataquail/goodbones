@@ -23,7 +23,7 @@ use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
 use crate::cfgs::{self, Named};
-use crate::items::item_sites;
+use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
 use crate::modules::facts::domain::prelude::{
     BUILTIN_ATTRIBUTES, BUILTIN_DERIVES, TOOL_PRELUDE, is_prelude_name,
@@ -1464,7 +1464,9 @@ impl Reader<'_, '_> {
             MemberSubject::Keywords
             | MemberSubject::Attributes
             | MemberSubject::Cfg
-            | MemberSubject::Modules => true,
+            | MemberSubject::Modules
+            | MemberSubject::Implementations
+            | MemberSubject::MacroNames => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {
@@ -1913,6 +1915,11 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         let unsafety = item.unsafety.map(|one| one.span);
         self.keyword("unsafe", Some(SiteKind::Impl), unsafety);
+        if !self.in_macro
+            && let Some((site, span)) = implementation_of(item, self.in_test)
+        {
+            self.site(site, span.start());
+        }
         let owner = match item.self_ty.as_ref() {
             Type::Path(path) => path
                 .path
@@ -2399,6 +2406,9 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     }
     for item in &parsed.items {
         reader.visit_item(item);
+    }
+    for (site, span) in macro_names(&parsed.items) {
+        reader.site(site, span.start());
     }
     let mut out = reader.out;
     out.export_sites = export_sites(file, &parsed.items, &reader.lines);

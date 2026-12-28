@@ -785,7 +785,64 @@ fn member_kind_refusals(
         out.extend(member_words_refused(language, rule));
         out.extend(words_refused(language, compiled, path));
     }
+    let is_probe = path == rule.probe.from;
+    out.extend(listing_kind_refusals(
+        capabilities,
+        place,
+        compiled,
+        (path, is_probe),
+    ));
     out
+}
+
+/// The list of a rule, where it is a file that no pack reads, or of a language without its subject:
+/// it would list nothing whatever is in it. The path of a probe holds captures that it made up, so of
+/// a list named by one only the ending is known, and a file that is judged tells the rest.
+fn listing_kind_refusals(
+    capabilities: &Capabilities<'_, '_>,
+    place: &str,
+    compiled: &CompiledMemberRule,
+    (path, is_probe): (&str, bool),
+) -> Option<KindRefusal> {
+    let listing = compiled.listed_in.as_ref()?;
+    let captures = first_from_match(&compiled.from, &compiled.from_not, path)?;
+    let list = listing.file(&captures);
+    // A scope may take in every file, of whatever ending.
+    let ending = extname(&list);
+    let of_ending = |one: &&dyn Language| one.extensions().contains(&ending);
+    let has_subject = |one: &dyn Language| {
+        let mut subjects = one.vocabulary().subjects.iter();
+        subjects.any(|(subject, _)| *subject == listing.subject)
+    };
+    let is_guessed = is_probe && listing.is_by_a_capture();
+    let language = if is_guessed {
+        if listing.ends_by_a_capture() {
+            return None;
+        }
+        let mut routes = capabilities.routes.iter().map(|one| one.language);
+        let mut readers = routes.clone().filter(of_ending);
+        readers
+            .find(|one| has_subject(*one))
+            .or_else(|| routes.find(of_ending))
+    } else {
+        capabilities.language_of(&list).filter(of_ending)
+    };
+    let Some(language) = language else {
+        return Some(KindRefusal {
+            rule: place.to_owned(),
+            field: "listedIn.file".to_owned(),
+            kind: list,
+            language: "no language".to_owned(),
+            because: Some("no pack reads that file, so it would list nothing".to_owned()),
+        });
+    };
+    (!has_subject(language)).then(|| KindRefusal {
+        rule: place.to_owned(),
+        field: "listedIn.subject".to_owned(),
+        kind: listing.subject.as_str().to_owned(),
+        language: language.id().to_owned(),
+        because: Some("its files have no such subject".to_owned()),
+    })
 }
 
 fn surface_kind_refusals(

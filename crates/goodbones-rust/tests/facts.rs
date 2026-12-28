@@ -421,7 +421,9 @@ fn member_sites_are_fields_trait_items_and_impl_items_and_calls_name_what_they_c
                     MemberSubject::Keywords
                     | MemberSubject::Attributes
                     | MemberSubject::Cfg
-                    | MemberSubject::Modules => "word",
+                    | MemberSubject::Modules
+                    | MemberSubject::Implementations
+                    | MemberSubject::MacroNames => "word",
                 },
                 one.name,
                 one.in_.as_ref().map_or_default(|in_| format!(" in {in_}")),
@@ -566,7 +568,9 @@ fn names(facts: &SourceFacts) -> (Vec<String>, Vec<String>) {
         MemberSubject::Keywords
         | MemberSubject::Attributes
         | MemberSubject::Cfg
-        | MemberSubject::Modules => false,
+        | MemberSubject::Modules
+        | MemberSubject::Implementations
+        | MemberSubject::MacroNames => false,
     });
     let of_tests = of_tests.map(|one| {
         assert!(one.test);

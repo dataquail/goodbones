@@ -15,7 +15,9 @@ use crate::modules::policy::domain::evaluate::structure::{Texts, evaluate_struct
 use crate::modules::policy::domain::evaluate::surface::evaluate_surface;
 use crate::modules::policy::domain::exports::{CompiledExportRule, export_rules_selecting};
 use crate::modules::policy::domain::imports::{CompiledImportRule, rules_selecting};
-use crate::modules::policy::domain::members::{CompiledMemberRule, Said, member_rules_selecting};
+use crate::modules::policy::domain::members::{
+    CompiledMemberRule, member_rules_selecting, said_in,
+};
 use crate::modules::policy::domain::structure::CompiledStructure;
 use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, surface_rules_selecting, top_level,
@@ -91,11 +93,13 @@ where
     findings
         .violations
         .extend(evaluate_surface(&surface, file, top_level(facts)));
-    let of_tests = facts.sites.iter().map(Said::from);
-    for site in facts.member_sites.iter().map(Said::from).chain(of_tests) {
-        findings
-            .violations
-            .extend(evaluate_member_site(&members, file, site));
+    for site in said_in(facts) {
+        findings.violations.extend(evaluate_member_site(
+            &members,
+            (file_system, texts),
+            file,
+            site,
+        ));
     }
 
     for specifier in &facts.specifiers {

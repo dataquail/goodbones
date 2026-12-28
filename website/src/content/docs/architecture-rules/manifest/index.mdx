@@ -114,7 +114,7 @@ The loader reports every error with its file, line and column:
 
 ```
 architecture.yaml: the manifest does not decode:
-  architecture.yaml:142:9  tree["~/core/"].members[0].subject: Expected "members" | "calls", got "call"
+  architecture.yaml:142:9  tree["~/core/"].members[0].subject: Expected "members" | "calls" | "keywords" | …, got "call"
   architecture.yaml:201:7  tree["~/cli/"].imports.alow: Unexpected key
 ```
 
@@ -146,7 +146,7 @@ members:
     match: "eval*"
 ```
 
-Entries of `members`, `surface`, `requires`, `lines`, `imports.deny`, the top-level `deny` and `cargo.features` take one,
+Entries of `members`, `surface`, `requires`, `lines`, `imports.deny`, the top-level `deny`, `cargo.features` and `cargo.cfg` take one,
 and so does a `name` written as `{ regex, message }` or `{ like, message }`.
 
 - **It is one line, with no `/` in it and no space around it.** An `id` that is the name of a rule under `graph` or `exports` is refused.

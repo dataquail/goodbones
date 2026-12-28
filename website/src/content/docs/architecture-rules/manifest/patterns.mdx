@@ -73,8 +73,8 @@ A capture may be a part of a name, beside literal text: `{port}_repository.ts` o
 - **The first capture takes the most.** `{a}_{b}.ts` over `x_y_z.ts` gives `x_y` and `z`.
 - A name is letters and digits, and begins with a letter.
 
-An entry of [`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings) declares
-captures in its `files` too.
+An entry of [`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings), `members`,
+`surface`, `lines` or `imports.deny` declares captures in its `files` too.
 
 Captures are refused in `importedBy.allow`. See
 [Imports](/goodbones/architecture-rules/manifest/imports/#importedby).
@@ -135,7 +135,7 @@ tree:
 
 A filter works on a value that is captured already. It is refused where a pattern reads the name:
 
-- a key of the tree, and `files` in an entry of `requires`;
+- a key of the tree, and `files` in an entry;
 - `importedBy.matchNot`;
 - the patterns of `graph`, which take no captures either.
 
@@ -153,7 +153,7 @@ and `{a,b}` are none, and are refused at load wherever a glob stands.
 ## What `except` leaves out
 
 `except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
-and an entry of `members`, `surface` or `requires`. It is about whole names, as [every pattern over
+`cargo.cfg`, and an entry of `members`, `surface`, `lines` or `requires`. It is about whole names, as [every pattern over
 paths](#what-a-pattern-over-paths-is-about) is.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.

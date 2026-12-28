@@ -13,8 +13,8 @@ needs neither Node nor Rust, and a repeat uses no network:
 
 ```sh
 mkdir -p scripts
-curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.4.0/install.sh -o scripts/install-goodbones.sh
-sh scripts/install-goodbones.sh --version 0.4.0 --to node_modules/.bin
+curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.5.0/install.sh -o scripts/install-goodbones.sh
+sh scripts/install-goodbones.sh --version 0.5.0 --to node_modules/.bin
 ```
 
 [Installation](https://dataquail.github.io/goodbones/architecture-rules/getting-started/installation/)
@@ -45,8 +45,8 @@ goodbones browse src    # both, drawn as a page that follows your edits
 
 Installed as above, `goodbones` is on `PATH` in your `package.json` scripts; from a shell, run
 `node_modules/.bin/goodbones`. [`goodbones test`](https://dataquail.github.io/goodbones/architecture-rules/enforcement/test/)
-holds the manifest to what you write in `architecture.test.yaml`: the imports it should allow, and
-those it should refuse.
+holds the manifest to what you write in `architecture.test.yaml`: the imports and the planted source it
+should allow, and those it should refuse.
 
 Name the folder your code is in: the default is `packages`
 ([#301](https://github.com/dataquail/goodbones/issues/301)). `goodbones --help` lists the other verbs.

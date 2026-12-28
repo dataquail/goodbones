@@ -352,6 +352,14 @@ impl ManifestNode {
     pub fn is_open(&self) -> bool {
         self.layout.as_deref() == Some("open")
     }
+
+    /// Whether the folder is closed to every file: it says so, or it says nothing beneath one that
+    /// is.
+    pub fn is_strict(&self, beneath_strict: bool) -> bool {
+        self.layout
+            .as_deref()
+            .map_or(beneath_strict, |one| one == "strict")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -496,6 +504,11 @@ const ABOUT_NAME: &str = "The shape of a name. On a folder: its own segment wher
 it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, \
 and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key \
 says of the same file still holds.";
+
+const ABOUT_LAYOUT: &str = "Which files the folder may hold. `closed`, the default: of the source files, \
+only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in \
+the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, \
+except where another key makes the same folder strict.";
 
 const ABOUT_ID: &str = "The rule's name, in place of the one built from its place: what `check` \
 prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. \
@@ -809,6 +822,11 @@ fn requires() -> Schema {
 /// The name the tree node's definition is published under.
 pub const MANIFEST_NODE: &str = "ManifestNode";
 
+fn layout() -> Schema {
+    let layouts = Schema::Literals(&["open", "closed", "strict"]);
+    described(ABOUT_LAYOUT, layouts)
+}
+
 /// One node of the tree, as the core decodes it: a family's `node_fields` are beside these.
 pub fn node_schema() -> Schema {
     let naming = Schema::Union(vec![
@@ -912,7 +930,7 @@ pub fn node_schema() -> Schema {
     Schema::Struct(vec![
         optional("message", Schema::String),
         optional("partial", Schema::Boolean),
-        optional("layout", Schema::Literals(&["open"])),
+        optional("layout", layout()),
         optional("name", described(ABOUT_NAME, naming)),
         optional("imports", imports),
         optional("importedBy", imported_by),

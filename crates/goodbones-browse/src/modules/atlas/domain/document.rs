@@ -76,6 +76,8 @@ pub struct AtlasSurface {
 pub enum Layout {
     Open,
     Enumerated,
+    /// Enumerated, and for every file: not only for source.
+    Strict,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

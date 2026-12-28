@@ -4,7 +4,7 @@ use goodbones_campaigns::presentation::campaign_explanation::{
     render_campaign_explanation, render_measure_here, render_truth_table,
 };
 use goodbones_cargo::ManifestExplanation;
-use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named};
+use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named, Strictness};
 
 use crate::interface::output::lines;
 use crate::use_cases::campaigns::{CampaignHere, ObjectiveHere};
@@ -26,6 +26,48 @@ fn section(out: &mut Vec<String>, title: &str, body: Vec<String>) {
     out.push(String::new());
     out.push(title.to_owned());
     out.extend(body);
+}
+
+fn strictness_line(one: &Strictness) -> String {
+    let said = |rule: &Named, what: &str| {
+        format!(
+            "  is in a strict folder: {what}  [{}] {}",
+            rule.name,
+            first_sentence(&rule.message)
+        )
+    };
+    match one {
+        Strictness::Admitted(rule) => said(rule, "a key names it"),
+        Strictness::Refused(rule) => said(rule, "no key names it"),
+        Strictness::Stray(rule) => said(rule, "no key names its folder"),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: true,
+        } => said(
+            rule,
+            &format!("no walk enters {folder}, which a key allows"),
+        ),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: false,
+        } => said(
+            rule,
+            &format!("no walk enters {folder}, which is one finding if git keeps a file in it"),
+        ),
+        Strictness::Unreached { folder, rule } => said(
+            rule,
+            &format!("no walk enters {folder}, so it is judged only where a root leads into that"),
+        ),
+        Strictness::Ignored(rule) => said(
+            rule,
+            "a .gitignore names it, and the walk for source does not take it in, so it is not judged",
+        ),
+        Strictness::TakenOut { strict, key } => format!(
+            "  is judged only as source: \"{key}\" takes the folder out of {strict}, which is strict"
+        ),
+    }
 }
 
 /// Each campaign selecting the file: the sector the file is in, its phase, what fires here and the
@@ -95,6 +137,7 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
             explanation.lives_in.join(", ")
         }
     ));
+    out.extend(explanation.strictness.as_ref().map(strictness_line));
     if !explanation.named_by.is_empty() {
         out.push("  is named by:".to_owned());
         out.extend(

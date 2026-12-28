@@ -901,3 +901,70 @@ fn a_bin_with_no_page_says_so_before_it_reads_anything() {
         assert_eq!(failed.unwrap_err().message, "there is no page");
     }
 }
+
+/// A file that no pack reads has no row, so what a strict folder says of it is at its folder.
+#[test]
+fn a_file_of_any_ending_redraws_a_strict_folder_and_is_shown_there() {
+    let mut policy = manifest(&json!({}));
+    policy = policy.replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    let rules = "layout: strict\nchildren: { old.ts: {}, part/: {} }\n";
+    write(dir.path(), "rules/strict.yaml", rules);
+    std::fs::create_dir_all(dir.path().join("src/part")).unwrap();
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let drawn = || {
+        let atlas = serving.document("atlas");
+        let list = |key: &str, field: &str| -> Vec<String> {
+            let all = atlas[key].as_array().unwrap().iter();
+            all.map(|one| one[field].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(list("files", "path"), ["src/old.ts"]);
+        assert_eq!(atlas["manifest"]["nodes"][0]["layout"], "strict");
+        (list("violations", "file"), list("folders", "path"))
+    };
+    let own = |all: &[&str]| -> Vec<String> { all.iter().map(|one| (*one).to_owned()).collect() };
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    let mut feed = serving.feed();
+    serving.write("src/part/notes.md", "");
+    feed.hears("src/part/notes.md");
+    assert_eq!(
+        drawn(),
+        (own(&["src/part/notes.md"]), own(&["src", "src/part"]))
+    );
+    serving.write(".gitignore", "*.md\n");
+    feed.hears(".gitignore");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    serving.write(".gitignore", "");
+    feed.hears(".gitignore");
+    serving.remove("src/part/notes.md");
+    feed.hears("src/part/notes.md");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+}
+
+/// The one that says a folder no walk enters is left out is read past the port.
+#[test]
+fn a_gitignore_in_a_folder_no_walk_enters_redraws() {
+    let policy = manifest(&json!({})).replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    write(
+        dir.path(),
+        "rules/strict.yaml",
+        "layout: strict\nchildren: { old.ts: {} }\n",
+    );
+    write(dir.path(), "src/dist/x.bin", "");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let found = || {
+        serving.document("atlas")["violations"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(found(), 1);
+    let mut feed = serving.feed();
+    for (text, count) in [("*\n", 0), ("nothing\n", 1), ("*\n", 0)] {
+        serving.write("src/dist/.gitignore", text);
+        feed.hears("src/dist/.gitignore");
+        assert_eq!(found(), count, "{text}");
+    }
+}

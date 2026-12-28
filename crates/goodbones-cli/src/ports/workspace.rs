@@ -1,7 +1,9 @@
 //! The repository the CLI is run in, as the use-cases read it: the walk, the packages under it,
 //! and the manifest's bytes. A source file's text is read through the core's `FileSystem`.
 
-use goodbones_core::kernel::walked::{Link, PackageRoot, WalkError, WorkspaceProject};
+use goodbones_core::kernel::walked::{
+    Entries, Link, PackageRoot, Standing, WalkError, WorkspaceProject,
+};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
 use goodbones_core::ports::Language;
 
@@ -19,6 +21,17 @@ pub(crate) trait Workspace {
         languages: &[&dyn Language],
         roots: &[String],
     ) -> Result<Vec<String>, WalkError>;
+    /// Every file, whatever its ending, that the strict folders under `roots` may judge, less all that
+    /// git ignores. `strict` is a folder above each of them; with none nothing is walked. `is_refused`
+    /// says of a folder no walk enters whether it is a finding.
+    fn entries(
+        &self,
+        roots: &[String],
+        strict: &[String],
+        is_refused: &dyn Fn(&str) -> bool,
+    ) -> Result<Entries, WalkError>;
+    /// What that walk makes of one file, there or not.
+    fn standing(&self, roots: &[String], strict: &[String], file: &str) -> Standing;
     /// [`Workspace::source_files`], widened by the extensions a campaign's scope names.
     fn widened_files(
         &self,

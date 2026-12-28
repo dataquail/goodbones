@@ -83,6 +83,9 @@ message even if `allow` would admit it.
 | `layout: open`       | this folder admits any file name                | its imports policy, its subfolders |
 | `partial: true`      | don't check this folder's direct file list      | everything else it states          |
 
+The other way, [`layout: strict`](/goodbones/architecture-rules/manifest/structure/#every-file-layout-strict)
+narrows a folder and each one beneath, until one states a `layout` of its own.
+
 A node that states `imports` without `allow` must set `unrestricted: true`, so
 `grep -c unrestricted architecture.yaml` counts your adoption backlog.
 

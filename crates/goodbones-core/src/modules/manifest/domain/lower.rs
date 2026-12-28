@@ -11,6 +11,7 @@ use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
+use crate::kernel::walked::is_never_walked;
 use crate::modules::manifest::domain::denials::{DenyingPlace, lower_denials};
 use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
@@ -41,8 +42,9 @@ use crate::modules::manifest::domain::requires::{RequiringNode, lower_requires};
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
     GraphOrphanRule, GraphProbe, GraphReachRule, ImportProbe, ImportProbeTarget, ImportRule,
-    LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StructureConfig,
-    StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule, SurfaceSite, named,
+    LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StrictLayout,
+    StructureConfig, StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule,
+    SurfaceSite, named,
 };
 use crate::modules::manifest::domain::symbols::{class_refused, is_about_paths};
 use crate::ports::ResolveScope;
@@ -703,6 +705,63 @@ fn folders_as_written(manifest: &Manifest) -> Result<Vec<(String, JsRegex)>, Thr
     Ok(out)
 }
 
+/// Why a node cannot have the `layout` it states, or has from the folder above.
+fn layout_refusal(
+    name: &str,
+    node: &ManifestNode,
+    is_folder: bool,
+    unentered: Unentered,
+    beneath_strict: bool,
+) -> Option<String> {
+    let stated = node.layout.as_deref();
+    if !is_folder {
+        return stated.filter(|one| *one != "open").map(|one| {
+            format!("\"{name}\" is a file and states `layout: {one}`, which is about the files of a folder. State it on the folder.")
+        });
+    }
+    if node.partial == Some(true) && (beneath_strict || node.is_strict(beneath_strict)) {
+        return Some(format!(
+            "\"{name}\" says `partial: true` in a folder that is `layout: strict`, so each of its files would be reported all the same. Name them in `children`, or say `layout: open` in place of `partial`."
+        ));
+    }
+    if !node.is_strict(beneath_strict) {
+        return None;
+    }
+    if unentered.above {
+        return Some(format!(
+            "\"{name}\" is `layout: strict` in a folder whose name no walk enters, so nothing would say that it is not judged. Say `layout: strict` on that folder, which is then a finding or, named as a root, judged with all in it; or `layout: closed` here."
+        ));
+    }
+    // A root is walked whatever its name, so by itself such a folder may be judged.
+    (beneath_strict && unentered.itself).then(|| {
+        format!(
+            "\"{name}\" is `layout: strict` beneath a folder that is, whose walk enters no folder of this name and reports it whole. Say `layout: closed` or `layout: open` on it, which allows it, or leave the key out."
+        )
+    })
+}
+
+/// Whether a key leads through a folder that no walk enters for its name, or to one.
+#[derive(Clone, Copy)]
+struct Unentered {
+    above: bool,
+    itself: bool,
+}
+
+impl Unentered {
+    fn of(alternatives: &[String]) -> Self {
+        let mut out = Self {
+            above: false,
+            itself: false,
+        };
+        for one in alternatives {
+            let (above, last) = one.rsplit_once('/').unwrap_or(("", one));
+            out.above |= is_never_walked(above);
+            out.itself |= is_never_walked(last);
+        }
+        out
+    }
+}
+
 /// A child's name: its parent's, and its key's first alternative.
 fn child_name_of(parent: &str, key: &str) -> String {
     format!(
@@ -720,6 +779,40 @@ struct Frame {
     allowances: Vec<Allowance>,
     imports_message: String,
     naming: Option<NamingRule>,
+    /// Whether the folder is strict, and so those beneath it that state no `layout`.
+    strict: bool,
+    /// Whether it is in a folder that no walk enters, and that is not strict, which would be a finding.
+    unentered: bool,
+    lead: Lead,
+}
+
+/// The folders at the start of a node's path that are written out, and whether that is all of it.
+#[derive(Clone)]
+struct Lead {
+    path: String,
+    whole: bool,
+}
+
+impl Lead {
+    fn below(&self, alternatives: &[String]) -> Self {
+        let mut out = self.clone();
+        let [key] = alternatives else {
+            out.whole = false;
+            return out;
+        };
+        let plain = |one: char| one.is_alphanumeric() || matches!(one, '_' | '-' | '.' | ' ' | '@');
+        for name in key.split('/').filter(|one| !one.is_empty()) {
+            out.whole = out.whole && name.chars().all(plain);
+            if !out.whole {
+                break;
+            }
+            if !out.path.is_empty() {
+                out.path.push('/');
+            }
+            out.path.push_str(name);
+        }
+        out
+    }
 }
 
 struct Merged {
@@ -1395,6 +1488,9 @@ impl<'m> Lowering<'m> {
             .map(|one| expand_aliases(one, self.aliases))
             .collect();
 
+        let mut unentered = Unentered::of(&alternatives);
+        unentered.above |= parent.unentered;
+
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
@@ -1438,12 +1534,17 @@ impl<'m> Lowering<'m> {
                 Some(NamingSpec::Off(_)) => None,
                 Some(NamingSpec::Rule(rule)) => Some(rule.clone()),
             },
+            strict: node.is_strict(parent.strict),
+            unentered: unentered.above || (unentered.itself && !node.is_strict(parent.strict)),
+            lead: parent.lead.below(&alternatives),
         };
 
         let is_folder = is_folder_key(key) || node.children.is_some();
         if is_folder {
             self.folders.push(joined_glob.clone());
         }
+        let refusal = layout_refusal(name, node, is_folder, unentered, parent.strict);
+        self.rules.refusals.extend(refusal);
         let self_pattern = anchored(&path_source);
         if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
             self.rules.adoption.unrestricted.push(name.to_owned());
@@ -1631,9 +1732,23 @@ impl<'m> Lowering<'m> {
                 let extension = self.extension_for(&folder_probe);
                 let stray = if node.is_open() {
                     format!("zzprobe-stray{extension}")
+                } else if frame.strict {
+                    // An ending no pack reads: what a closed folder would let pass.
+                    Self::stray_basename_for(&admitted, ".stray.zz", &rule_name)?
                 } else {
                     Self::stray_basename_for(&admitted, &extension, &rule_name)?
                 };
+                let strict = frame.strict.then(|| {
+                    let nobody = std::iter::empty();
+                    let whole = place_key(key, nobody, &above, self.aliases)?;
+                    let is_root = parent.path_source.is_empty();
+                    let beneath = is_root.then(|| format!("{}/", prefixed(&whole.source)));
+                    Ok::<_, Thrown>(StrictLayout {
+                        under: frame.lead.path.clone(),
+                        named: PatternList::One(anchored(&whole.source)),
+                        beneath: beneath.map(PatternList::One),
+                    })
+                });
                 self.rules.structure.folders.push(StructureFolder {
                     name: rule_name,
                     message: node
@@ -1645,6 +1760,7 @@ impl<'m> Lowering<'m> {
                     },
                     folder: PatternList::One(self_pattern.clone()),
                     files: many(admitted),
+                    strict: strict.transpose()?,
                 });
             }
             for (child_key, child) in child_entries {
@@ -2548,6 +2664,12 @@ pub fn lower_manifest(
         allowances: Vec::new(),
         imports_message: DEFAULT_IMPORTS_MESSAGE.to_owned(),
         naming: None,
+        strict: false,
+        unentered: false,
+        lead: Lead {
+            path: String::new(),
+            whole: true,
+        },
     };
 
     if let Some(tables) = &manifest.filters {
@@ -2577,7 +2699,8 @@ pub fn lower_manifest(
     lowering.rules.refusals.extend(denied.refusals);
 
     for (key, node) in &manifest.tree {
-        if (is_folder_key(key) || node.children.is_some()) && !node.is_open() {
+        let has_taxonomy = !node.is_open() && !node.is_strict(false);
+        if (is_folder_key(key) || node.children.is_some()) && has_taxonomy {
             let expanded = expand_aliases(strip_slash(key), aliases);
             let path =
                 glob_to_regex_source(&expanded, &CaptureIndex::new(), GlobOptions::declaring(1))?;

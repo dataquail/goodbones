@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use goodbones_cargo::{ManifestExplanation, cargo_of, explain_manifest_use_case};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::explain_file::{
-    Explanation, Named, explain_file_use_case,
+    Explanation, Named, Strictness, explain_file_use_case,
 };
 use goodbones_core::ports::ModuleResolver;
 use lsp_types::Position;
@@ -32,6 +32,51 @@ fn section(out: &mut String, title: &str, rules: &[Named]) {
     for rule in rules {
         named(out, rule);
     }
+}
+
+fn strictness(out: &mut String, one: &Strictness) {
+    let (rule, what) = match one {
+        Strictness::Admitted(rule) => (rule, "a key names it".to_owned()),
+        Strictness::Refused(rule) => (rule, "no key names it".to_owned()),
+        Strictness::Stray(rule) => (rule, "no key names its folder".to_owned()),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: true,
+        } => (
+            rule,
+            format!("no walk enters `{folder}`, which a key allows"),
+        ),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: false,
+        } => (
+            rule,
+            format!("no walk enters `{folder}`, which is one finding if git keeps a file in it"),
+        ),
+        Strictness::Unreached { folder, rule } => (
+            rule,
+            format!("no walk enters `{folder}`, so it is judged only where a root leads into that"),
+        ),
+        Strictness::Ignored(rule) => (
+            rule,
+            "a `.gitignore` names it, and the walk for source does not take it in, so it is not judged".to_owned(),
+        ),
+        Strictness::TakenOut { strict, key } => {
+            let _ = writeln!(
+                out,
+                "\nJudged only as source: `{key}` takes the folder out of `{strict}`, which is strict."
+            );
+            return;
+        }
+    };
+    let _ = writeln!(
+        out,
+        "\nIn a strict folder, `{}`: {what}. {}",
+        rule.name,
+        first_sentence(&rule.message)
+    );
 }
 
 /// `explain`, as markdown.
@@ -66,6 +111,9 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
                 .join(", ")
         }
     );
+    if let Some(one) = &explanation.strictness {
+        strictness(&mut out, one);
+    }
     if !explanation.named_by.is_empty() {
         out.push_str("\n**Named by**\n\n");
         for (name, by) in &explanation.named_by {
@@ -161,7 +209,12 @@ fn cargo_markdown(out: &mut String, explanation: &ManifestExplanation) {
 
 /// What governs a file, every family's word.
 fn governs(workspace: &Workspace<'_>, policy: &LoadedPolicy<'_>, file: &str) -> String {
-    let mut out = explanation_markdown(&explain_file_use_case(policy, workspace.walked(), file));
+    let mut out = explanation_markdown(&explain_file_use_case(
+        policy,
+        workspace.walked(),
+        &workspace.whereabouts(file),
+        file,
+    ));
     let cargo = cargo_of(policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
     if let Some(cargo) = cargo {
         cargo_markdown(&mut out, &cargo);

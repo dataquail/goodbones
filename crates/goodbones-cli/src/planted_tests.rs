@@ -970,3 +970,335 @@ fn a_required_file_that_is_planted_is_asked_about_though_no_pack_walks_it() {
         [(true, false), (false, false), (false, true)]
     );
 }
+
+const STRICT: &str = r#"
+resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  "src/":
+    layout: strict
+    message: Not in src.
+    children:
+      "README.md": {}
+      "a.ts": {}
+      "part/": { children: { "x.ts": {} } }
+      "free/": { layout: open }
+"#;
+
+fn strict_repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for (file, text) in [
+        ("architecture.yaml", STRICT),
+        ("tsconfig.json", "{}"),
+        (".gitignore", "*.log\n/src/out/\n"),
+        ("src/a.ts", "export const a = 1;\n"),
+        ("src/part/x.ts", "export const x = 1;\n"),
+        ("src/part/old.md", "It was here.\n"),
+        ("src/x.log", ""),
+        ("lib/b.ts", "export const b = 1;\n"),
+    ] {
+        write(root, file, text);
+    }
+    std::os::unix::fs::symlink("../lib", root.join("src/linked")).unwrap();
+    dir
+}
+
+#[test]
+fn a_strict_folder_judges_a_plant_of_any_ending_as_it_does_the_file_on_disk() {
+    let (top, part): (&[&str], &[&str]) = (&["src/layout"], &["src/part/layout"]);
+    let one = |file: &str| json!([{ "write": file, "text": "" }]);
+    agrees(
+        strict_repository,
+        "src/layout",
+        &[
+            (one("src/notes.md"), top),
+            (one("src/.hidden"), top),
+            (one("src/README.md"), &[]),
+            (one("src/b.ts"), top),
+            (one("src/part/deep/y.json"), part),
+            (one("src/part/deep/y.ts"), part),
+            (one("src/dist/x.js"), top),
+            (one("src/free/any.md"), &[]),
+            (one("src/free/deep/any.md"), &[]),
+            (one("lib/any.md"), &[]),
+            // Through a link, which is one entry and is not followed, only the source of it is seen.
+            (one("lib/c.md"), &[]),
+            (one("lib/c.ts"), top),
+            (json!([{ "remove": "src/part/old.md" }]), &[]),
+        ],
+    );
+}
+
+#[test]
+fn an_allowed_of_a_strict_folder_means_that_it_looked() {
+    let dir = strict_repository();
+    let entry = |file: &str, rule: &str| {
+        json!({
+            "name": file,
+            "plant": [{ "write": file, "text": "" }],
+            "allowed": [rule],
+        })
+    };
+    let of = |file: &str, rule: &str| {
+        let row = rows(dir.path(), &json!({ "plants": [entry(file, rule)] })).remove(0);
+        let failure = row["planted"]["failure"].as_str().unwrap_or_default();
+        (row["holds"] == true, failure.to_owned())
+    };
+    assert_eq!(of("src/README.md", "src/layout"), (true, String::new()));
+    // Another folder's rule, one that looks at source alone, and nobody's.
+    assert!(!of("src/README.md", "src/part/layout").0);
+    assert!(!of("src/free/any.md", "src/free/layout").0);
+    assert!(!of("lib/any.md", "src/layout").0);
+    // git leaves these out, so `check` would never see them.
+    for file in ["src/y.log", "src/out/y.md"] {
+        let (holds, why) = of(file, "src/layout");
+        assert!(!holds);
+        assert!(
+            why.contains(&format!(
+                "a .gitignore names {file}, so src/layout never judges it"
+            )),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn what_a_strict_folder_finds_joins_no_count() {
+    let dir = strict_repository();
+    let (_, said) = printed(dir.path(), &["check", "src", "--json"]);
+    let read: Value = serde_json::from_str(&said).unwrap();
+    // `a.ts`, `part/x.ts` and `linked/b.ts`.
+    assert_eq!(read["files"], 3);
+    let found: BTreeSet<Finding> = checked(dir.path());
+    let all = |rule: &str, file: &str, subject: &str| {
+        (rule.to_owned(), file.to_owned(), subject.to_owned())
+    };
+    assert_eq!(
+        found,
+        BTreeSet::from([
+            all("src/layout", "src/linked", "linked"),
+            all("src/layout", "src/linked/b.ts", "src/linked"),
+            all("src/part/layout", "src/part/old.md", "old.md"),
+        ])
+    );
+    let (_, coverage) = printed(dir.path(), &["coverage", "src"]);
+    assert!(coverage.contains('3'), "{coverage}");
+    // What it reports, a baseline holds like any other.
+    let base = STRICT.replace("resolve:", "baseline: base.json\nresolve:");
+    write(dir.path(), "architecture.yaml", &base);
+    assert!(printed(dir.path(), &["baseline", "src"]).0);
+    assert!(printed(dir.path(), &["check", "src"]).0);
+    write(dir.path(), "src/part/new.md", "");
+    assert!(!printed(dir.path(), &["check", "src"]).0);
+}
+
+#[test]
+fn explain_says_what_a_strict_folder_makes_of_a_file() {
+    let dir = strict_repository();
+    let taken = format!(
+        "{STRICT}  \"mods/{{m}}/\": {{ layout: strict, children: {{ \"x.ts\": {{}} }} }}\n  \"mods/own/\": {{ layout: open }}\n"
+    );
+    write(dir.path(), "architecture.yaml", &taken);
+    for (file, said) in [
+        (
+            "src/README.md",
+            "is in a strict folder: a key names it  [src/layout] Not in src.",
+        ),
+        ("src/notes.md", "no key names it  [src/layout]"),
+        (
+            "src/part/deep/y.md",
+            "no key names its folder  [src/part/layout]",
+        ),
+        (
+            "mods/own/y.md",
+            "is judged only as source: \"mods/own/\" takes the folder out of mods-m/layout, which is strict",
+        ),
+    ] {
+        let (_, printed) = printed(dir.path(), &["explain", file]);
+        assert!(printed.contains(said), "{said}\n---\n{printed}");
+    }
+    let (_, open) = printed(dir.path(), &["explain", "src/free/any.md"]);
+    assert!(!open.contains("whatever its ending"), "{open}");
+}
+
+/// A tree whose keys are the ones given, over the files given, each empty.
+fn repository_of(tree: &str, ignored: &str, files: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let scopes = r#"resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }"#;
+    write(
+        dir.path(),
+        "architecture.yaml",
+        &format!("{scopes}\ntree:\n{tree}"),
+    );
+    write(dir.path(), "tsconfig.json", "{}");
+    write(dir.path(), ".gitignore", ignored);
+    for file in files {
+        write(dir.path(), file, "");
+    }
+    dir
+}
+
+/// The rule and the file of each finding of `check` over `roots`.
+fn reported(root: &Path, roots: &[&str]) -> Vec<(String, String)> {
+    let args: Vec<&str> = ["check"]
+        .iter()
+        .chain(roots)
+        .chain(&["--json"])
+        .copied()
+        .collect();
+    let (_, said) = printed(root, &args);
+    let read: Value = serde_json::from_str(&said).unwrap_or_else(|_| panic!("{said}"));
+    let all = read["violations"].as_array().unwrap().iter().map(finding);
+    all.map(|(rule, file, _)| (rule, file)).collect()
+}
+
+fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
+    let own = |one: &(&str, &str)| (one.0.to_owned(), one.1.to_owned());
+    all.iter().map(own).collect()
+}
+
+const CAPTURED: &str = "  \"src/{m}/\": { layout: strict, children: { \"x.ts\": {} } }\n";
+
+#[test]
+fn a_folder_no_walk_enters_is_asked_under_its_own_key() {
+    let files = [
+        "src/dist/n.md",
+        "src/build/x.ts",
+        "src/node_modules/a.md",
+        "src/todo/n.md",
+    ];
+    let rule = "src-m/layout";
+    for tree in [
+        CAPTURED,
+        "  src/: { layout: open, children: { \"{m}/\": { id: x, layout: strict, children: { \"x.ts\": {} } } } }\n",
+    ] {
+        let tree = tree.replace(" id: x,", "");
+        let dir = repository_of(&tree, "", &files);
+        let found = reported(dir.path(), &["src"]);
+        let at: Vec<&str> = found.iter().map(|(_, file)| file.as_str()).collect();
+        assert_eq!(
+            at,
+            ["src/build", "src/dist", "src/node_modules", "src/todo/n.md"]
+        );
+    }
+    let dir = repository_of(CAPTURED, "", &["src/todo/x.ts"]);
+    let plant = json!({ "name": "n", "plant": [{ "write": "src/dist/n.md", "text": "" }], "refused": [rule] });
+    let row = rows(dir.path(), &json!({ "plants": [plant] })).remove(0);
+    assert_eq!(row["holds"], true, "{row}");
+    assert_eq!(row["refusedBy"][0]["file"], "src/dist");
+}
+
+#[test]
+fn an_ignored_package_may_be_planted_beneath_a_strict_folder() {
+    let tree = "  \"packages/{p}/\": { layout: strict, children: { \"a.ts\": { imports: { allow: [\"packages/base/**\"], message: No. } } } }\n";
+    let dir = repository_of(tree, "node_modules/\n", &["packages/app/a.ts"]);
+    let zod = "packages/app/node_modules/zod";
+    let package = json!({ "name": "zod", "main": "i.js", "types": "i.d.ts" }).to_string();
+    let plant = json!([
+        { "write": format!("{zod}/package.json"), "text": package },
+        { "write": format!("{zod}/i.js"), "text": "" },
+        { "write": format!("{zod}/i.d.ts"), "text": "export {};\n" },
+        { "write": "packages/app/a.ts", "text": "import \"zod\";\n" },
+    ]);
+    let of = |rule: &str| {
+        let entry = json!({ "name": "n", "plant": plant, "refused": [rule] });
+        rows(dir.path(), &json!({ "plants": [entry] })).remove(0)
+    };
+    let imports = of("packages-p/a.ts/imports");
+    assert_eq!(imports["holds"], true, "{imports}");
+    let layout = of("packages-p/layout");
+    assert_eq!(layout["holds"], false);
+    let why = layout["planted"]["failure"].as_str().unwrap();
+    assert!(
+        why.contains("so packages-p/layout never judges it"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_folder_that_a_key_allows_is_not_looked_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree =
+        "  src/: { layout: strict, children: { \"a.ts\": {}, \"dist/\": { layout: open } } }\n";
+    let dir = repository_of(tree, "", &["src/a.ts", "src/dist/in/x.md"]);
+    let allow = |mode: u32| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(dir.path().join("src/dist/in"), mode).unwrap();
+    };
+    allow(0);
+    let found = printed(dir.path(), &["check", "src"]);
+    allow(0o755);
+    assert!(found.0, "{}", found.1);
+    let (_, said) = printed(dir.path(), &["explain", "src/dist/in/x.md", "src"]);
+    assert!(
+        said.contains("no walk enters src/dist, which a key allows"),
+        "{said}"
+    );
+    let (_, said) = printed(dir.path(), &["explain", "src/dist", "src"]);
+    assert!(
+        said.contains("no walk enters src/dist, which a key allows"),
+        "{said}"
+    );
+}
+
+#[test]
+fn what_git_ignores_is_judged_where_it_is_source_and_explain_says_which() {
+    let tree = "  src/: { layout: strict, message: No., children: { \"index.ts\": {} } }\n";
+    let files = ["src/gen.ts", "src/out/x.ts", "src/out/y.md"];
+    let dir = repository_of(tree, "gen.ts\n/src/out/\n", &files);
+    let found = pairs(&[("src/layout", "src/gen.ts"), ("src/layout", "src/out/x.ts")]);
+    assert_eq!(reported(dir.path(), &["src"]), found);
+    for (file, what) in [
+        (
+            "src/gen.ts",
+            "is in a strict folder: no key names it  [src/layout]",
+        ),
+        (
+            "src/out/x.ts",
+            "is in a strict folder: no key names its folder  [src/layout]",
+        ),
+        (
+            "src/out/y.md",
+            "a .gitignore names it, and the walk for source does not take it in, so it is not judged",
+        ),
+    ] {
+        let (_, said) = printed(dir.path(), &["explain", file, "src"]);
+        assert!(said.contains(what), "{said}");
+    }
+    // The key judges the other folders, so it loads, and `check` has nothing to say of this one.
+    let within = "  \"src/{m}/in/\": { layout: strict, children: { \"k.ts\": {} } }\n";
+    let dir = repository_of(within, "", &["src/dist/in/z.md", "src/todo/in/z.md"]);
+    assert_eq!(
+        reported(dir.path(), &["src"]),
+        pairs(&[("src-m-in/layout", "src/todo/in/z.md")])
+    );
+    let (_, said) = printed(dir.path(), &["explain", "src/dist/in/z.md", "src"]);
+    let what = "no walk enters src/dist, so it is judged only where a root leads into that  [src-m-in/layout]";
+    assert!(said.contains(what), "{said}");
+    // A source all the same, in a folder that no walk enters.
+    let dir = repository_of(tree, "dist/\n", &["src/dist/q.ts"]);
+    let (_, said) = printed(dir.path(), &["explain", "src/dist/q.ts", "src"]);
+    let what =
+        "a .gitignore names it, and the walk for source does not take it in, so it is not judged";
+    assert!(said.contains(what), "{said}");
+    assert!(!said.contains("no source"), "{said}");
+    let dir = repository_of(CAPTURED, "", &["src/build/x.ts"]);
+    let (_, said) = printed(dir.path(), &["explain", "src/build/x.ts", "src"]);
+    let what = "no walk enters src/build, which is one finding if git keeps a file in it";
+    assert!(said.contains(what), "{said}");
+}
+
+#[test]
+fn a_root_of_a_name_no_walk_enters_may_be_strict() {
+    let tree = "  dist/: { layout: strict, children: { \"a.ts\": {} } }\n";
+    let dir = repository_of(tree, "", &["dist/a.ts", "dist/c.ts", "dist/c.md"]);
+    let found = pairs(&[("dist/layout", "dist/c.ts"), ("dist/layout", "dist/c.md")]);
+    assert_eq!(reported(dir.path(), &["dist"]), found);
+    // From above, it is what no walk enters. As a root beside, it is judged by what is in it.
+    assert_eq!(
+        reported(dir.path(), &["."]),
+        pairs(&[("dist/layout", "dist")])
+    );
+    assert_eq!(reported(dir.path(), &[".", "dist"]), found);
+}

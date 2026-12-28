@@ -328,12 +328,21 @@ impl Reader<'_> {
         let mut files: BTreeSet<String> = self.file_system.asked().iter().map(at).collect();
         files.extend(self.typescript.resolver_files().into_iter().filter(is_kept));
         files.extend(self.workspace.failed_at());
+        // Each says what of its folder a strict one leaves out, there or not.
+        let entered = self.workspace.entered();
+        files.extend(entered.iter().map(|one| resolve(&at(one), ".gitignore")));
         ReadSoFar {
             files,
             sought: sought
                 .filter(|one| !is_installed(one) && is_ours(one))
                 .collect(),
-            listed: self.file_system.listed().iter().map(at).collect(),
+            listed: self
+                .file_system
+                .listed()
+                .iter()
+                .chain(&entered)
+                .map(at)
+                .collect(),
         }
     }
 }

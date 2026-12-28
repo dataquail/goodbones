@@ -25,7 +25,7 @@ const OTHER_POLICY: &str =
 
 /// So that a case dropped from a file is seen.
 const CARGO_VERDICTS: usize = 50;
-const OTHER_VERDICTS: usize = 272;
+const OTHER_VERDICTS: usize = 283;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -126,6 +126,21 @@ fn the_cargo_rules_answer_omnis_probes_as_it_does() {
 #[test]
 fn the_other_rules_answer_omnis_probes_as_it_does_but_where_they_diverge() {
     assert_eq!(held(Path::new(FIXTURE)).len(), OTHER_VERDICTS);
+}
+
+/// What `test` plants over is a tree that the same policy passes, the files of no pack among them.
+#[test]
+fn the_folders_of_the_fixture_hold_only_what_they_name() {
+    let (_, terminal, _) = invoke(
+        Path::new(FIXTURE),
+        &["check", "crates", "xtask", "vendor", "--json"],
+        &[],
+        true,
+    );
+    let read: Value = serde_json::from_str(&terminal.stdout.take()).unwrap();
+    let found = read["violations"].as_array().unwrap().iter();
+    let strays: Vec<_> = found.filter(|one| one["kind"] == "structure").collect();
+    assert!(strays.is_empty(), "{strays:#?}");
 }
 
 /// omni proves slack on its real tree, which the fixture is not: there, `database` drops `time`.

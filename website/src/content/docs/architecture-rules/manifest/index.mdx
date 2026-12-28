@@ -91,7 +91,7 @@ A key ending in `/` is a folder; anything else is a file.
 | `children`    | which files and folders does this folder admit? | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `partial`     | apply policy here without listing every file    | [Inheritance](/goodbones/architecture-rules/manifest/inheritance/) |
 | `cargo`       | what may the crates here depend on?             | [Cargo](/goodbones/architecture-rules/manifest/cargo/)             |
-| `layout`      | `open`: admit any file name here                | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
+| `layout`      | `open`, `closed` or `strict`: what may be here  | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 
 Every field is optional. An empty node, `"*.root.ts": {}`, admits the file and inherits
 everything above it.

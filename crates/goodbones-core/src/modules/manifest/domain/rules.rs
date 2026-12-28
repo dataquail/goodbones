@@ -358,6 +358,23 @@ pub struct StructureFolder {
     pub probe: PathProbe,
     pub folder: PatternList,
     pub files: PatternList,
+    /// Set where every file of the folder is judged, and not only source (`layout: strict`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict: Option<StrictLayout>,
+}
+
+/// What a strict folder has beside its list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrictLayout {
+    /// The folder of its path before any pattern: a walk for its files need not start above.
+    pub under: String,
+    /// The folders its key names, also those that a literal key beside it takes for itself.
+    pub named: PatternList,
+    /// For a root of the tree: what is beneath, where it reports a stray folder as a closed root's
+    /// taxonomy does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beneath: Option<PatternList>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

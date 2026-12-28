@@ -8,10 +8,11 @@ use std::rc::Rc;
 
 use crate::kernel::text_regex::TextRegex;
 use crate::kernel::violation::{Violation, ViolationKind, asked_by};
+use crate::kernel::walked::Entry;
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, CompiledStructureLines, CompiledStructureParity, basename_of, dirname_of,
-    first_naming_match, naming_satisfied, owes, required_siblings_of,
+    CompiledStructure, CompiledStructureLines, CompiledStructureParity, FileKind, Placed,
+    basename_of, dirname_of, first_naming_match, naming_satisfied, owes, required_siblings_of,
 };
 use crate::ports::FileSystem;
 
@@ -95,10 +96,47 @@ impl<'t> Texts<'t> {
     }
 }
 
+/// The finding of the layout: a file its folder does not name, or one in a folder that no rule is
+/// about.
+fn said(placed: &Placed<'_>, file: &str) -> Violation {
+    let subject = if placed.stray {
+        dirname_of(file)
+    } else {
+        basename_of(file)
+    };
+    violation(placed.rule, placed.message, file, subject)
+}
+
+/// What the strict folders say of the files that are no source: `entries`, less those `is_judged` is
+/// true of, which [`evaluate_structure`] has judged. A folder the walk never enters is one entry,
+/// which nothing admits.
+pub fn evaluate_entries(
+    structure: &CompiledStructure,
+    entries: &[Entry],
+    is_judged: impl Fn(&str) -> bool,
+) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for entry in entries
+        .iter()
+        .filter(|one| one.unentered || !is_judged(&one.path))
+    {
+        let placed = structure.placed_entry(entry);
+        let Some(placed) = placed.filter(|one| !one.admitted) else {
+            continue;
+        };
+        out.push(if entry.unentered {
+            let message = format!("{} (no walk enters a folder of this name)", placed.message);
+            violation(placed.rule, &message, &entry.path, basename_of(&entry.path))
+        } else {
+            said(&placed, &entry.path)
+        });
+    }
+    out
+}
+
 /// Parity first (one violation per missing sibling, or per one that does not hold what its `content`
-/// asks for: that one is of the sibling), then the lines, then naming, then layout: the first
-/// governing folder rule when none of the governing ones admits the basename, or, when no folder
-/// rule governs the folder at all, the first taxonomy root holding the file.
+/// asks for: that one is of the sibling, by the file that asks), then the lines, then naming, then
+/// layout: the one rule [`CompiledStructure::placed`] finds, where it does not admit the file.
 pub fn evaluate_structure(
     structure: &CompiledStructure,
     file_system: &dyn FileSystem,
@@ -106,9 +144,6 @@ pub fn evaluate_structure(
     file: &str,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
-    let folder = dirname_of(file);
-    let basename = basename_of(file);
-
     for rule in &structure.parity {
         if !owes(rule, file) {
             continue;
@@ -148,28 +183,12 @@ pub fn evaluate_structure(
         }
     }
 
-    let governing: Vec<_> = structure
-        .folders
-        .iter()
-        .filter(|rule| any_matches(&rule.folder, folder))
-        .collect();
-    if let Some(first) = governing.first() {
-        if !governing
-            .iter()
-            .any(|rule| any_matches(&rule.files, basename))
-        {
-            violations.push(violation(&first.name, &first.message, file, basename));
-        }
-        return violations;
-    }
-
-    if let Some(root) = structure
-        .roots
-        .iter()
-        .find(|candidate| any_matches(&candidate.path, file))
-    {
-        violations.push(violation(&root.name, &root.message, file, folder));
-    }
+    let placed = structure.placed(file, FileKind::Source);
+    violations.extend(
+        placed
+            .filter(|one| !one.admitted)
+            .map(|one| said(&one, file)),
+    );
     violations
 }
 

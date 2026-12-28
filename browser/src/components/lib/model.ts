@@ -61,7 +61,7 @@ export type AtlasNode = {
   readonly depth: number;
   readonly folder: boolean;
   readonly message: string | null;
-  readonly layout: "open" | "enumerated";
+  readonly layout: "open" | "enumerated" | "strict";
   readonly partial: boolean;
   readonly position: AtlasPosition | null;
   readonly imports: {

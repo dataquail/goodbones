@@ -107,7 +107,16 @@ pub fn lower_end_state(
         filters: context.filters.cloned(),
         tree: decoded,
     };
-    lower_manifest(&manifest, context.scopes, context.languages, &[])
+    let mut lowered = lower_manifest(&manifest, context.scopes, context.languages, &[])?;
+    let mut folders = lowered.structure.folders.iter();
+    if let Some(strict) = folders.find(|one| one.strict.is_some()) {
+        let folder = strict.name.strip_suffix("layout").unwrap_or(&strict.name);
+        let refusal = format!(
+            "\"~{folder}\" is `layout: strict`, and a campaign sees only the files of its own walk, so one that is no source would pass unseen. Say `layout: closed`, or see https://github.com/dataquail/goodbones/issues/385."
+        );
+        lowered.refusals.push(refusal);
+    }
+    Ok(lowered)
 }
 
 fn rebase_glob(glob: &str, root: &str) -> String {

@@ -217,7 +217,13 @@ struct Drawing<'d> {
 }
 
 impl Drawing<'_> {
-    fn node(&self, one: &TreeNode<'_>, path: String, parent: Option<String>) -> AtlasNode {
+    fn node(
+        &self,
+        one: &TreeNode<'_>,
+        path: String,
+        parent: Option<String>,
+        beneath_strict: bool,
+    ) -> AtlasNode {
         let node = one.node;
         AtlasNode {
             id: one.name.clone(),
@@ -229,6 +235,8 @@ impl Drawing<'_> {
             message: node.message.clone(),
             layout: if node.is_open() {
                 Layout::Open
+            } else if one.folder && node.is_strict(beneath_strict) {
+                Layout::Strict
             } else {
                 Layout::Enumerated
             },
@@ -291,6 +299,9 @@ pub fn nodes_of(
     let mut out: Vec<PlacedNode> = Vec::new();
     for one in place_tree(config).map_err(|thrown| Unplaced(thrown.0))? {
         let above = one.parent.and_then(|index| out.get_mut(index));
+        let beneath_strict = above
+            .as_ref()
+            .is_some_and(|above| above.node.layout == Layout::Strict);
         let (path, parent) = match above {
             None => (one.key.to_owned(), None),
             Some(above) => {
@@ -302,7 +313,7 @@ pub fn nodes_of(
             }
         };
         out.push(PlacedNode {
-            node: drawing.node(&one, path, parent),
+            node: drawing.node(&one, path, parent, beneath_strict),
             parent: one.parent,
             this: regex(&anchored(&one.source))?,
             under: regex(&prefixed(&format!("{}/", one.source)))?,

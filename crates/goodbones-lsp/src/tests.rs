@@ -29,7 +29,9 @@ use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
     ReportedCampaigns, report_campaigns_use_case,
 };
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
-use goodbones_core::infrastructure::{FileSystemLive, list_source_files, list_unreached_files};
+use goodbones_core::infrastructure::{
+    FileSystemLive, list_entries, list_source_files, list_unreached_files,
+};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
@@ -39,6 +41,7 @@ use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifes
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsCache, evaluate_tree_use_case,
 };
@@ -238,6 +241,12 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         evaluated.files.iter().chain(&unreached),
         &evaluated.findings.unparsed,
     );
+    let entries = list_entries(root, roots, &policy.structure.strict_folders(), &|folder| {
+        policy.structure.refuses_unentered(folder)
+    })
+    .unwrap();
+    let strays = evaluate_entries_use_case(&policy, &entries.found, &evaluated.files);
+    evaluated.findings.violations.extend(strays);
     if let Some(cargo) = cargo_of(&policy) {
         let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
         evaluated.findings.violations.extend(found.violations);
@@ -1889,6 +1898,58 @@ campaigns:
 }
 
 #[test]
+fn a_file_of_any_ending_is_shown_as_it_comes_to_a_strict_folder_and_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {}, "part/": {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/first.md", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            for file in files {
+                assert_eq!(client.at(&root, file).len(), 1, "{file}");
+            }
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/first.md"]);
+        for file in ["src/notes.md", "src/part/deep/.hidden", "src/dist/x.bin"] {
+            write(&root, file, "");
+            watched(client, &root, file, FileChangeType::CREATED);
+        }
+        // What is in a folder no walk enters is one finding, on the folder.
+        let shown = [
+            "src/first.md",
+            "src/notes.md",
+            "src/part/deep/.hidden",
+            "src/dist",
+        ];
+        agrees(client, &shown);
+
+        write(&root, ".gitignore", "*.md\n");
+        watched(client, &root, ".gitignore", FileChangeType::CREATED);
+        agrees(client, &["src/part/deep/.hidden", "src/dist"]);
+
+        std::fs::remove_file(root.join("src/part/deep/.hidden")).unwrap();
+        watched(
+            client,
+            &root,
+            "src/part/deep/.hidden",
+            FileChangeType::DELETED,
+        );
+        std::fs::remove_file(root.join("src/dist/x.bin")).unwrap();
+        watched(client, &root, "src/dist/x.bin", FileChangeType::DELETED);
+        agrees(client, &[]);
+    });
+}
+
+#[test]
 fn the_hover_says_what_a_file_owes_with_which_text_and_how_long_it_may_be() {
     let dir = texts();
     let root = root_of(&dir);
@@ -1986,6 +2047,61 @@ campaigns:
         opened(client, &uri, "x = (\n");
         client.sync();
         assert!(!is_long(client));
+    });
+}
+
+#[test]
+fn a_folder_no_walk_enters_is_followed_as_it_appears_goes_and_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/dist/x.bin", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            let shown = files.iter().map(|one| client.at(&root, one).len());
+            assert_eq!(shown.sum::<usize>(), files.len(), "{files:?}");
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/dist"]);
+        for (text, shown) in [("*\n", &[][..]), ("no\n", &["src/dist"]), ("*\n", &[])] {
+            write(&root, "src/dist/.gitignore", text);
+            watched(
+                client,
+                &root,
+                "src/dist/.gitignore",
+                FileChangeType::CREATED,
+            );
+            agrees(client, shown);
+        }
+
+        let package = "src/node_modules/p/x.txt";
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        let second = "src/node_modules/q.txt";
+        write(&root, second, "");
+        watched(client, &root, second, FileChangeType::CREATED);
+        std::fs::remove_file(root.join(package)).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &["src/node_modules"]);
+        // Emptied, its folders are still there, and git holds none.
+        std::fs::remove_file(root.join(second)).unwrap();
+        watched(client, &root, second, FileChangeType::DELETED);
+        agrees(client, &[]);
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        std::fs::remove_dir_all(root.join("src/node_modules")).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &[]);
     });
 }
 

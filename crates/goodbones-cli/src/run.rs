@@ -313,7 +313,11 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             } else {
                 Vec::new()
             };
-            let explanation = explain_file_use_case(&policy, &walked, file);
+            // With no root named, any may be: the repository's stands for them all.
+            let whole = [".".to_owned()];
+            let under = if named.is_empty() { &whole } else { named };
+            let found = tree.whereabouts(under, file);
+            let explanation = explain_file_use_case(&policy, &walked, &found, file);
             let campaigns =
                 use_cases::campaigns::explain_campaigns_use_case(&tree, &explanation.file)?;
             // As the rules name it, however it was asked for.

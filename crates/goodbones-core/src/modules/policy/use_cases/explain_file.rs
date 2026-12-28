@@ -3,10 +3,15 @@
 
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths;
+use crate::kernel::walked::Standing;
 use crate::modules::policy::domain::exports::export_rules_selecting;
-use crate::modules::policy::domain::imports::{is_allowlist, is_prohibition, rules_selecting};
+use crate::modules::policy::domain::imports::{
+    CompiledImportRule, is_allowlist, is_prohibition, rules_selecting,
+};
 use crate::modules::policy::domain::members::member_rules_selecting;
-use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
+use crate::modules::policy::domain::structure::{
+    CompiledStructure, FileKind, keys_of, owes, required_siblings_of,
+};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 use crate::modules::policy::load::LoadedPolicy;
 
@@ -33,6 +38,29 @@ pub struct Owed {
     pub holding: Option<String>,
     /// The entry that asks for it; `None` where a string of the file's own key does.
     pub entry: Option<Named>,
+}
+
+/// What a strict folder has to do with a file, whatever its ending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Strictness {
+    /// It holds the file, and a key names it.
+    Admitted(Named),
+    /// It holds the file, and no key names it.
+    Refused(Named),
+    /// It is the nearest folder above with a rule: no key names the file's own folder.
+    Stray(Named),
+    /// It is in `folder`, which no walk enters: one finding of the rule, unless a key allows it.
+    Unentered {
+        folder: String,
+        rule: Named,
+        allowed: bool,
+    },
+    /// The rule would judge it, but it is in `folder`, which no walk enters and no strict rule is about.
+    Unreached { folder: String, rule: Named },
+    /// A `.gitignore` names it, and the walk for source does not take it in: the rule never judges it.
+    Ignored(Named),
+    /// The folder would be one of its own, and `key` takes it for itself.
+    TakenOut { strict: String, key: String },
 }
 
 /// Some text that other files ask a file for.
@@ -67,6 +95,7 @@ pub struct Explanation {
     pub prohibitions: Vec<Named>,
     /// The folder rules governing the file's folder, by name.
     pub lives_in: Vec<String>,
+    pub strictness: Option<Strictness>,
     /// The naming rules, each with what it names the file by.
     pub named_by: Vec<(String, String)>,
     pub owes: Vec<Owed>,
@@ -129,6 +158,61 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
     out
 }
 
+/// What the walks of `check` make of a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whereabouts {
+    /// What the walk for strict folders does.
+    pub standing: Standing,
+    /// Whether the walk for source takes it in, which it does though git ignores it.
+    pub is_source: bool,
+}
+
+fn strictness_of(policy: &LoadedPolicy<'_>, found: &Whereabouts, file: &str) -> Option<Strictness> {
+    let structure = &policy.structure;
+    let kind = if found.is_source {
+        FileKind::Source
+    } else {
+        match &found.standing {
+            Standing::Entry(entry) if entry.unentered => {
+                let Some(placed) = structure.placed_entry(entry) else {
+                    let placed = structure.placed(file, FileKind::Other)?;
+                    return Some(Strictness::Unreached {
+                        folder: entry.path.clone(),
+                        rule: named(placed.rule, placed.message),
+                    });
+                };
+                return Some(Strictness::Unentered {
+                    folder: entry.path.clone(),
+                    rule: named(placed.rule, placed.message),
+                    allowed: placed.admitted,
+                });
+            }
+            Standing::Entry(_) => FileKind::Other,
+            Standing::Ignored => {
+                let placed = structure.placed(file, FileKind::Other);
+                return placed.map(|one| Strictness::Ignored(named(one.rule, one.message)));
+            }
+            Standing::Outside => return None,
+        }
+    };
+    let placed = structure.placed(file, kind);
+    if let Some(placed) = placed.filter(|one| one.strict) {
+        let rule = named(placed.rule, placed.message);
+        return Some(if placed.stray {
+            Strictness::Stray(rule)
+        } else if placed.admitted {
+            Strictness::Admitted(rule)
+        } else {
+            Strictness::Refused(rule)
+        });
+    }
+    let (strict, taker) = structure.strict_but_for_a_key(file)?;
+    Some(Strictness::TakenOut {
+        strict: strict.to_owned(),
+        key: keys_of(&policy.config, taker),
+    })
+}
+
 /// What the files ask of the text of one, by the entries that state a `content`.
 fn asked_of(structure: &CompiledStructure, files: &[String], file: &str) -> Vec<Asked> {
     let mut out: Vec<Asked> = Vec::new();
@@ -155,34 +239,31 @@ fn asked_of(structure: &CompiledStructure, files: &[String], file: &str) -> Vec<
     out
 }
 
-/// `walked` are the files that may ask something of this one.
+/// The externals an allowlist admits, in the order the manifest wrote them.
+fn externals_of(policy: &LoadedPolicy<'_>, rule: &CompiledImportRule) -> Vec<String> {
+    let mut rules = policy.import_rules.iter();
+    let index = rules.position(|one| std::ptr::eq(one, rule));
+    let lowered = index.and_then(|at| policy.lowered.imports.get(at));
+    let stated = lowered.and_then(|one| one.externals.as_ref());
+    let mut out: Vec<String> = Vec::new();
+    for name in stated.into_iter().flatten() {
+        if !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
+/// `walked` are the files that may ask something of this one, and `found` is where the walks have it.
 pub fn explain_file_use_case(
     policy: &LoadedPolicy<'_>,
     walked: &[String],
+    found: &Whereabouts,
     file: &str,
 ) -> Explanation {
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
 
-    // An allowlist's externals are listed in the order the manifest wrote them.
-    let externals_of = |rule: &crate::modules::policy::domain::imports::CompiledImportRule| {
-        let index = policy
-            .import_rules
-            .iter()
-            .position(|one| std::ptr::eq(one, rule));
-        let mut out: Vec<String> = Vec::new();
-        let lowered = index.and_then(|at| policy.lowered.imports.get(at));
-        for name in lowered
-            .and_then(|one| one.externals.as_ref())
-            .into_iter()
-            .flatten()
-        {
-            if !out.contains(name) {
-                out.push(name.clone());
-            }
-        }
-        out
-    };
     let allowlists = selected
         .iter()
         .filter(|(rule, _)| is_allowlist(rule))
@@ -193,7 +274,7 @@ pub fn explain_file_use_case(
                 .iter()
                 .map(|one| one.source().to_owned())
                 .collect(),
-            externals: externals_of(rule),
+            externals: externals_of(policy, rule),
         })
         .collect();
     let prohibitions = selected
@@ -275,6 +356,7 @@ pub fn explain_file_use_case(
     let unread = policy.why_unread(&relative);
 
     Explanation {
+        strictness: strictness_of(policy, found, &relative),
         file: relative,
         unread,
         allowlists,

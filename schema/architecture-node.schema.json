@@ -21,9 +21,12 @@
       "type": "boolean"
     },
     "layout": {
+      "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
       "type": "string",
       "enum": [
-        "open"
+        "open",
+        "closed",
+        "strict"
       ]
     },
     "name": {
@@ -1523,9 +1526,12 @@
               "type": "boolean"
             },
             "layout": {
+              "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
               "type": "string",
               "enum": [
-                "open"
+                "open",
+                "closed",
+                "strict"
               ]
             },
             "name": {

@@ -159,5 +159,7 @@ children:
           external: [proc-macro2, serde_json, tempfile]
       "fixtures/":
         message: "Other repositories' files."
+        # A binary has the name its repository gives it, as `omni-server.rs` has.
+        name: off
         layout: open
         children: { "**/": { layout: open } }

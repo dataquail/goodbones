@@ -42,12 +42,22 @@ fn list<'v>(value: &'v Value, key: &str) -> &'v [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+/// What cargo is asked for. A dependency from a registry or from git has to be installed for it to
+/// say more than what the members ask for.
+#[derive(Clone, Copy)]
+enum Reads {
+    Members,
+    EveryPackage,
+}
+
 /// Each package, target and dependency as one line, so a difference reads as a line.
-fn from_cargo(root: &Path) -> Result<BTreeSet<String>, String> {
-    let stdout = run_cargo(
-        root,
-        &["metadata", "--locked", "--offline", "--format-version", "1"],
-    )?;
+fn from_cargo(root: &Path, reads: Reads) -> Result<BTreeSet<String>, String> {
+    let mut arguments = vec!["metadata", "--locked", "--offline", "--format-version", "1"];
+    match reads {
+        Reads::Members => arguments.push("--no-deps"),
+        Reads::EveryPackage => {}
+    }
+    let stdout = run_cargo(root, &arguments)?;
     let metadata: Value = serde_json::from_slice(&stdout).map_err(|error| error.to_string())?;
     let relative = |path: &str| -> String {
         Path::new(path)
@@ -170,8 +180,8 @@ fn from_index(root: &Path) -> Result<BTreeSet<String>, String> {
 }
 
 /// The lines only one side has.
-fn differences(root: &Path) -> Result<Vec<String>, String> {
-    let cargo = from_cargo(root)?;
+fn differences(root: &Path, reads: Reads) -> Result<Vec<String>, String> {
+    let cargo = from_cargo(root, reads)?;
     let index = from_index(root)?;
     Ok(cargo
         .difference(&index)
@@ -187,7 +197,7 @@ fn differences(root: &Path) -> Result<Vec<String>, String> {
 #[test]
 fn the_index_reads_the_omni_workspace_as_cargo_does() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/omni");
-    let differences = differences(&root).unwrap();
+    let differences = differences(&root, Reads::Members).unwrap();
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
@@ -329,7 +339,7 @@ fn differences_in(files: &[(&str, &str)]) -> Result<Vec<String>, String> {
         std::fs::write(path, content).map_err(|error| error.to_string())?;
     }
     run_cargo(&root, &["generate-lockfile", "--offline"])?;
-    differences(&root)
+    differences(&root, Reads::EveryPackage)
 }
 
 #[test]

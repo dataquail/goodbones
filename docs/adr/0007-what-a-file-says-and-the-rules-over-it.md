@@ -237,6 +237,34 @@ These are the names in each `deny` and each `files` of the policy, and of each n
 that only an `except` has is left out, since an inline one is not excepted. The real tree has no inline module of any of
 these names, and others, such as its `mod samples`, are not refused.
 
+**Nor does it see a module that a `use` gives the name of a tier,** as `pub use inner as commands;` in a `lib.rs`: a use of
+`crate::commands` leads to the file that `inner` is in. The xtask goes by the text of the path. So the three nodes take a
+`surface` entry too, over the same names:
+
+```yaml
+"crates/modules/{module}/":
+  surface:
+    # In a lib.rs or a mod.rs a private `use` counts too: every module below sees it.
+    - id: a-tier-has-one-name
+      message: &one-name "Any import under `{name}`, the name of a tier, counts here, whatever it leads to."
+      files: ["*/src/lib.rs", "*/src/**/mod.rs"]
+      items: [use, externCrate]
+      match: *tiers # the names of a-tier-is-a-file
+    - id: a-tier-has-one-name
+      message: *one-name
+      except: ["**/lib.rs", "**/mod.rs", "**/*_test.rs"]
+      items: [use, externCrate]
+      visibility: [public, restricted]
+      match: *tiers
+```
+
+`surface` goes by the name that a `use` binds, and not by what it leads to. So a tier re-exported under its own name is
+refused too, and in a `lib.rs` or a `mod.rs` so is a plain `use crate::config;` or `use axum::http;`: import the item, or
+give another name. And it reads the top level of a file, so a name given in an inline module, in a macro or by a glob is
+not seen. Entries over `symbols` on each use would see more of those, and would refuse a plain
+`use todos_domain::todo::id::*` in return. platform-infra leaves out `*_live`, which
+`lives-only-at-composition-roots` denies by its name.
+
 `kinds` narrows any subject. On `calls` it tells `x.expect()` from a free `expect()`. Without `tests`, an
 entry sees no gated module, so any `mod x_test;` that the last one sees is the violation.
 
@@ -825,7 +853,7 @@ seven. One accepted case is not used: a file declared by `#[path]` stays refused
 
 **Recommended, and awaiting the maintainer,** in
 [a second list there](https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958), with the reason of each.
-The work goes on as if they were accepted. goodbones refuses less in 11 to 25:
+The work goes on as if they were accepted. goodbones refuses less in 11 to 29:
 
 11. **`pub(in crate::x)`** is no edge. A visibility names a parent and depends on nothing, and an edge would close new cycles in repositories that pass.
 12. **A folder the walk never enters** (`build`, `dist`, `coverage`, `node_modules`, `storybook-static`, `.next`, #330) is not looked in. In a strict folder one that git does not ignore is a stray.
@@ -835,33 +863,37 @@ The work goes on as if they were accepted. goodbones refuses less in 11 to 25:
 16. **A `Cargo.toml` that is no member of the workspace** is reported by `workspace-member` alone, and not by `target-cfg-only-in-runtime` too.
 17. **A file that is not UTF-8** is read with a replacement character, so it can pass. The xtask stops with an error.
 18. **A handler over the ceiling that does not parse** is reported for both, where the xtask names the parse error alone.
-19. **A stray folder in a module's crate** is reported by one rule, and by the xtask under two.
-20. **The `.git` file of a submodule** in a folder that is described is not seen.
-21. **A dangling link, a link to its own folder, a source that cannot be read, and a name that is not UTF-8** end the run with an error, and are no finding of a rule.
-22. **A file declared in an inline module, or by `main.rs` beside a `lib.rs`, and a root that only `Cargo.toml` names** are declared, as rustc and Cargo have it.
-23. **A file that no `mod` declares and that does not parse** is reported for both, where the xtask names the parse error alone.
-24. **A denied path below a module that does not exist** is an item of the nearest module that does, which may be allowed. rustc refuses it.
-25. **A test file with no subject under `crates/modules/.keep/`** is reported by `modules-keep` and `declared-modules`, and by the xtask under `test-has-subject` as well.
+19. **A stray file or folder in a module's crate** is reported by fewer rules, often one, and by the xtask under each whose pattern it meets. For a `src/mod.rs` beside `lib.rs` the xtask reports its siblings too.
+20. **A folder with a bad name that holds no Rust source,** as `crates/modules/zZ/README.md` alone, is reported as soon as a source is in it.
+21. **A workspace that Cargo refuses,** as by a feature that names a dependency which is not there, is read from its files. The xtask reports the error of `cargo metadata`.
+22. **The `.git` file of a submodule** in a folder that is described is not seen.
+23. **A dangling link, a link to its own folder, a source that cannot be read, and a name that is not UTF-8** end the run with an error, and are no finding of a rule.
+24. **A file declared in an inline module, or by `main.rs` beside a `lib.rs`, and a root that only `Cargo.toml` names** are declared, as rustc and Cargo have it.
+25. **A file that no `mod` declares and that does not parse** is reported for both, where the xtask names the parse error alone.
+26. **A denied path below a module that does not exist** is an item of the nearest module that does, which may be allowed. rustc refuses it.
+27. **A test file with no subject under `crates/modules/.keep/`** is reported by `modules-keep` and `declared-modules`, and by the xtask under `test-has-subject` as well.
+28. **A reserved name that only an inline module, a macro or a glob shows,** as `pub mod zz { pub use super::inner as zz_entity_ops; }`, `cfg_if! { … pub use inner as sagas; … }` or `pub use foo::*;` over a `foo/ports.rs`, is not refused where it is used (section 3). The crate must also lack the real folder of that name.
+29. **`super::super::x` in an inline module** starts from that module, as in rustc. The xtask starts from the file, and can report `subdomain-isolation` wrongly.
 
-and more in 26 to 42:
+and more in 30 to 46:
 
-26. **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does not ignore, is judged.
-27. **The traits and the `mod x_test;` of an inline module, and a trait in a function's body,** are judged. The xtask reads the top level.
-28. **A path, a call or a macro in a `matches!` whose pattern is no expression** is judged (#227).
-29. **`<X>::unwrap(x)`** is a call that panics. The xtask counts the segments of its path and passes it.
-30. **`#[cfg(r#target_arch = "…")]`, and a target table whose key has a `#` in a string before the predicate,** are predicates.
-31. **A name reached through an alias** that is bound in a function or an inline module, by `extern crate`, or further down the file, is that name.
-32. **`X::new()` of any `X` that is forbidden, a path inside a `derive`, and `r#std::r#fs`** are uses.
-33. **A glob import that may bring in a forbidden name** is refused, as `use std::time::*` is where `SystemTime::now` is.
-34. **A glob import of a file of the domain from outside it,** as `use todos_domain::todo::id::*`, is refused, since a reserved name (`pub use inner as zz_entity_ops`) may be in it. The xtask catches such a name by its text where it is used.
-35. **A module re-exported as `root_ops` by another file of the domain** is refused where it is named. The xtask passes it.
-36. **An undeclared file that the xtask passes by its name** is an orphan: a `lib.rs`, a `main.rs` or one in `src/bin/` that Cargo builds nothing from, `zz.rs` beside `zz/mod.rs`, and one whose `#[path]` names its usual place.
-37. **An `impl Message` in a function's body or a `const` block, for `&X`, or for a type without a name** has to be in a group.
-38. **SQL in syntax that the parser keeps as tokens,** as the unstable `pub macro`, is read.
-39. **An attribute in a macro's body** is one to `handler-attributes`.
-40. **An inline module in a handler, or one named for a tier,** is refused (section 3), though the xtask passes some such code, use and all.
-41. **A message in a group called with a name of its own,** `x_group! foo { Zz }`, is in no list.
-42. **An allowed path below a module that does not exist** is an item of the nearest module that does, which may be denied. rustc refuses it.
+30. **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does not ignore, is judged.
+31. **The traits and the `mod x_test;` of an inline module, and a trait in a function's body,** are judged. The xtask reads the top level.
+32. **A path, a call or a macro in a `matches!` whose pattern is no expression** is judged (#227).
+33. **`<X>::unwrap(x)`** is a call that panics. The xtask counts the segments of its path and passes it.
+34. **`#[cfg(r#target_arch = "…")]`, and a target table whose key has a `#` in a string before the predicate,** are predicates.
+35. **A name reached through an alias** that is bound in a function or an inline module, by `extern crate`, or further down the file, is that name.
+36. **`X::new()` of any `X` that is forbidden, a path inside a `derive`, and `r#std::r#fs`** are uses.
+37. **A glob import that may bring in a forbidden name** is refused, as `use std::time::*` is where `SystemTime::now` is.
+38. **An undeclared file that the xtask passes by its name** is an orphan: a `lib.rs`, a `main.rs` or one in `src/bin/` that Cargo builds nothing from, `zz.rs` beside `zz/mod.rs`, and one whose `#[path]` names its usual place.
+39. **An `impl Message` in a function's body or a `const` block, for `&X`, or for a type without a name** has to be in a group.
+40. **SQL in syntax that the parser keeps as tokens,** as the unstable `pub macro`, is read.
+41. **An attribute in a macro's body** is one to `handler-attributes`.
+42. **An inline module in a handler, or one named for a tier,** is refused (section 3), though the xtask passes some such code, use and all.
+43. **A message in a group called with a name of its own,** `x_group! foo { Zz }`, is in no list.
+44. **An allowed path below a module that does not exist** is an item of the nearest module that does, which may be denied. rustc refuses it.
+45. **A `use` or `extern crate` that gives the name of a tier to something else** is refused also when nothing uses the name (section 3). The xtask refuses only its use, where a rule forbids that.
+46. **A module imported under the name of a tier where it is one** is refused by the same rule, as `pub use a::commands;`, or a private `use axum::http;` or `use crate::config;` in a `lib.rs` or a `mod.rs`. The xtask passes these.
 
 **A bug of the xtask that the port repeats,** so that both give one answer: it refuses `WITH a AS (..), b AS (..) SELECT *
 FROM b`, since the `\b` before the comma in its expression keeps the second name from being known, and `WITH a (x) AS (..)`
@@ -876,7 +908,7 @@ the xtask's `acl/**` is about `acl/` and not about `acl.rs` beside it, and here 
 xtask's `/**/` is about the folder itself too, the rule states both patterns. A string in
 `requires`, and an entry without an `id`, go by their generated name. The last
 column is as the policy of #361 has it. A row that denies files of this
-repository is joined by `a-tier-is-a-file` (section 3).
+repository is joined by `a-tier-is-a-file` and `a-tier-has-one-name` (section 3).
 
 | omni rule                                | Key                                                                                                                                   | Name in an expectation                                                                                                                                                                     |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -58,6 +58,7 @@ impl Form {
             | MemberSubject::MacroNames => return Self::Word,
             MemberSubject::Implementations => return Self::WordOrNone,
             MemberSubject::Attributes => return Self::Path,
+            MemberSubject::Literals => return Self::Text,
             MemberSubject::Members | MemberSubject::Calls => {}
         }
         match kind {
@@ -77,7 +78,11 @@ impl Form {
             | SiteKind::Outer
             | SiteKind::Predicate
             | SiteKind::File
-            | SiteKind::Inline => Self::Word,
+            | SiteKind::Inline
+            | SiteKind::Code
+            | SiteKind::Doc
+            | SiteKind::NameValue
+            | SiteKind::List => Self::Word,
             SiteKind::Macro => Self::Macro,
         }
     }

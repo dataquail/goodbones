@@ -109,7 +109,7 @@ impl TypescriptSites<'_> {
 }
 
 impl SiteReader for TypescriptSites<'_> {
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
+    fn sites_of(&self, file: &str, text: &str, _with_literals: bool) -> Option<Sites> {
         self.reads(file)
             .then(|| sites_of_read(file, read_text(file, text)))
     }

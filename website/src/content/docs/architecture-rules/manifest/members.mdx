@@ -1,12 +1,12 @@
 ---
 title: Members
-description: Restrict the names a file declares or calls, its keywords, attributes, modules and trait implementations, or hold them to a list in another file.
+description: Restrict the names a file declares or calls, its keywords, attributes, modules and trait implementations, and what its strings name, or hold them to a list in another file.
 ---
 
 `members` restricts the names a file declares on a type, interface or class, or the names it
 calls. Use it for rules like "a repository port has no `find*` queries". In Rust, it also restricts the
-[keywords and attributes](#keywords-and-attributes) of a file, the [modules](#modules) it declares and the
-types it [implements a trait for](#implementations). With [`listedIn`](#names-that-another-file-lists), a
+[keywords and attributes](#keywords-and-attributes) of a file, the [modules](#modules) it declares, the
+types it [implements a trait for](#implementations) and the names [in its strings](#strings). With [`listedIn`](#names-that-another-file-lists), a
 name has to be in a list that another file keeps.
 
 ```yaml
@@ -31,21 +31,22 @@ type UserRepositoryShape = {
 
 `members` is a list. Each entry is its own rule, so a violation names the one that fired.
 
-| Field      | Meaning                                                                                                                                      |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`  | Why. `{name}` is replaced with the offending name. Required.                                                                                 |
-| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg`, `modules`, `implementations` or `macroNames`. Required. |
-| `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                                              |
-| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips.                            |
-| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                                                         |
-| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code.                            |
-| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                                                       |
-| `in`       | Globs against what holds the name: the declaration of a member, the trait of an implementation, the macro of a macro name.                   |
-| `match`    | Names the rule is about. Omit for every name.                                                                                                |
-| `matchNot` | Names removed from `match`.                                                                                                                  |
-| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                                                                        |
-| `listedIn` | In the place of `allow`: the file that has to list each name. See [below](#names-that-another-file-lists).                                   |
-| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes).                                            |
+| Field      | Meaning                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`  | Why. `{name}` is replaced with the offending name. Required.                                                                                             |
+| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg`, `modules`, `implementations`, `macroNames` or `literals`. Required. |
+| `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                                                          |
+| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips.                                        |
+| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                                                                     |
+| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code.                                        |
+| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                                                                   |
+| `in`       | Globs against what holds the name: the declaration of a member, the trait of an implementation, the macro of a macro name, the attribute of a string.    |
+| `match`    | Names the rule is about. Omit for every name.                                                                                                            |
+| `matchNot` | Names removed from `match`.                                                                                                                              |
+| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                                                                                    |
+| `listedIn` | In the place of `allow`: the file that has to list each name. See [below](#names-that-another-file-lists).                                               |
+| `extract`  | `literals` only, and required there: how names are found in a string. See [Strings](#strings).                                                           |
+| `probe`    | `{ source, name }`. Required with `extract`, and for some values of `match`. See [Authored probes](#authored-probes).                                    |
 
 `in`, `match`, `matchNot` and `allow` may use the
 [captures](/goodbones/architecture-rules/manifest/patterns/#captures) of the node's path:
@@ -91,6 +92,7 @@ of kind `macro` is named `panic!`, not `panic`.
 | `keywords`   | `function`, `block`, `closure`, `impl`, `trait`, `extern` (an `extern` block), `type` (an `unsafe fn()` type), `attribute` (in its arguments), `macro` (among its tokens) |
 | `cfg`        | `predicate`, `macro` (a `target_…` name that a macro is handed outside a `cfg`)                                                                                           |
 | `attributes` | `inner` (`#![allow(…)]`), `outer` (`#[allow(…)]`)                                                                                                                         |
+| `literals`   | `code`, `doc` (a doc comment), `nameValue` (`#[name = "…"]`), `list` (`#[name("…")]`)                                                                                     |
 | `modules`    | `file` (`mod x;`), `inline` (`mod x { … }`)                                                                                                                               |
 
 ```yaml
@@ -253,7 +255,104 @@ Without `CreateTodo` in that macro, `create.rs` has a violation, which ends in
 - **A list under `#[cfg(test)]`** lists only for names that are themselves under it.
 - **It takes the place of `allow`,** and an entry with both is refused. Put a name that needs no listing in
   `matchNot`.
-- Names are compared as written. A list that names a type by an alias does not have the type.
+- Names are compared as written. A list that names a type by an alias does not have the type. With
+  `subject: literals`, each whole string of that file is a name of the list.
+
+## Strings
+
+`subject: literals` is about what the strings of a file name: a topic, a route, a table. Only Rust has it. A
+string is a text and no name, so the entry says with `extract` how to find names in it, and `match`,
+`matchNot` and `allow` judge those.
+
+Here a module may mention only its own topics. A topic is written `topic:<module>/<name>`:
+
+```yaml
+"src/modules/{module}/":
+  members:
+    - message: "`{name}` is another module's topic. Ask that module for what you need."
+      subject: literals
+      kinds: [code]
+      extract:
+        when: { regex: "topic:" }
+        drop: [{ regex: "#.*$", flags: m }]
+        find:
+          regex: "(?<old>old )?topic:(?<owner>[a-z]+)/(?<name>[a-z]+)(?<gone> gone)?"
+          flags: i
+          unless: [old, gone]
+          as: "{owner|lower}/{name|lower}"
+        known: { regex: "let topic:(?<owner>[a-z]+)/(?<name>[a-z]+)", as: "{owner}/{name}" }
+      allow: "{module}/**"
+      probe: { source: 'const T: &str = "topic:zz/made";', name: zz/made }
+```
+
+| Step    | What it does                                                                                  |
+| ------- | --------------------------------------------------------------------------------------------- |
+| `when`  | Picks the strings that are read. Omit for every string.                                       |
+| `drop`  | Cuts each match out of the text, one regex after the other. Here, what follows a `#`.         |
+| `find`  | Gives a name for each match, written `as` says. Required.                                     |
+| `known` | Names that the same string declares itself. A name found that is one of these is passed over. |
+
+In `src/modules/orders/`, with the entry above:
+
+| String                                         | Reported                                                |
+| ---------------------------------------------- | ------------------------------------------------------- |
+| `"send topic:users/made"`                      | `users/made`                                            |
+| `"send topic:Orders/Made"`                     | nothing: `as` puts it in lower case, and `allow` has it |
+| `"send topic:orders/made # not topic:users/x"` | nothing: `drop` cut the rest of the line                |
+| `"old topic:users/made gone"`                  | nothing: every group of `unless` took part              |
+| `"old topic:users/made"`                       | `users/made`: only one of them did                      |
+| `"let topic:users/tmp, send topic:users/tmp"`  | nothing: `known` has it, for this string alone          |
+
+- **`as` is a template.** `{owner}` is what the group `(?<owner>…)` took, or nothing where the group took no
+  part. It may go through a [filter](/goodbones/architecture-rules/manifest/patterns/#filters). A match whose
+  name comes out empty gives none.
+- **A `*` in `allow` stops at a `/`,** as in every glob. Write `**` for a name that may have one: here it
+  takes a line end too.
+- **A pattern that takes no name `as` can give is refused,** also beside one that does: `Secret*` where `as` is
+  `{name|lower}`. A class is not held to the filter: `[A-Z]*` loads there, and matches nothing.
+- **`match`, `matchNot` and `allow` take time linear in the name too.** A class in them, as `[a-z]` or `[[]`, may
+  hold no `\` and no `--`, and is not `[^]`: write `?` for such a character.
+- **A `{capture}` of the path does not stand in these regexes.** Use it in `match`, `matchNot` and `allow`.
+- **The syntax is that of Rust's `regex` crate:** no look-around, no back-reference. One search takes time
+  linear in the text. `flags` are `i`, `m` and `s`.
+- **A `probe` is required,** since no string can be made from a regex.
+
+**One finding for a name in a file.** However many strings have the name, it is reported once, and an editor
+shows it on each. So once a baseline holds it, another string of that file that has the same name passes too,
+as another call of a name that is held does.
+
+**What a finding prints.** One line: a line end in a name is written as `\n`, and a `\` as `\\`. A name of more
+than 120 characters is cut, and ends in a short digest of the whole. `match`, `matchNot`, `allow`, `listedIn` and
+`probe` are about the name as it is, before any of that.
+
+A rule about SQL is the same four steps. This one holds each module to the schema named after it:
+
+```yaml
+"src/modules/{module}/":
+  members:
+    - id: own-schema
+      message: "`{name}` is not in the schema this module owns."
+      subject: literals
+      kinds: [code]
+      extract:
+        when: { regex: '^\s*(?:SELECT|INSERT|UPDATE|DELETE|WITH)\s', flags: i }
+        drop: [{ regex: "--.*$", flags: m }, { regex: '/\*.*?\*/', flags: s }]
+        find:
+          regex: '\b(?:(?<reads>FROM|JOIN)|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:"?(?<schema>[a-z_][a-z0-9_]*)"?\s*\.\s*)?"?(?<table>[a-z_][a-z0-9_]*)"?(?<call>\s*\()?'
+          flags: i
+          unless: [reads, call] # a function that is read from
+          as: "{schema|lower}.{table|lower}"
+        known: # the names of a `WITH`
+          regex: '(?:\bWITH(?:\s+RECURSIVE)?|,)\s+(?<table>[a-z_][a-z0-9_]*)\s+AS\s*\('
+          flags: i
+          as: ".{table|lower}"
+      allow: ["{module}.*", .set, .unnest, .values, .lateral]
+      probe: { source: 'const Q: &str = "SELECT * FROM other.t";', name: other.t }
+```
+
+It reads the text and does not parse SQL: a string built from pieces is judged piece by piece, and a second
+table after a comma in `FROM a, b` is not seen.
+[Which strings are read](/goodbones/architecture-rules/languages/rust/#strings) is on the page of the language.
 
 ## Files
 

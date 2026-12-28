@@ -25,11 +25,13 @@ use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Ty
 use crate::cfgs::{self, Named};
 use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
+use crate::literals::{strings_among, strings_of};
 use crate::modules::facts::domain::prelude::{
     BUILTIN_ATTRIBUTES, BUILTIN_DERIVES, TOOL_PRELUDE, is_prelude_name,
 };
 use crate::modules::facts::domain::read_facts::{
-    ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite, ReadSite,
+    Literals, ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite,
+    ReadSite,
 };
 use crate::modules::workspace::domain::names::{NameKind, Viewer};
 use crate::modules::workspace::domain::workspace_index::{
@@ -265,6 +267,7 @@ struct Reader<'c, 'i> {
     in_test: bool,
     /// What is visited is in the arguments of a macro, whose `unsafe`s are read as tokens.
     in_macro: bool,
+    literals: Literals,
     out: ReadFacts,
 }
 
@@ -1398,6 +1401,48 @@ impl Reader<'_, '_> {
             self.limit(UNREAD_ATTRIBUTE.to_owned(), position);
         }
         self.predicates(cfgs::in_attribute(&attr.meta));
+        if self.reads_strings() {
+            let held = strings_of(&attr.meta);
+            for (strings, test) in [(&held.strings, false), (&held.of_test, true)] {
+                for one in strings {
+                    self.string(one, held.kind, Some(&held.attribute), test);
+                }
+            }
+        }
+    }
+
+    /// Whether a string met here is to be taken. Those in a macro's arguments are, once, as tokens.
+    fn reads_strings(&self) -> bool {
+        self.literals == Literals::Read && !self.in_macro
+    }
+
+    fn string(&mut self, literal: &LitStr, kind: SiteKind, in_: Option<&str>, test: bool) {
+        let span = literal.span();
+        let site = Site {
+            subject: MemberSubject::Literals,
+            name: literal.value(),
+            in_: in_.map(ToOwned::to_owned),
+            declares: None,
+            kind: Some(kind),
+            test: self.in_test || test,
+        };
+        self.out.sites.push(ReadSite {
+            site,
+            position: self.position_of(span),
+            end: Some(self.lines.position(span.end())),
+        });
+    }
+
+    /// Each string among tokens that are no syntax tree, or are a macro's.
+    fn string_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        if !self.reads_strings() {
+            return;
+        }
+        let mut found = Vec::new();
+        strings_among(tokens, &mut found);
+        for one in &found {
+            self.string(one, SiteKind::Code, None, false);
+        }
     }
 
     fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
@@ -1466,11 +1511,16 @@ impl Reader<'_, '_> {
             | MemberSubject::Cfg
             | MemberSubject::Modules
             | MemberSubject::Implementations
-            | MemberSubject::MacroNames => true,
+            | MemberSubject::MacroNames
+            | MemberSubject::Literals => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {
-            self.out.sites.push(ReadSite { site, position });
+            self.out.sites.push(ReadSite {
+                site,
+                position,
+                end: None,
+            });
             return;
         }
         self.out.member_sites.push(ReadMemberSite {
@@ -1729,6 +1779,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.written_tokens(&body);
             }
             self.predicates(cfgs::in_rules(&item.mac.tokens));
+            self.string_tokens(&item.mac.tokens);
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -2073,6 +2124,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             me.unsafe_tokens(tokens, None);
             me.written_tokens(tokens);
             me.predicates(cfgs::in_code(tokens));
+            me.string_tokens(tokens);
             let mut found = Vec::new();
             async_among(tokens, &mut found);
             for (span, kind) in found {
@@ -2147,10 +2199,17 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         visit::visit_expr_method_call(self, call);
     }
 
+    fn visit_lit_str(&mut self, literal: &'ast LitStr) {
+        if self.reads_strings() {
+            self.string(literal, SiteKind::Code, None, false);
+        }
+    }
+
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         self.read_path(&mac.path);
         self.unsafe_tokens(&mac.tokens, Some(SiteKind::Macro));
         self.predicates(cfgs::in_call(mac));
+        self.string_tokens(&mac.tokens);
         let names = segments_of(&mac.path);
         let Some(last) = mac.path.segments.last() else {
             return;
@@ -2318,7 +2377,12 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
 }
 
 /// Reads one file's facts, as if it sat at `file` in the index.
-pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
+pub fn read_file_facts_use_case(
+    index: &WorkspaceIndex,
+    file: &str,
+    text: &str,
+    literals: Literals,
+) -> ReadFacts {
     let place = index.place_of(file);
     let krate = place
         .as_ref()
@@ -2397,6 +2461,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         before: Before::Nothing,
         in_test: false,
         in_macro: false,
+        literals,
         out,
         lines,
     };

@@ -23,7 +23,7 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
-    /// Keywords, attributes, predicates, names in test code, and every top-level item (ADR 7): only where a pack reads them.
+    /// Keywords, attributes, predicates, strings, names in test code, and every top-level item (ADR 7): only where a pack reads them.
     #[serde(skip_serializing_if = "<[Site]>::is_empty")]
     sites: &'f [Site],
     #[serde(skip_serializing_if = "<[ItemSite]>::is_empty")]
@@ -35,6 +35,25 @@ struct Document<'f> {
     /// Only where it is so.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unparsed: bool,
+}
+
+/// The most characters of a string that the text form writes.
+const SHOWN: usize = 60;
+
+/// The start of a string, on one line. It may hold what should not be pasted, so it is never whole
+/// where it is long.
+fn cut(text: &str) -> String {
+    let mut chars = text.chars();
+    let start: String = chars
+        .by_ref()
+        .take(SHOWN)
+        .flat_map(char::escape_debug)
+        .collect();
+    let rest = chars.count();
+    if rest == 0 {
+        return format!("\"{start}\"");
+    }
+    format!("\"{start}…\" and {rest} more")
 }
 
 /// What only some packs read, each list under its heading, and nothing for one that is empty.
@@ -83,6 +102,14 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
             &of_holder,
         ));
     }
+    let is_literal = |one: &&Site| one.subject == MemberSubject::Literals;
+    out.extend(list("literals", &is_literal, &|one| {
+        let kind = one.kind.map_or("no kind", |kind| kind.as_str());
+        let holder = one.in_.as_ref();
+        let holder = holder.map_or_else(String::new, |holder| format!(" in {holder}"));
+        let test = in_test(one.test);
+        format!("    {}  ({kind}{holder}{test})", cut(&one.name))
+    }));
     let is_name = |one: &&Site| match one.subject {
         MemberSubject::Members | MemberSubject::Calls => true,
         MemberSubject::Keywords
@@ -90,7 +117,8 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
         | MemberSubject::Cfg
         | MemberSubject::Modules
         | MemberSubject::Implementations
-        | MemberSubject::MacroNames => false,
+        | MemberSubject::MacroNames
+        | MemberSubject::Literals => false,
     };
     out.extend(list("in test code", &is_name, &|one| {
         let holder = one

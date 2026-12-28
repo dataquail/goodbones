@@ -1,5 +1,7 @@
 //! The `members` family, compiled. Evaluation over a walked tree is #166's.
 
+use std::borrow::Cow;
+
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::facts::{
     DeclarationKind, MemberSite, MemberSubject, Site, SiteKind, SourceFacts,
@@ -8,7 +10,8 @@ use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths::normalize;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::requires::fill_filtered;
-use crate::modules::manifest::domain::rules::{Listing, MemberProbe, MemberRule};
+use crate::modules::manifest::domain::rules::{Listing, MemberProbe, MemberRule, PatternList};
+use crate::modules::policy::domain::extract::{CompiledExtract, compile_extract};
 use crate::modules::policy::domain::patterns::{
     Captures, Pattern, compile_filled, compile_patterns, first_from_match, matches_any,
 };
@@ -37,6 +40,8 @@ pub struct CompiledMemberRule {
     pub allow: Vec<Pattern>,
     /// The file that has to list each name, where the rule asks that of one.
     pub listed_in: Option<CompiledListing>,
+    /// The names are found in the text of a site.
+    pub extract: Option<CompiledExtract>,
     pub probe: MemberProbe,
 }
 
@@ -97,6 +102,19 @@ fn compile_listing(rule: &MemberRule, one: &Listing) -> Result<CompiledListing, 
 }
 
 pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, PatternInvalid> {
+    // Those of an entry with an `extract` are asked of names that may be long.
+    let over_names = |field: &str, patterns: Option<&PatternList>| {
+        let compiled = compile_filled(&rule.name, field, patterns)?;
+        for one in compiled.iter().filter(|_| rule.extract.is_some()) {
+            one.may_be_over_texts().map_err(|error| PatternInvalid {
+                rule_name: rule.name.clone(),
+                field: field.to_owned(),
+                pattern: one.source().to_owned(),
+                detail: error.to_string(),
+            })?;
+        }
+        Ok(compiled)
+    };
     Ok(CompiledMemberRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
@@ -110,13 +128,18 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
         tests: rule.tests == Some(true),
         in_: compile_filled(&rule.name, "in", rule.in_.as_ref())?,
         declares: rule.declares.clone(),
-        match_: compile_filled(&rule.name, "match", rule.match_.as_ref())?,
-        match_not: compile_filled(&rule.name, "matchNot", rule.match_not.as_ref())?,
-        allow: compile_filled(&rule.name, "allow", rule.allow.as_ref())?,
+        match_: over_names("match", rule.match_.as_ref())?,
+        match_not: over_names("matchNot", rule.match_not.as_ref())?,
+        allow: over_names("allow", rule.allow.as_ref())?,
         listed_in: rule
             .listed_in
             .as_ref()
             .map(|one| compile_listing(rule, one))
+            .transpose()?,
+        extract: rule
+            .extract
+            .as_ref()
+            .map(|one| compile_extract(&rule.name, one))
             .transpose()?,
         probe: rule.probe.clone(),
     })
@@ -196,8 +219,8 @@ pub fn said_in(facts: &SourceFacts) -> impl Iterator<Item = Said<'_>> {
     facts.member_sites.iter().map(Said::from).chain(sites)
 }
 
-/// Whether the rule speaks of this site, in a file it selects by these captures.
-pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: Said<'_>) -> bool {
+/// Whether the rule speaks of this site, in a file it selects by these captures, whatever its name.
+fn is_about(rule: &CompiledMemberRule, captures: &[Option<String>], site: Said<'_>) -> bool {
     if rule.subject != site.subject || (site.test && !rule.tests) {
         return false;
     }
@@ -218,10 +241,42 @@ pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: Sai
     {
         return false;
     }
-    if !rule.match_.is_empty() && !matches_any(&rule.match_, captures, site.name) {
-        return false;
+    true
+}
+
+fn reports_name(rule: &CompiledMemberRule, captures: &[Option<String>], name: &str) -> bool {
+    let is_of_text = rule.extract.is_some();
+    let any = |patterns: &[Pattern]| {
+        patterns.iter().any(|one| {
+            if is_of_text {
+                one.matches_text(captures, name)
+            } else {
+                one.matches(captures, name)
+            }
+        })
+    };
+    (rule.match_.is_empty() || any(&rule.match_)) && !any(&rule.match_not) && !any(&rule.allow)
+}
+
+/// The names of this site that the rule reports: its own, or those found in its text.
+pub fn reported_names<'s>(
+    rule: &CompiledMemberRule,
+    captures: &[Option<String>],
+    site: Said<'s>,
+) -> Vec<Cow<'s, str>> {
+    if !is_about(rule, captures, site) {
+        return Vec::new();
     }
-    rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, site.name)
+    let names = match &rule.extract {
+        None => vec![Cow::Borrowed(site.name)],
+        Some(extract) => {
+            let names = extract.names_in(site.name).into_iter();
+            names.map(Cow::Owned).collect()
+        }
+    };
+    let mut names = names;
+    names.retain(|name| reports_name(rule, captures, name));
+    names
 }
 
 /// Whether the rule reports this site, of one that has a list if that does not name it.
@@ -230,7 +285,7 @@ pub fn reports_site(
     captures: &[Option<String>],
     site: Said<'_>,
 ) -> bool {
-    governs(rule, captures, site) && !matches_any(&rule.allow, captures, site.name)
+    !reported_names(rule, captures, site).is_empty()
 }
 
 pub fn member_rules_failing_their_probe<'r>(
@@ -247,13 +302,12 @@ pub fn member_rules_failing_their_probe<'r>(
             // Its list is empty, unless it is the file of the probe.
             let listing = rule.listed_in.as_ref();
             let listing = listing.filter(|one| one.file(&captures) == rule.probe.from);
-            let reports = |site: Said<'_>, all: &[Said<'_>]| {
-                let is_listed = listing.is_some_and(|list| {
+            let is_listed = |site: Said<'_>, name: &str, all: &[Said<'_>]| {
+                listing.is_some_and(|list| {
                     let mut all = all.iter();
                     !site.is_nameless()
-                        && all.any(|one| list.takes(&captures, *one) && one.name == site.name)
-                });
-                reports_site(rule, &captures, site) && !is_listed
+                        && all.any(|one| list.takes(&captures, *one) && one.name == name)
+                })
             };
             match &rule.probe.source {
                 None => {
@@ -270,13 +324,16 @@ pub fn member_rules_failing_their_probe<'r>(
                         test: false,
                     };
                     let site = Said::from(&site);
-                    !reports(site, &[site])
+                    !reports_site(rule, &captures, site) || is_listed(site, site.name, &[site])
                 }
                 Some(source) => {
                     let facts = extractor.facts_of(&rule.probe.from, source);
                     let all: Vec<Said<'_>> = said_in(&facts).collect();
-                    let mut named = all.iter().filter(|site| site.name == rule.probe.name);
-                    !named.any(|site| reports(*site, &all))
+                    !all.iter().any(|site| {
+                        let names = reported_names(rule, &captures, *site);
+                        names.iter().any(|name| *name == rule.probe.name)
+                            && !is_listed(*site, &rule.probe.name, &all)
+                    })
                 }
             }
         })

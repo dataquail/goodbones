@@ -1020,6 +1020,39 @@ fn a_file_of_any_ending_redraws_a_strict_folder_and_is_shown_there() {
     assert_eq!(drawn(), (Vec::new(), own(&["src"])));
 }
 
+/// Strings are read only where a rule asks for them, so what was read before the reload has none.
+#[test]
+fn a_rule_over_strings_that_comes_with_a_reload_is_judged() {
+    let manifest = |members: Value| {
+        json!({
+            "resolve": { "scopes": [{ "files": "", "language": "rust" }], "unresolved": "off" },
+            "tree": { "src/": { "layout": "open", "members": members } },
+        })
+        .to_string()
+    };
+    let rule = json!({
+        "message": "m",
+        "subject": "literals",
+        "extract": { "find": { "regex": "@[a-z]+", "as": "a mention" } },
+        "probe": { "source": "const A: &str = \"@a\";", "name": "a mention" },
+    });
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        ("Cargo.toml", "[package]\nname = \"a\"\n"),
+        ("src/lib.rs", "const A: &str = \"@cd\";\n"),
+        ("architecture.json", &manifest(json!([]))),
+    ] {
+        write(dir.path(), file, text);
+    }
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let says = || serving.document("atlas").to_string().contains("a mention");
+    assert!(!says());
+    let mut feed = serving.feed();
+    serving.write("architecture.json", &manifest(json!([rule])));
+    feed.hears("architecture.json");
+    assert!(says());
+}
+
 /// The one that says a folder no walk enters is left out is read past the port.
 #[test]
 fn a_gitignore_in_a_folder_no_walk_enters_redraws() {

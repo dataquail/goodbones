@@ -27,11 +27,20 @@ pub struct ReadExportSite {
     pub position: Position,
 }
 
-/// A name in test code.
+/// Whether the strings of a file are read. They are many, and few rules ask for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Literals {
+    Read,
+    Left,
+}
+
+/// A word, a string, or a name in test code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadSite {
     pub site: Site,
     pub position: Position,
+    /// Where a string ends. Of the rest the text at `position` says it.
+    pub end: Option<Position>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -59,17 +59,23 @@ pub(crate) struct Sites {
 /// What a language pack offers this host: the facts of a file with their positions. A file of a
 /// language with no reader is placed at its first line.
 pub(crate) trait SiteReader {
-    /// `None` when the file is not of this reader's language.
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites>;
+    /// `None` when the file is not of this reader's language. Its strings are many, and are read only
+    /// `with_literals`.
+    fn sites_of(&self, file: &str, text: &str, with_literals: bool) -> Option<Sites>;
     /// Whether the text parses; `None` as for `sites_of`.
     fn parses(&self, file: &str, text: &str) -> Option<bool>;
 }
 
 /// The first reader that reads the file, or nothing.
-pub(crate) fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
+pub(crate) fn sites_of(
+    readers: &[&dyn SiteReader],
+    file: &str,
+    text: &str,
+    with_literals: bool,
+) -> Sites {
     readers
         .iter()
-        .find_map(|reader| reader.sites_of(file, text))
+        .find_map(|reader| reader.sites_of(file, text, with_literals))
         .unwrap_or_default()
 }
 

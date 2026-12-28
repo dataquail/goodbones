@@ -25,6 +25,8 @@ mod interface;
 #[cfg(test)]
 mod listed_in_tests;
 #[cfg(test)]
+mod literal_tests;
+#[cfg(test)]
 mod omni_tests;
 #[cfg(test)]
 mod orphan_tests;

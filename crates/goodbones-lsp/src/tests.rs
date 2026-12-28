@@ -2210,6 +2210,55 @@ campaigns:
     });
 }
 
+/// The server holds the facts of a file by its text, and those it read without the strings are of no
+/// use to a rule that asks for them.
+#[test]
+fn a_rule_over_strings_that_comes_with_a_reload_is_shown_at_each_string() {
+    const OPEN: &str = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\ntree:\n  src/:\n    layout: open\n";
+    let rule = r#"    members: [{ message: "Not {name}.", subject: literals, extract: { find: { regex: "@(?<who>[a-z]+)", as: "@{who}" } }, probe: { source: "const A: &str = \"@zz\";", name: "@zz" } }]
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(&root, "architecture.yaml", OPEN);
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "const A: &str = \"é @cd @cd\n  @ef\";\n#[a(\"@cd\")]\nstruct S;\nfn f() { g(\"none\") }\n",
+    );
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        write(&root, "architecture.yaml", &format!("{OPEN}{rule}"));
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        let shown = client.at(&root, "src/lib.rs");
+        let mut ranges: Vec<_> = shown
+            .iter()
+            .map(|one| {
+                let (start, end) = (one.range.start, one.range.end);
+                let is_of_cd = one.message.contains("@cd");
+                assert!(is_of_cd || one.message.contains("@ef"), "{}", one.message);
+                let from = (start.line, start.character);
+                (is_of_cd, from, (end.line, end.character))
+            })
+            .collect();
+        ranges.sort_unstable();
+        let whole = ((0, 16), (1, 6));
+        assert_eq!(
+            ranges,
+            [
+                (false, whole.0, whole.1),
+                (true, whole.0, whole.1),
+                (true, (2, 4), (2, 9)),
+            ]
+        );
+        write(&root, "architecture.yaml", OPEN);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert!(client.at(&root, "src/lib.rs").is_empty());
+    });
+}
+
 #[test]
 fn a_folder_no_walk_enters_is_followed_as_it_appears_goes_and_is_ignored() {
     let dir = tempfile::tempdir().unwrap();

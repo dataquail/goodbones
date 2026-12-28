@@ -94,6 +94,9 @@ pub enum MemberSubject {
     /// A name that a macro is handed at the top level of a file, held by the name of the macro.
     #[serde(rename = "macroNames")]
     MacroNames,
+    /// A string, by its value. Only a reading that is asked for them has them
+    /// ([`FactExtractor::read_with_literals`](crate::ports::FactExtractor::read_with_literals)).
+    Literals,
 }
 
 impl MemberSubject {
@@ -108,13 +111,14 @@ impl MemberSubject {
             Self::Modules => "modules",
             Self::Implementations => "implementations",
             Self::MacroNames => "macroNames",
+            Self::Literals => "literals",
         }
     }
 }
 
 /// What a declared or a called name is, below its subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "camelCase")]
 pub enum SiteKind {
     /// A member that is a function, or a call of one by its bare name: `f()`.
     Function,
@@ -145,6 +149,14 @@ pub enum SiteKind {
     File,
     /// A module written where it is declared.
     Inline,
+    /// A string of the code, or of the tokens of a macro.
+    Code,
+    /// A doc comment.
+    Doc,
+    /// A string in the value of an attribute: `#[name = "…"]`.
+    NameValue,
+    /// A string in the arguments of an attribute: `#[name("…")]`.
+    List,
 }
 
 impl SiteKind {
@@ -169,6 +181,10 @@ impl SiteKind {
             Self::Predicate => "predicate",
             Self::File => "file",
             Self::Inline => "inline",
+            Self::Code => "code",
+            Self::Doc => "doc",
+            Self::NameValue => "nameValue",
+            Self::List => "list",
         }
     }
 }

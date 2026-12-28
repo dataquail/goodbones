@@ -3,8 +3,9 @@
 //! server and the per-file use-case share, so they share one order of violations.
 
 use std::borrow::Borrow;
+use std::collections::HashSet;
 
-use crate::kernel::facts::SourceFacts;
+use crate::kernel::facts::{MemberSubject, SourceFacts};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::violation::Violation;
 use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
@@ -47,7 +48,8 @@ pub struct UnresolvedPolicy<'a> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileFindings {
     pub violations: Vec<Violation>,
-    /// What an import that is written more than once breaks each further time.
+    /// What an import that is written more than once breaks each further time, and each further string
+    /// with a name that is reported.
     pub repeated: Vec<Violation>,
     pub unresolved: Vec<UnresolvedEdge>,
     pub edges: Vec<ObservedEdge>,
@@ -93,13 +95,21 @@ where
     findings
         .violations
         .extend(evaluate_surface(&surface, file, top_level(facts)));
+    let mut in_texts = HashSet::new();
     for site in said_in(facts) {
-        findings.violations.extend(evaluate_member_site(
-            &members,
-            (file_system, texts),
-            file,
-            site,
-        ));
+        let broken = evaluate_member_site(&members, (file_system, texts), file, site);
+        if site.subject != MemberSubject::Literals {
+            findings.violations.extend(broken);
+            continue;
+        }
+        // A file says the same name in many strings, and that is one finding.
+        for one in broken {
+            if in_texts.insert((one.rule_name.clone(), one.subject.clone())) {
+                findings.violations.push(one);
+            } else {
+                findings.repeated.push(one);
+            }
+        }
     }
 
     for specifier in &facts.specifiers {

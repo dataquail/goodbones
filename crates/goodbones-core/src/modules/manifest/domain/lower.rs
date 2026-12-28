@@ -15,6 +15,7 @@ use crate::kernel::walked::is_never_walked;
 use crate::modules::manifest::domain::denials::{DenyingPlace, lower_denials};
 use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
+use crate::modules::manifest::domain::extract::lower_extract;
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
 pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
@@ -2016,12 +2017,16 @@ impl<'m> Lowering<'m> {
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
-            if let Some(refusal) = refused_as_written(spec) {
-                self.rules
-                    .refusals
-                    .push(format!("members rule \"{rule_name}\" {refusal}"));
-                continue;
-            }
+            let refused = refused_as_written(spec);
+            let extract = match refused.map_or_else(|| lower_extract(spec, filters), Err) {
+                Ok(extract) => extract,
+                Err(refusal) => {
+                    self.rules
+                        .refusals
+                        .push(format!("members rule \"{rule_name}\" {refusal}"));
+                    continue;
+                }
+            };
             let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
                 Ok(about) => about,
                 Err(refusal) => {
@@ -2109,6 +2114,7 @@ impl<'m> Lowering<'m> {
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 allow: spec.allow.as_ref().map(&as_regex).transpose()?,
                 listed_in,
+                extract,
             };
             self.rules.members.push(rule);
         }
@@ -2306,6 +2312,7 @@ fn refused_as_written(spec: &MembersSpec) -> Option<String> {
     stated_of_no_declaration(spec)
         .or_else(|| names_nothing(spec))
         .or_else(|| holder_refused(spec.subject, spec.in_.as_ref(), is_letter))
+        .or_else(|| attribute_refused(spec))
         .or_else(|| listing_refused(spec, is_letter))
 }
 
@@ -2330,9 +2337,12 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
                 )
             });
         }
+        MemberSubject::Literals => "literals",
     };
+    // A string in an attribute is held by that attribute.
+    let has_holder = spec.subject == MemberSubject::Literals;
     let stated = [
-        ("in", spec.in_.is_some()),
+        ("in", spec.in_.is_some() && !has_holder),
         ("declares", spec.declares.is_some()),
     ];
     let (field, _) = stated.iter().find(|(_, is_stated)| *is_stated)?;
@@ -2368,6 +2378,7 @@ fn names_nothing(spec: &MembersSpec) -> Option<String> {
         MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => {
             |glob: &str, _| no_folder(glob, |_| true).map(|why| format!(", {why}"))
         }
+        MemberSubject::Literals => return None,
     };
     let stated = [
         ("match", &spec.match_),
@@ -2400,6 +2411,31 @@ fn first_refused(
             Some(format!("states \"{glob}\" in `{field}`{refusal}"))
         })
     })
+}
+
+/// A pattern of `in` over what holds a string that no attribute goes by.
+fn attribute_refused(spec: &MembersSpec) -> Option<String> {
+    let listing = spec.listed_in.as_ref();
+    let stated = [
+        (spec.subject, spec.in_.as_ref(), ""),
+        (
+            listing.map_or(spec.subject, |one| one.subject),
+            listing.and_then(|one| one.in_.as_ref()),
+            " (in its `listedIn`)",
+        ),
+    ];
+    let of_strings = stated
+        .into_iter()
+        .filter(|(subject, ..)| *subject == MemberSubject::Literals);
+    of_strings
+        .flat_map(|(_, globs, place)| {
+            let globs = globs.into_iter().flat_map(Globs::list);
+            globs.map(move |glob| (glob, place))
+        })
+        .find_map(|(glob, place)| {
+            let refusal = refused_as_a_path(&glob, true)?;
+            Some(format!("states \"{glob}\" in `in`{refusal}{place}"))
+        })
 }
 
 fn refused_as_a_path(glob: &str, has_probe: bool) -> Option<String> {

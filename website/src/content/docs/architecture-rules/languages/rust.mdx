@@ -152,6 +152,23 @@ it is nothing. A name that a macro builds, as from `$name`, is not seen.
 
 The unstable `cfg(target(os = "linux"))` is the predicate `target`, and not `target_os`.
 
+### Strings
+
+A `members` rule with [`subject: literals`](/goodbones/architecture-rules/manifest/members/#strings) reads
+every string of a file by its value: a raw one, and one with escapes, as Rust reads it.
+
+- **`code`:** a string of the code, and each string among the tokens of a macro, `macro_rules!` included.
+  `format!("a {b}")` is read as it is written, and each piece of a `concat!` is a string of its own.
+- **`doc`:** a doc comment, a line at a time, or a whole `/** … */`; and `#[doc = "…"]`.
+- **`nameValue`:** the value of another attribute, as `#[deprecated = "…"]`.
+- **`list`:** a string in the arguments of an attribute, as `#[error("…")]` and `#[cfg(feature = "…")]`, and
+  whatever a `cfg_attr` or an `unsafe(…)` holds.
+
+For the last three, `in` is the attribute: `in: error`. For `#[unsafe(link_section = "…")]` it is `link_section`, as
+for `#[link_section = "…"]`, and the kind of the first is `list`. In the tokens of a macro every string is `code`, a doc
+comment too. A byte string, a C string and an ordinary comment are not read. Strings under `#[cfg(test)]` are for
+a rule with `tests: true`.
+
 ## What it cannot see
 
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no

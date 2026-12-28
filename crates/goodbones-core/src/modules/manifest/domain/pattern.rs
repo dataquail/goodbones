@@ -2,10 +2,12 @@
 //! `${n}` any group, which `${n|filter}` puts through a filter. An escaped `$`, and one in a class,
 //! is a character.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
+use crate::kernel::text_regex::{TextRegex, TextRegexError};
 use crate::modules::manifest::domain::filters::apply;
 
 /// What a pattern captured: group 0 is all of it.
@@ -135,6 +137,33 @@ thread_local! {
     static FILLED: RefCell<HashMap<String, Option<JsRegex>>> = RefCell::new(HashMap::new());
 }
 
+thread_local! {
+    /// The same for a text of any length.
+    static OVER_TEXTS: RefCell<HashMap<String, Option<TextRegex>>> = RefCell::new(HashMap::new());
+}
+
+/// A pattern of a glob, for a text of any length, in which a `**` takes a line end as well. What the
+/// syntax of that engine gives a meaning in a class, and JavaScript's none, is escaped there.
+fn over_texts(source: &str) -> Result<TextRegex, TextRegexError> {
+    let mut out = String::with_capacity(source.len());
+    // Of the class that is open, how much is left.
+    let mut of_class = 0;
+    let mut is_escaped = false;
+    for (at, one) in source.char_indices() {
+        if of_class > 0 {
+            if "[&~".contains(one) {
+                out.push('\\');
+            }
+            of_class -= one.len_utf8();
+        } else if one == '[' && !is_escaped {
+            of_class = class_length(source.get(at..).unwrap_or_default()) - 1;
+        }
+        is_escaped = one == '\\' && !is_escaped;
+        out.push(one);
+    }
+    TextRegex::new(&out, "s")
+}
+
 /// Whether a pattern, filled, matches `value`. The cache is skipped, never panicked on, if it is
 /// somehow already borrowed.
 pub fn matches_source(source: &str, captures: &[Option<String>], value: &str) -> bool {
@@ -191,6 +220,34 @@ impl Pattern {
     }
 }
 
+impl Pattern {
+    /// Whether it can be asked of a text.
+    pub fn may_be_over_texts(&self) -> Result<(), TextRegexError> {
+        over_texts(&placeholder(&self.source)).map(|_| ())
+    }
+
+    /// As `matches`, in time linear in `text`, which a name found in a string may be all of.
+    pub fn matches_text(&self, captures: &[Option<String>], text: &str) -> bool {
+        let source = match &self.compiled {
+            Some(_) => Cow::Borrowed(self.source.as_str()),
+            None => Cow::Owned(self.filled(captures)),
+        };
+        let is_match = |one: &TextRegex| one.is_match(text);
+        OVER_TEXTS.with(|cache| {
+            let Ok(mut cache) = cache.try_borrow_mut() else {
+                return over_texts(&source).is_ok_and(|one| is_match(&one));
+            };
+            if let Some(known) = cache.get(source.as_ref()) {
+                return known.as_ref().is_some_and(is_match);
+            }
+            let compiled = over_texts(&source).ok();
+            let answer = compiled.as_ref().is_some_and(is_match);
+            cache.insert(source.into_owned(), compiled);
+            answer
+        })
+    }
+}
+
 impl From<JsRegex> for Pattern {
     fn from(compiled: JsRegex) -> Self {
         Self {
@@ -234,6 +291,77 @@ mod tests {
         let captures = held(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
         assert_eq!(group_reference(10, None), "${10}");
         assert_eq!(substitute("${10}$10", &captures), "ja0");
+    }
+
+    /// The two engines have to agree on a glob, but for a `**` over a line end. A brace is only ever in
+    /// what a capture holds: one in a glob is refused.
+    #[test]
+    fn a_text_is_matched_as_a_name_is() {
+        let captures = held(&["a.b", "todo_item", "{}*?"]);
+        let sources = [
+            "^[^/]*a[^/]*$",
+            "^.*/x$",
+            "^x(/.*)?$",
+            "^[^/]$",
+            "^[a-c.$^-][^x]$",
+            "^a[[]b]$",
+            "^[^[]$",
+            "^[[-a&&~~]\\[[^&]*$",
+            "^\\.\\+\\(\\)\\|\\[\\]\\\\\\$\\^$",
+            "^$1$",
+            "^${2|pascal}[^/]*$",
+            "^$3\"#&~- <>$",
+        ];
+        let texts = [
+            "",
+            "a",
+            "ba",
+            "a/a",
+            "/x",
+            "b/x",
+            "x",
+            "x/",
+            "x/y/z",
+            "é",
+            "\u{1f600}",
+            "\u{1f600}a",
+            "b.",
+            "$y",
+            "^x",
+            "a.b",
+            "axb",
+            "TodoItemRoot",
+            ".+()|[]\\$^",
+            "{}*?\"#&~- <>",
+            "\n",
+            "a\nb",
+            "a[b]",
+            "[",
+            "[[",
+            "&[~",
+            "~[&",
+            "^[x",
+            "`[",
+        ];
+        for source in sources {
+            let pattern = Pattern::new(source).unwrap();
+            pattern.may_be_over_texts().unwrap();
+            for text in texts {
+                assert_eq!(
+                    pattern.matches_text(&captures, text),
+                    pattern.matches(&captures, text),
+                    "{source} {text:?}"
+                );
+            }
+        }
+        assert!(Pattern::new("^.*$").unwrap().matches_text(&[], "a\nb"));
+    }
+
+    /// Tried from every place for each wildcard, as the other engine does, this would not end.
+    #[test]
+    fn many_wildcards_over_a_long_text_are_read_once() {
+        let pattern = Pattern::new("^[^/]*a[^/]*a[^/]*a[^/]*b$").unwrap();
+        assert!(!pattern.matches_text(&[], &"a".repeat(200_000)));
     }
 
     #[test]

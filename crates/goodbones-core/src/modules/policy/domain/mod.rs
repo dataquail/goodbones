@@ -13,6 +13,7 @@ pub mod coverage_family;
 pub mod edges;
 pub mod evaluate;
 pub mod exports;
+pub mod extract;
 pub mod findings;
 pub mod graph;
 pub mod ids;

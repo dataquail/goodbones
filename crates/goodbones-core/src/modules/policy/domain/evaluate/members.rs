@@ -3,12 +3,13 @@
 
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::evaluate::structure::{Names, Texts};
-use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
+use crate::modules::policy::domain::extract::shown;
+use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reported_names};
 use crate::modules::policy::domain::patterns::Captures;
 use crate::ports::FileSystem;
 
 /// Why the list of a rule does not have a name, or `None` where it does.
-fn unlisted(names: &Names, list: &str, site: Said<'_>) -> Option<String> {
+fn unlisted(names: &Names, list: &str, (site, name): (Said<'_>, &str)) -> Option<String> {
     match names {
         Names::Missing => Some(format!("there is no {list} to list it")),
         Names::Unparsed => Some(format!("{list} does not parse, so it lists nothing")),
@@ -16,8 +17,7 @@ fn unlisted(names: &Names, list: &str, site: Said<'_>) -> Option<String> {
             Some(format!("{list} cannot list a type without a name"))
         }
         Names::Read { listed, in_tests } => {
-            let is_listed =
-                listed.contains(site.name) || (site.test && in_tests.contains(site.name));
+            let is_listed = listed.contains(name) || (site.test && in_tests.contains(name));
             (!is_listed).then(|| format!("{list} does not list it"))
         }
     }
@@ -31,17 +31,18 @@ pub fn evaluate_member_site(
     file: &str,
     site: Said<'_>,
 ) -> Vec<Violation> {
-    let reported = selected
-        .iter()
-        .filter(|(rule, captures)| reports_site(rule, captures, site));
+    let reported = selected.iter().flat_map(|(rule, captures)| {
+        let names = reported_names(rule, captures, site).into_iter();
+        names.map(move |name| (rule, captures, name))
+    });
     reported
-        .filter_map(|(rule, captures)| {
+        .filter_map(|(rule, captures, name)| {
             let message = match &rule.listed_in {
                 None => rule.message.clone(),
                 Some(listing) => {
                     let list = listing.file(captures);
                     let names = texts.names(listing, captures, &list, file_system);
-                    let why = unlisted(&names, &list, site)?;
+                    let why = unlisted(&names, &list, (site, &name))?;
                     format!("{} ({why})", rule.message)
                 }
             };
@@ -50,7 +51,10 @@ pub fn evaluate_member_site(
                 rule_name: rule.name.clone(),
                 message,
                 file: file.to_owned(),
-                subject: Some(site.name.to_owned()),
+                subject: Some(match &rule.extract {
+                    None => name.into_owned(),
+                    Some(_) => shown(&name),
+                }),
             })
         })
         .collect()

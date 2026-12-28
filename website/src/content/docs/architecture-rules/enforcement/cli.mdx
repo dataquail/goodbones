@@ -375,8 +375,11 @@ $ goodbones facts packages/server/src/modules/todos/commands/create-todo.handler
 ```
 
 A Rust file has more lists: `items`, every top-level item with its visibility, `keywords`, `attributes`,
-`cfg`, `modules`, `implementations` and `macroNames`, and `in test code`, the members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`,
+`cfg`, `modules`, `implementations`, `macroNames` and `literals`, and `in test code`, the members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`,
 and leaves out an empty one.
+
+Each string under `literals` is cut to its first 60 characters. `--json` has every string whole, so look for
+a secret in it before you paste it anywhere.
 
 If a rule should fire and doesn't: when the site is listed here, the rule's pattern doesn't select
 it (check `explain`); when it isn't, the parser doesn't read that syntax. For a file that does not

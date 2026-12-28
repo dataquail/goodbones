@@ -15,11 +15,12 @@ use goodbones_core::ports::{
     ResolveScope, Vocabulary,
 };
 use goodbones_rust::{
-    DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
+    DEFAULT_MANIFEST, IndexUnreadable, Literals, Position, ReadFacts, RustLanguage, WorkspaceIndex,
     decode_rust_scope_options, parses, rust_language,
 };
 
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
+use crate::text::LineIndex;
 use crate::text::is_or_holds;
 
 pub(crate) struct RustPack<'fs> {
@@ -168,16 +169,25 @@ impl<'fs> RustPack<'fs> {
             })
     }
 
-    fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
+    fn read_facts(&self, file: &str, text: &str, literals: Literals) -> ReadFacts {
         // A file no other index places is read over the default one.
         let _ = self.index(DEFAULT_MANIFEST);
-        self.held().rust_extractor().read_facts(file, text)
+        let held = self.held();
+        let extractor = held.rust_extractor();
+        match literals {
+            Literals::Left => extractor.read_facts(file, text),
+            Literals::Read => extractor.read_facts_with_literals(file, text),
+        }
     }
 }
 
 impl FactExtractor for RustPack<'_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
-        goodbones_rust::extraction_of(&self.read_facts(file, text))
+        goodbones_rust::extraction_of(&self.read_facts(file, text, Literals::Left))
+    }
+
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        goodbones_rust::extraction_of(&self.read_facts(file, text, Literals::Read))
     }
 }
 
@@ -245,31 +255,25 @@ impl Language for RustPack<'_> {
 /// The byte offsets a file's positions stand for, and the path written at each.
 struct Written<'t> {
     text: &'t str,
-    starts: Vec<usize>,
+    lines: LineIndex<'t>,
 }
 
 impl<'t> Written<'t> {
     fn new(text: &'t str) -> Self {
-        let starts = std::iter::once(0)
-            .chain(text.match_indices('\n').map(|(at, _)| at + 1))
-            .collect();
-        Self { text, starts }
+        let lines = LineIndex::new(text);
+        Self { text, lines }
     }
 
-    /// From a position (1-based, its column in UTF-16 units) to the end of the path there.
+    /// The byte that a position is at: 1-based, its column in UTF-16 units.
+    fn at(&self, position: Position) -> usize {
+        let from_0 = |one: u32| usize::try_from(one).unwrap_or(1).max(1) - 1;
+        self.lines
+            .offset(from_0(position.line), from_0(position.column))
+    }
+
+    /// From a position to the end of the path there.
     fn span(&self, position: Position) -> Span {
-        let line = usize::try_from(position.line).unwrap_or(1).max(1) - 1;
-        let start = self.starts.get(line).copied().unwrap_or(0);
-        let mut units = usize::try_from(position.column).unwrap_or(1).max(1) - 1;
-        let rest = self.text.get(start..).unwrap_or("");
-        let mut at = start;
-        for one in rest.chars() {
-            if units == 0 || one == '\n' {
-                break;
-            }
-            units = units.saturating_sub(one.len_utf16());
-            at += one.len_utf8();
-        }
+        let at = self.at(position);
         let path = self.text.get(at..).unwrap_or("");
         let length = path
             .find(|one: char| !(one.is_alphanumeric() || one == '_' || one == ':'))
@@ -285,11 +289,16 @@ impl<'t> Written<'t> {
 
 /// The Rust pack's positions, for the files it reads.
 impl SiteReader for RustPack<'_> {
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
+    fn sites_of(&self, file: &str, text: &str, with_literals: bool) -> Option<Sites> {
         if !is_rust(file) {
             return None;
         }
-        let read = self.read_facts(file, text);
+        let literals = if with_literals {
+            Literals::Read
+        } else {
+            Literals::Left
+        };
+        let read = self.read_facts(file, text, literals);
         let written = Written::new(text);
         Some(Sites {
             edges: read
@@ -337,7 +346,13 @@ impl SiteReader for RustPack<'_> {
                 .sites
                 .into_iter()
                 .map(|one| Placed {
-                    span: written.span(one.position),
+                    span: match one.end {
+                        None => written.span(one.position),
+                        Some(end) => Span {
+                            start: written.at(one.position),
+                            end: written.at(end),
+                        },
+                    },
                     site: one.site,
                 })
                 .collect(),
@@ -363,8 +378,11 @@ mod tests {
     use goodbones_core::kernel::js_regex::JsRegex;
     use goodbones_core::ports::{Language, ResolveScope};
 
+    use goodbones_rust::Literals;
+
     use super::RustPack;
     use crate::overlay::Overlay;
+    use crate::sites::SiteReader as _;
 
     fn scope(manifest: &str) -> ResolveScope {
         ResolveScope {
@@ -372,6 +390,22 @@ mod tests {
             language: "rust".to_owned(),
             options: Some(serde_json::json!({ "manifest": manifest })),
         }
+    }
+
+    /// They may be very many, and a file that no rule reads them in is to cost what it did.
+    #[test]
+    fn strings_are_placed_only_where_they_are_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let overlay = Overlay::new(&dir.path().to_string_lossy());
+        let pack = RustPack::new(&overlay);
+        let text = "const A: [&str; 2] = [\"é\", \"b\"];";
+        let placed = |with_literals| {
+            let sites = pack.sites_of("a.rs", text, with_literals).unwrap().sites;
+            let spans = sites.iter().map(|one| (one.span.start, one.span.end));
+            spans.collect::<Vec<_>>()
+        };
+        assert_eq!(placed(false), []);
+        assert_eq!(placed(true), [(22, 26), (28, 31)]);
     }
 
     #[test]
@@ -398,7 +432,7 @@ mod tests {
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         // A file no scope's index places asks for the default one.
-        let _ = pack.read_facts("a.rs", "");
+        let _ = pack.read_facts("a.rs", "", Literals::Left);
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         assert_eq!(asked(), ["alt/Cargo.toml", "Cargo.toml"]);

@@ -106,6 +106,7 @@ impl PolicyExtension for CargoExtension {
         let vacuous = vacuous_rules(&policy);
         let ids = policy.ids.clone();
         Ok(LoadedExtension {
+            reads_literals: false,
             value: Box::new(policy),
             vacuous,
             refusals: Vec::new(),

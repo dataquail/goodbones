@@ -422,6 +422,7 @@ impl PolicyExtension for Widgets {
         assert_eq!(language.as_deref(), Some("go"));
         assert!(context.capabilities.language_of("web/x.ts").is_none());
         Ok(LoadedExtension {
+            reads_literals: false,
             ids: Vec::new(),
             value: Box::new(spec.len()),
             vacuous: vec!["widgets/vacuous".to_owned()],
@@ -554,6 +555,7 @@ impl ManifestExtension for Tags {
 impl PolicyExtension for Tags {
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         Ok(LoadedExtension {
+            reads_literals: false,
             ids: Vec::new(),
             value: Box::new(context.nodes.to_vec()),
             vacuous: Vec::new(),

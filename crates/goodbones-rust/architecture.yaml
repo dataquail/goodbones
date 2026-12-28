@@ -43,6 +43,12 @@ children:
           message: "An item is read off the syntax."
           allow: ["@core/kernel/**", "@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
+      "literals.rs":
+        message: "The strings of a file, among tokens and in attributes."
+        imports:
+          message: "A string is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
         imports:
@@ -84,6 +90,7 @@ children:
                     - "@rust/cfgs.rs"
                     - "@rust/items.rs"
                     - "@rust/kernel.rs"
+                    - "@rust/literals.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"
                     - "@rust/words.rs"

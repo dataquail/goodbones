@@ -3,9 +3,10 @@
 //! where [`JsRegex`](crate::kernel::js_regex::JsRegex) backtracks. Look-around and back-references
 //! are what that costs, and they are refused. The syntax is that crate's, and not JavaScript's.
 
+use std::borrow::Cow;
 use std::fmt;
 
-use regex::{Regex, RegexBuilder};
+use regex::{Captures, NoExpand, Regex, RegexBuilder};
 
 /// The flags one may have, as they are written.
 pub const FLAGS: &str = "ims";
@@ -65,6 +66,31 @@ impl TextRegex {
     pub fn is_match(&self, text: &str) -> bool {
         self.regex.is_match(text)
     }
+
+    /// The names of its groups, in the order they open.
+    pub fn groups(&self) -> impl Iterator<Item = &str> {
+        self.regex.capture_names().flatten()
+    }
+
+    /// The text with every match cut out.
+    pub fn cut_from<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        self.regex.replace_all(text, NoExpand(""))
+    }
+
+    /// Every match, from left to right, none over another.
+    pub fn each<'r, 't: 'r>(&'r self, text: &'t str) -> impl Iterator<Item = Found<'t>> + 'r {
+        self.regex.captures_iter(text).map(Found)
+    }
+}
+
+/// One match, by its named groups.
+pub struct Found<'t>(Captures<'t>);
+
+impl<'t> Found<'t> {
+    /// What a group took, or `None` where it took no part.
+    pub fn group(&self, name: &str) -> Option<&'t str> {
+        self.0.name(name).map(|one| one.as_str())
+    }
 }
 
 /// As it is written, between slashes.
@@ -115,6 +141,18 @@ mod tests {
         assert!(refused("(", "i").starts_with("/(/i: unclosed group"));
         assert!(refused("a", "g").contains("`g` is none of the flags"));
         assert!(refused(r"(\w{100}){100}", "").contains("size limit"));
+    }
+
+    #[test]
+    fn the_matches_go_by_their_groups_and_can_be_cut() {
+        let regex = TextRegex::new(r"(?<a>x)|(?<b>y)", "").unwrap();
+        assert_eq!(regex.groups().collect::<Vec<_>>(), ["a", "b"]);
+        let found: Vec<_> = regex
+            .each("x-y")
+            .map(|one| (one.group("a"), one.group("b"), one.group("c")))
+            .collect();
+        assert_eq!(found, [(Some("x"), None, None), (None, Some("y"), None)]);
+        assert_eq!(regex.cut_from("ax$1by"), "a$1b");
     }
 
     /// Patterns that take a backtracking engine time beyond any bound, over a text of a megabyte.

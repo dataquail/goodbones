@@ -216,14 +216,16 @@ impl Pass<'_> {
     }
 
     /// What of the tree the core's rules are asked about: all of it when nothing is planted.
-    fn touched(&self, policy: &LoadedPolicy<'_>, walked: &Walked) -> Touched {
+    fn touched(&self, policy: &LoadedPolicy<'_>, walked: &Walked, links: &[Link]) -> Touched {
         let files = policy.evaluated(&walked.files);
         let is_written = |one: &&String| self.files.is_empty() || walked.written.contains(*one);
         let written: Vec<String> = files.iter().filter(is_written).cloned().collect();
         let is_read = |one: &&String| matches!(policy.reading_of(one), Reading::By(_));
+        let there = self.files.iter().filter(|(_, text)| text.is_some());
         Touched {
             read: written.iter().filter(is_read).cloned().collect(),
             written,
+            planted: there.flat_map(|(file, _)| paths_to(links, file)).collect(),
             removed: walked.removed.clone(),
             walked: files,
         }
@@ -256,7 +258,7 @@ impl Pass<'_> {
     }
 
     fn asked(&self, policy: &LoadedPolicy<'_>, walked: &Walked, now: &Passed) -> BTreeSet<String> {
-        let touched = self.touched(policy, walked);
+        let touched = self.touched(policy, walked, &now.links);
         let core = core_rules(policy);
         let core = core.asked(&touched);
         let mut asked: BTreeSet<String> = core.into_iter().map(ToOwned::to_owned).collect();

@@ -905,3 +905,68 @@ fn a_feature_rule_has_a_say_in_the_crate_its_capture_names() {
     let (yes, vacuous) = ((true, false), (false, true));
     assert_eq!(verdicts(&read), [yes, yes, vacuous], "{read:#?}");
 }
+
+/// A ceiling on lines, and a file that no pack walks, owed with some text in it.
+fn texts_repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        (
+            "architecture.yaml",
+            r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 2 }]
+    requires: [{ id: says-why, message: Say why., files: "{m}/index.ts", paths: ["{dir}/WHY.md"], content: { regex: ^because } }]
+"#,
+        ),
+        ("tsconfig.json", "{}"),
+        ("src/a/index.ts", "export {};\n"),
+        ("src/a/WHY.md", "because\n"),
+    ] {
+        write(dir.path(), file, text);
+    }
+    dir
+}
+
+#[test]
+fn a_planted_text_is_judged_as_the_same_file_on_disk_is() {
+    let why = "src/a/WHY.md";
+    agrees(
+        texts_repository,
+        "short",
+        &[
+            (
+                json!([{ "append": "src/a/index.ts", "text": "//\n//\n" }]),
+                &["short"],
+            ),
+            (json!([{ "append": "src/a/index.ts", "text": "//\n" }]), &[]),
+            (json!([{ "write": why, "text": "no\n" }]), &["says-why"]),
+            (json!([{ "remove": why }]), &["says-why"]),
+            (
+                json!([{ "write": "src/b/index.ts", "text": "" }, { "write": "src/b/WHY.md", "text": "" }]),
+                &["says-why"],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_required_file_that_is_planted_is_asked_about_though_no_pack_walks_it() {
+    let dir = texts_repository();
+    let allowed = |file: &str, text: &str| json!({ "name": "n", "plant": [{ "write": file, "text": text }], "allowed": ["says-why"] });
+    let judged = rows(
+        dir.path(),
+        &json!({ "plants": [
+            allowed("src/a/WHY.md", "because of it\n"),
+            allowed("src/a/WHY.md", "no\n"),
+            // Nobody asks for this one.
+            allowed("src/a/README.md", "because\n"),
+        ] }),
+    );
+    assert_eq!(
+        verdicts(&judged),
+        [(true, false), (false, false), (false, true)]
+    );
+}

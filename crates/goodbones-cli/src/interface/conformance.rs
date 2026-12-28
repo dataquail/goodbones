@@ -112,6 +112,7 @@ fn vacant_entry(one: &SnapshotVacancy) -> Option<(&'static str, &str)> {
         ("requires", &one.requires),
         ("members", &one.members),
         ("surface", &one.surface),
+        ("lines", &one.lines),
     ];
     families
         .into_iter()
@@ -124,7 +125,7 @@ fn counted_vacancies(snapshot: &Snapshot) -> String {
         let entries = all.iter().filter_map(vacant_entry);
         entries.filter(|(one, _)| *one == family).count()
     };
-    let families = ["requires", "members", "surface"].map(|family| (family, of(family)));
+    let families = ["requires", "members", "surface", "lines"].map(|family| (family, of(family)));
     let entries: usize = families.iter().map(|(_, count)| count).sum();
     let patterns = all.iter().filter(|one| one.graph.is_some()).count();
     let nodes = all.len() - entries - patterns;

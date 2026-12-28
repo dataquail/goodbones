@@ -100,6 +100,7 @@ exports:
       - "@cli/families_tests.rs"
       - "@cli/omni_tests.rs"
       - "@cli/planted_tests.rs"
+      - "@cli/required_text_tests.rs"
       - "@cli/schema_tests.rs"
       - "@lsp/tests.rs"
       - "@lsp/families_tests.rs"

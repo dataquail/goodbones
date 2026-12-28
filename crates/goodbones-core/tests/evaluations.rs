@@ -226,6 +226,7 @@ fn evaluate_case(dir: &Path) -> Value {
             &file_system,
             &resolver,
             file,
+            &|_| std::rc::Rc::default(),
             || facts_of(file, facts),
         );
         violations.extend(findings.violations);

@@ -29,8 +29,31 @@ pub struct Allowlist {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owed {
     pub path: String,
+    /// The regular expression that its text must match, as it is written.
+    pub holding: Option<String>,
     /// The entry that asks for it; `None` where a string of the file's own key does.
     pub entry: Option<Named>,
+}
+
+/// Some text that other files ask a file for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub entry: Named,
+    /// The regular expression, as it is written.
+    pub holding: String,
+    /// The files that ask, in the order they were walked.
+    pub by: Vec<String>,
+}
+
+impl Asked {
+    /// Who asks: the first, and how many more.
+    pub fn askers(&self) -> String {
+        match self.by.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [first, rest @ ..] => format!("{first} and {} more", rest.len()),
+        }
+    }
 }
 
 /// What governs one file.
@@ -47,6 +70,10 @@ pub struct Explanation {
     /// The naming rules, each with what it names the file by.
     pub named_by: Vec<(String, String)>,
     pub owes: Vec<Owed>,
+    /// What its own text is asked for, by each rule and expression.
+    pub asked: Vec<Asked>,
+    /// The most lines it may have, by each rule that says so.
+    pub lines: Vec<(Named, usize)>,
     pub exports: Vec<Named>,
     pub members: Vec<Named>,
     pub surface: Vec<Named>,
@@ -91,6 +118,7 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
         for path in required_siblings_of(rule, file) {
             let owed = Owed {
                 path,
+                holding: rule.content.as_ref().map(ToString::to_string),
                 entry: entry.clone(),
             };
             if entry.is_none() || !out.contains(&owed) {
@@ -101,7 +129,38 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
     out
 }
 
-pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
+/// What the files ask of the text of one, by the entries that state a `content`.
+fn asked_of(structure: &CompiledStructure, files: &[String], file: &str) -> Vec<Asked> {
+    let mut out: Vec<Asked> = Vec::new();
+    for rule in &structure.parity {
+        let Some(content) = &rule.content else {
+            continue;
+        };
+        let asks = |one: &&String| {
+            owes(rule, one)
+                && required_siblings_of(rule, one)
+                    .iter()
+                    .any(|path| path == file)
+        };
+        let by: Vec<String> = files.iter().filter(asks).cloned().collect();
+        let one = Asked {
+            entry: named(&rule.name, &rule.message),
+            holding: content.to_string(),
+            by,
+        };
+        if !one.by.is_empty() && !out.contains(&one) {
+            out.push(one);
+        }
+    }
+    out
+}
+
+/// `walked` are the files that may ask something of this one.
+pub fn explain_file_use_case(
+    policy: &LoadedPolicy<'_>,
+    walked: &[String],
+    file: &str,
+) -> Explanation {
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
 
@@ -144,6 +203,20 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
 
     let structure = &policy.structure;
     let owes = owed_by(structure, &relative);
+    let asked = asked_of(structure, walked, &relative);
+    // One that no pack reads is not measured.
+    let is_judged = policy.is_judged(&relative);
+    let ceilings = structure
+        .lines
+        .iter()
+        .filter(|one| is_judged && one.selects(&relative));
+    let mut lines: Vec<(Named, usize)> = Vec::new();
+    for rule in ceilings {
+        let one = (named(&rule.name, &rule.message), rule.max);
+        if !lines.contains(&one) {
+            lines.push(one);
+        }
+    }
     let folder = paths::dirname(&relative);
     let lives_in = structure
         .folders
@@ -209,6 +282,8 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         lives_in,
         named_by,
         owes,
+        asked,
+        lines,
         exports,
         members: once(members),
         surface: once(surface),

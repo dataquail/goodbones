@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:8:91  tree[\"src/\"].requires[0].content.flags: Expected a string matching the RegExp ^[ims]+$, got \"g\""
+}

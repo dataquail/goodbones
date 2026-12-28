@@ -8,11 +8,13 @@
 
 mod support;
 
+use std::rc::Rc;
+
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
-use goodbones_core::modules::policy::domain::evaluate::structure::evaluate_structure;
+use goodbones_core::modules::policy::domain::evaluate::structure::{Texts, evaluate_structure};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
-use goodbones_core::ports::Language;
+use goodbones_core::ports::{FileSystem, Language};
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
 
@@ -42,13 +44,22 @@ fn with_policy<T>(
     Ok(ask(&policy, &files))
 }
 
+fn text_in(files: &FileSystemFake, file: &str) -> Rc<str> {
+    files.read_text(file).unwrap_or_default().into()
+}
+
 /// The rule and the missing path of each thing the file owes, where `there` exists.
 fn owed_beside(tree: &str, there: &[&str], file: &str) -> Vec<String> {
     with_policy(tree, there, |policy, files| {
-        evaluate_structure(&policy.structure, files, file)
-            .into_iter()
-            .map(|one| format!("{} {}", one.rule_name, one.subject.unwrap_or_default()))
-            .collect()
+        evaluate_structure(
+            &policy.structure,
+            files,
+            &Texts::new(&|one| text_in(files, one)),
+            file,
+        )
+        .into_iter()
+        .map(|one| format!("{} {}", one.rule_name, one.subject.unwrap_or_default()))
+        .collect()
     })
     .unwrap()
 }

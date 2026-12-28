@@ -518,3 +518,56 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         [crate::use_cases::infer::NOT_A_TERMINAL]
     );
 }
+
+#[test]
+fn a_ceiling_and_a_required_text_are_checked_explained_and_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(
+        root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+baseline: baseline.json
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 1 }, { message: m, max: 1, files: "gone/*.ts" }]
+    requires: [{ id: says-why, message: Say why., files: "*.ts", paths: ["{dir}/{base}.md"], content: { regex: ^because } }]
+"#,
+    );
+    write(root, "src/a.ts", "//\n//\n");
+    write(root, "src/a.md", "no\n");
+    let printed = |argv: &[&str]| {
+        let (result, terminal, _) = invoke(root, argv, &[], false);
+        (result.is_ok(), terminal.stdout.take())
+    };
+
+    let (is_ok, text) = printed(&["check", "src"]);
+    assert!(!is_ok);
+    for line in [
+        "[short] Split it. (2 lines, and the most is 1)",
+        "[says-why] Say why. (src/a.ts asks it for /^because/)",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    let (_, text) = printed(&["explain", "src/a.ts", "src"]);
+    for line in [
+        "    src/a.md, with /^because/ in it  [says-why] Say why.\n",
+        "  has at most:\n    1 line  [short] Split it.\n",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    let (_, text) = printed(&["conformance", "src"]);
+    assert!(
+        text.contains("vacant: 1 lines entry selects no file\n  src/lines-1\n"),
+        "{text}"
+    );
+
+    // A baseline holds the file as it grows, and not once it is moved.
+    let (is_ok, _) = printed(&["baseline", "src"]);
+    assert!(is_ok);
+    write(root, "src/a.ts", "//\n//\n//\n");
+    assert!(printed(&["check", "src"]).0);
+}

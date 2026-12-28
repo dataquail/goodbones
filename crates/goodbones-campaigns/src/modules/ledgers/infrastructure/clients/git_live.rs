@@ -876,6 +876,7 @@ mod tests {
             assert_eq!(diff.touched[&format!("to {name}")], [hunk(5, 5)]);
             assert_eq!(diff.touched[&format!("untracked/{name}")], [Hunk::WHOLE]);
             assert!(diff.deleted.contains(&format!("gone/{name}")));
+            assert!(diff.deleted.contains(&format!("from/{name}")));
             assert!(diff.added.contains(&format!("untracked/{name}")));
         }
         assert_eq!(diff.touched["d b/a.ts"], [hunk(3, 3)]);
@@ -885,7 +886,7 @@ mod tests {
         // It changed type: there before and after, so neither deleted nor added.
         assert_eq!(diff.touched["was-link.ts"], [hunk(1, 2)]);
         assert_eq!(diff.touched.len(), 3 * NAMES.len() + 7);
-        assert_eq!(diff.deleted.len(), NAMES.len());
+        assert_eq!(diff.deleted.len(), 2 * NAMES.len());
         assert_eq!(diff.added.len(), NAMES.len() + 1);
     }
 

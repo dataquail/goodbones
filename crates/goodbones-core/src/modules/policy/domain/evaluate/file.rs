@@ -11,7 +11,7 @@ use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
 use crate::modules::policy::domain::evaluate::exports::evaluate_selected_bindings;
 use crate::modules::policy::domain::evaluate::imports::counted_of_resolved_edge;
 use crate::modules::policy::domain::evaluate::members::evaluate_member_site;
-use crate::modules::policy::domain::evaluate::structure::evaluate_structure;
+use crate::modules::policy::domain::evaluate::structure::{Texts, evaluate_structure};
 use crate::modules::policy::domain::evaluate::surface::evaluate_surface;
 use crate::modules::policy::domain::exports::{CompiledExportRule, export_rules_selecting};
 use crate::modules::policy::domain::imports::{CompiledImportRule, rules_selecting};
@@ -52,7 +52,8 @@ pub struct FileFindings {
 }
 
 /// Evaluates one file. `facts` is asked at most once, and only when a rule of a family that
-/// reads facts selects the file, so a host's cache decides whether the file is parsed.
+/// reads facts selects the file, so a host's cache decides whether the file is parsed. `texts`
+/// are asked for a file only where a rule reads its text.
 ///
 /// The order is the oracle's: structure, then the surface, then each member site, then per
 /// specifier the import (resolved only when an import rule selects the file) and the bindings.
@@ -64,6 +65,7 @@ pub fn evaluate_file<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
+    texts: &Texts<'_>,
     facts: F,
 ) -> FileFindings
 where
@@ -71,7 +73,7 @@ where
     S: Borrow<SourceFacts>,
 {
     let mut findings = FileFindings {
-        violations: evaluate_structure(rules.structure, file_system, file),
+        violations: evaluate_structure(rules.structure, file_system, texts, file),
         ..FileFindings::default()
     };
 

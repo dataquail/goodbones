@@ -77,6 +77,13 @@ export type AtlasNode = {
   } | null;
   readonly members: ReadonlyArray<{ readonly subject: string; readonly message: string }>;
   readonly surface: ReadonlyArray<{ readonly message: string }>;
+  // The ceilings on the lines of its files, left out where there are none.
+  readonly lines?: ReadonlyArray<{
+    readonly message: string;
+    readonly files: ReadonlyArray<string>;
+    readonly except: ReadonlyArray<string>;
+    readonly max: number;
+  }>;
   readonly requires: ReadonlyArray<string>;
   // The entries of `requires`, left out where there are none.
   readonly requiresEntries?: ReadonlyArray<{
@@ -84,6 +91,8 @@ export type AtlasNode = {
     readonly files: ReadonlyArray<string>;
     readonly except: ReadonlyArray<string>;
     readonly paths: ReadonlyArray<string>;
+    // The regular expression each path's text must match, left out where there is none.
+    readonly content?: string;
   }>;
   readonly children: ReadonlyArray<string>;
   // The compiled rules lowered from this node, by name.
@@ -116,6 +125,8 @@ export type AtlasFile = {
   readonly requires: ReadonlyArray<{
     readonly sibling: string;
     readonly present: boolean;
+    // Whether its text matches what the rule asks for, left out where that is nothing.
+    readonly holds?: boolean;
     readonly rule: string;
   }>;
   readonly externals: ReadonlyArray<AtlasExternal>;
@@ -157,6 +168,8 @@ export type AtlasViolation = {
   // `id`, so the rule alone does not say.
   readonly nodes: ReadonlyArray<string>;
   readonly file: string;
+  // The file whose row counts it, where `file` has none: the one that requires it.
+  readonly shownOn?: string;
   readonly subject: string | null;
   readonly message: string;
   readonly baselined: boolean;

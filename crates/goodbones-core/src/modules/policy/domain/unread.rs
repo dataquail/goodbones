@@ -40,7 +40,7 @@ pub struct UnreadFolder {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stated {
     pub allowlist: bool,
-    /// The entries of `members` and `surface`, by their place, each with the ending of the file that
+    /// The entries of `members`, `surface` and `lines`, by their place, each with the ending of the file that
     /// proves it.
     pub entries: BTreeMap<String, String>,
     /// Something else, which neither a key nor the `except` of an entry ends.
@@ -65,8 +65,13 @@ fn way_of_entry(place: &str, patterns: usize, probe: &str) -> Way {
     }
 }
 
-/// The rules that nodes state over a file: each with its node, its name and what ends it there.
-fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, Way)> {
+/// The rules that nodes state over a file and that judge nothing there: each with its node, its name
+/// and what ends it there. `lines` needs no pack, and is one only where the file is not judged at all.
+fn stated_over<'r>(
+    rules: PerFileRules<'r>,
+    file: &str,
+    is_judged: bool,
+) -> Vec<(&'r str, &'r str, Way)> {
     let mut found = Vec::new();
     for (rule, _) in rules_selecting(rules.imports, file) {
         let way = if is_prohibition(rule) {
@@ -84,6 +89,11 @@ fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str
         let way = way_of_entry(&rule.place, rule.from.len(), &rule.probe.from);
         found.push((rule.node.as_deref(), rule.name.as_str(), way));
     }
+    let lines = rules.structure.lines.iter();
+    for rule in lines.filter(|rule| !is_judged && rule.selects(file)) {
+        let way = way_of_entry(&rule.place, rule.file.len(), &rule.probe);
+        found.push((Some(rule.node.as_str()), rule.name.as_str(), way));
+    }
     found
         .into_iter()
         .filter_map(|(node, rule, way)| Some((node?, rule, way)))
@@ -95,18 +105,21 @@ pub fn states_a_rule(rules: PerFileRules<'_>) -> bool {
     rules.imports.iter().any(|one| one.node.is_some())
         || rules.members.iter().any(|one| one.node.is_some())
         || rules.surface.iter().any(|one| one.node.is_some())
+        || !rules.structure.lines.is_empty()
 }
 
 /// `unread`, each with the pack it is handed to if there is one, less those no node states a rule
-/// over. Sorted by folder, and then by node.
+/// over. `is_judged` is true of a file that the rules which need no pack do judge. Sorted by folder,
+/// and then by node.
 pub fn unread_folders_of<'f>(
     rules: PerFileRules<'_>,
     unread: impl Iterator<Item = (&'f str, Option<&'f str>)>,
+    is_judged: impl Fn(&str) -> bool,
 ) -> Vec<UnreadFolder> {
     let mut found: BTreeMap<(String, String, Option<&str>), UnreadFolder> = BTreeMap::new();
     for (file, language) in unread {
         let folder = dirname(file);
-        for (node, rule, way) in stated_over(rules, file) {
+        for (node, rule, way) in stated_over(rules, file, is_judged(file)) {
             let one = found
                 .entry((folder.clone(), node.to_owned(), language))
                 .or_insert_with(|| UnreadFolder {

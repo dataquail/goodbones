@@ -10829,5 +10829,351 @@
     "live": false
    }
   }
+ },
+ {
+  "name": "a ceiling on lines, and what a required file must say",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  src/:\n    layout: open\n    lines:\n      - { id: short, message: Split it., max: 2 }\n      - { message: Split a handler sooner., files: \"*/handler.ts\", except: [\"src/old/**\"], max: 1 }\n    requires:\n      - { id: says-why, message: Say why., files: \"{m}/index.ts\", paths: [\"{dir}/WHY.md\"], content: { regex: \"^because\", flags: i } }\n      - { message: Say it is generated., files: \"gen/*.ts\", paths: [\"{dir}/{base}.ts\"], content: { regex: \"^// generated\" } }\n",
+   "tsconfig.json": "{}",
+   "src/a/index.ts": "// 1\n// 2\n// 3\n",
+   "src/a/WHY.md": "No reason.\n",
+   "src/b/index.ts": "export {};\n",
+   "src/b/WHY.md": "Because.\n",
+   "src/c/index.ts": "export {};\n",
+   "src/gen/x.ts": "export {};\n",
+   "src/a/handler.ts": "// 1\n// 2\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 5 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  src/:\n    layout: open\n    lines:\n      - { id: short, message: Split it., max: 2 }\n      - { message: Split a handler sooner., files: \"*/handler.ts\", except: [\"src/old/**\"], max: 1 }\n    requires:\n      - { id: says-why, message: Say why., files: \"{m}/index.ts\", paths: [\"{dir}/WHY.md\"], content: { regex: \"^because\", flags: i } }\n      - { message: Say it is generated., files: \"gen/*.ts\", paths: [\"{dir}/{base}.ts\"], content: { regex: \"^// generated\" } }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "lines": [
+        {
+         "message": "Split it.",
+         "files": [],
+         "except": [],
+         "max": 2
+        },
+        {
+         "message": "Split a handler sooner.",
+         "files": [
+          "*/handler.ts"
+         ],
+         "except": [
+          "src/old/**"
+         ],
+         "max": 1
+        }
+       ],
+       "requires": [],
+       "requiresEntries": [
+        {
+         "message": "Say why.",
+         "files": [
+          "{m}/index.ts"
+         ],
+         "except": [],
+         "paths": [
+          "{dir}/WHY.md"
+         ],
+         "content": "/^because/i"
+        },
+        {
+         "message": "Say it is generated.",
+         "files": [
+          "gen/*.ts"
+         ],
+         "except": [],
+         "paths": [
+          "{dir}/{base}.ts"
+         ],
+         "content": "/^// generated/"
+        }
+       ],
+       "children": [],
+       "rules": [
+        "src/layout",
+        "says-why",
+        "src/requires-1",
+        "short",
+        "src/lines-1"
+       ],
+       "files": 5
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a/handler.ts",
+      "name": "handler.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/a/index.ts",
+      "name": "index.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/a/WHY.md",
+        "present": true,
+        "holds": false,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/b/index.ts",
+      "name": "index.ts",
+      "folder": "src/b",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/b/WHY.md",
+        "present": true,
+        "holds": true,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/c/index.ts",
+      "name": "index.ts",
+      "folder": "src/c",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/c/WHY.md",
+        "present": false,
+        "rule": "says-why"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/gen/x.ts",
+      "name": "x.ts",
+      "folder": "src/gen",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/gen/x.ts",
+        "present": true,
+        "holds": false,
+        "rule": "src/requires-1"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/a",
+      "name": "a",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/b",
+      "name": "b",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/c",
+      "name": "c",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/gen",
+      "name": "gen",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [],
+    "violations": [
+     {
+      "fingerprint": "structure|says-why|src/a/WHY.md|src/a/index.ts, by says-why",
+      "kind": "structure",
+      "rule": "says-why",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/WHY.md",
+      "subject": "src/a/index.ts, by says-why",
+      "message": "[says-why] Say why. (src/a/index.ts asks it for /^because/i)",
+      "baselined": false,
+      "shownOn": "src/a/index.ts"
+     },
+     {
+      "fingerprint": "structure|says-why|src/c/index.ts|src/c/WHY.md",
+      "kind": "structure",
+      "rule": "says-why",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/c/index.ts",
+      "subject": "src/c/WHY.md",
+      "message": "[says-why] Say why.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|short|src/a/index.ts|",
+      "kind": "structure",
+      "rule": "short",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/index.ts",
+      "subject": null,
+      "message": "[short] Split it. (3 lines, and the most is 2)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/lines-1|src/a/handler.ts|",
+      "kind": "structure",
+      "rule": "src/lines-1",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a/handler.ts",
+      "subject": null,
+      "message": "[src/lines-1] Split a handler sooner. (2 lines, and the most is 1)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/requires-1|src/gen/x.ts|src/gen/x.ts, by src/requires-1",
+      "kind": "structure",
+      "rule": "src/requires-1",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/gen/x.ts",
+      "subject": "src/gen/x.ts, by src/requires-1",
+      "message": "[src/requires-1] Say it is generated. (src/gen/x.ts asks it for /^// generated/)",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
  }
 ]

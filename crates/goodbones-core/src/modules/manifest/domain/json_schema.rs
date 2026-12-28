@@ -183,6 +183,8 @@ fn refine(bare: &mut Value, refinement: &Refinement) {
         Refinement::MinLength(least) if is_list => ("minItems", json!(least)),
         Refinement::MinLength(least) => ("minLength", json!(least)),
         Refinement::GreaterThanOrEqualTo(floor) => ("minimum", number(*floor)),
+        Refinement::LessThanOrEqualTo(most) => ("maximum", number(*most)),
+        Refinement::Whole => ("multipleOf", number(1.0)),
         Refinement::Filter(_) => return,
     };
     if let Value::Object(object) = bare {

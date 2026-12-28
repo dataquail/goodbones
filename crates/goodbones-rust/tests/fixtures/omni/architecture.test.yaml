@@ -226,7 +226,12 @@ plants:
   - name: "login-logout-endpoint-unit-token, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/logout/endpoint.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+    refused: [login-logout-endpoint-unit-token]
+  - name: "handler-size-ceiling, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/handler.rs
+        text: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+    refused: [handler-size-ceiling]
   - name: "util-test, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/zz_probe_util.rs, text: "" }
@@ -834,7 +839,16 @@ plants:
         text: "// Coverage: the OIDC flow is covered by Playwright and the session repository test.\n"
     allowed:
       - endpoint-integration-test
-      - "crates-modules-module/interface/src/http/login/endpoint.rs/requires"
+      - login-logout-endpoint-unit-token
+  - name: a login endpoint unit token without the coverage header
+    plant:
+      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
+        text: "pub fn login() {}\n"
+      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
+        text: |
+          #[test]
+          fn x() {}
+    refused: [login-logout-endpoint-unit-token]
   - name: an endpoint names a client port its module provides as an http dep
     plant:
       - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
@@ -1017,15 +1031,6 @@ plants:
 
   # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
   # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
-  - name: allowed here - a login endpoint unit token without the coverage header
-    plant:
-      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
-        text: "pub fn login() {}\n"
-      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
-        text: |
-          #[test]
-          fn x() {}
-    allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
   - name: not omni's - root.rs declares a root not named for its subdomain
     plant:
       - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }

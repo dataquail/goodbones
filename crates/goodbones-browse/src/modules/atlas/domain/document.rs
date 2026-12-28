@@ -85,6 +85,18 @@ pub struct AtlasRequiresEntry {
     pub files: Vec<String>,
     pub except: Vec<String>,
     pub paths: Vec<String>,
+    /// The regular expression that the text of each path must match, as it is written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+}
+
+/// A ceiling on the lines of a node's files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AtlasLines {
+    pub message: String,
+    pub files: Vec<String>,
+    pub except: Vec<String>,
+    pub max: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -107,6 +119,8 @@ pub struct AtlasNode {
     pub imported_by: Option<AtlasImportedBy>,
     pub members: Vec<AtlasMembers>,
     pub surface: Vec<AtlasSurface>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<AtlasLines>,
     pub requires: Vec<String>,
     /// The entries of `requires`, which say themselves which files they are about.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -146,6 +160,10 @@ pub struct AtlasExternal {
 pub struct AtlasRequirement {
     pub sibling: String,
     pub present: bool,
+    /// Whether its text matches what the rule asks for; left out where that is nothing, or where it
+    /// is not there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holds: Option<bool>,
     pub rule: String,
 }
 
@@ -214,6 +232,9 @@ pub struct AtlasViolation {
     /// is not of the tree has none.
     pub nodes: Vec<String>,
     pub file: String,
+    /// The file that has it in the tree, where `file` has no row there: the one that requires it.
+    #[serde(rename = "shownOn", skip_serializing_if = "Option::is_none")]
+    pub shown_on: Option<String>,
     pub subject: Option<String>,
     pub message: String,
     pub baselined: bool,

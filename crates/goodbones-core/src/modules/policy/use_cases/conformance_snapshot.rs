@@ -60,6 +60,7 @@ mod tests {
             &policy,
             &FileSystemFake::default(),
             &files,
+            &|_| std::rc::Rc::default(),
             fixture::facts_of,
             CollectOptions { graph: true },
         );

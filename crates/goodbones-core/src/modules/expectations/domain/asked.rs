@@ -33,6 +33,8 @@ pub struct Touched {
     pub written: Vec<String>,
     /// Those of them that a language pack reads: the only ones with imports, names or a surface.
     pub read: Vec<String>,
+    /// Every file that was planted, whether `check` judges it or not.
+    pub planted: Vec<String>,
     /// Those it judged, or would have, that were taken away.
     pub removed: Vec<String>,
     /// Every file it judges in the tree as planted.
@@ -51,6 +53,7 @@ impl CoreRules<'_> {
             .chain(structure.folders.iter().map(|one| &one.name))
             .chain(structure.parity.iter().map(|one| &one.name))
             .chain(structure.naming.iter().map(|one| &one.name))
+            .chain(structure.lines.iter().map(|one| &one.name))
             .chain(graph.cycles.iter().map(|one| &one.name))
             .chain(graph.orphans.iter().map(|one| &one.name))
             .chain(graph.reach.iter().map(|one| &one.name))
@@ -94,16 +97,27 @@ impl CoreRules<'_> {
             }
         }
         for rule in &self.structure.parity {
+            // What is planted in the place of a file that some other asks for is judged where the rule
+            // says what it must hold.
+            let planted: &[String] = if rule.content.is_some() {
+                &touched.planted
+            } else {
+                &[]
+            };
             let mut judged = touched
                 .walked
                 .iter()
                 .filter(|one| any_matches(&rule.file, one));
-            let lacks = !touched.removed.is_empty()
+            let is_wanted = !(touched.removed.is_empty() && planted.is_empty())
                 && judged.any(|file| {
                     let wanted = required_siblings_of(rule, file);
-                    wanted.iter().any(|one| touched.removed.contains(one))
+                    let mut wanted = wanted.iter();
+                    wanted.any(|one| touched.removed.contains(one) || planted.contains(one))
                 });
-            take(&rule.name, lacks || written(&rule.file));
+            take(&rule.name, is_wanted || written(&rule.file));
+        }
+        for rule in &self.structure.lines {
+            take(&rule.name, written(&rule.file));
         }
         for rule in &self.structure.naming {
             let mut files = touched.written.iter();

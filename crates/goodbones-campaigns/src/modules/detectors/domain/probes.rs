@@ -159,6 +159,7 @@ impl ProbeWorld {
         CampaignInput {
             file: &self.path,
             text: &self.text,
+            as_is: &self.text,
             facts: &self.facts,
             resolver: &self.resolver,
             file_system: &self.file_system,

@@ -1,10 +1,11 @@
 //! Every campaign over the files it sees (`evaluate-campaigns.use-case.ts`).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use goodbones_core::kernel::violation::Violation;
+use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 
 use crate::kernel::stamps::sorted_unique;
@@ -64,6 +65,7 @@ pub fn evaluate_campaigns_use_case<'r>(
     let no_reports = NoReports;
     let reports: &dyn ReportSource = family.reports.as_deref().unwrap_or(&no_reports);
 
+    let texts = Texts::new(readers.as_is_of);
     let mut out = Vec::new();
     for rule in &family.campaign_rules {
         let parses = needs_syntax(&rule.detectors());
@@ -80,6 +82,7 @@ pub fn evaluate_campaigns_use_case<'r>(
             };
             let made = Rc::new(FileReading {
                 facts: (readers.facts_of)(file),
+                as_is: (readers.as_is_of)(file),
                 syntax,
                 text,
             });
@@ -90,6 +93,7 @@ pub fn evaluate_campaigns_use_case<'r>(
         };
         // One family's violations are computed with the rest of that sector's, and kept for the
         // other families' asks.
+        let required = RefCell::new(BTreeMap::new());
         let end_states: RefCell<EndStates> = RefCell::new(HashMap::new());
         let end_state_of = |index: &SectorIndex,
                             sector: &Sector,
@@ -102,24 +106,32 @@ pub fn evaluate_campaigns_use_case<'r>(
                 found
             } else {
                 let found = Rc::new(end_state_violations(
-                    policy, readers, index, &rule.id, sector, phase,
+                    policy, readers, &texts, index, &rule.id, sector, phase,
                 )?);
                 end_states.borrow_mut().insert(key, Rc::clone(&found));
                 found
             };
+            if !found.required.is_empty() {
+                let mut required = required.borrow_mut();
+                for file in &found.required {
+                    let by: &mut BTreeSet<String> = required.entry(file.clone()).or_default();
+                    by.insert(sector.name.clone());
+                }
+            }
             Ok(found
+                .violations
                 .iter()
                 .filter(|one| family_of(one.kind) == wanted)
                 .cloned()
                 .collect())
         };
         let seen = files_for(policy, rule, files);
-        out.push(evaluate_campaign(
+        let mut evaluation = evaluate_campaign(
             rule,
             &CampaignEvaluationInput {
                 files: &seen,
                 read: &read,
-                read_text: &|file| Some((readers.text_of)(file).to_string()),
+                read_text: &|file| Some((readers.as_is_of)(file).to_string()),
                 surroundings: Surroundings {
                     resolver: &policy.resolver,
                     file_system: readers.file_system,
@@ -132,7 +144,9 @@ pub fn evaluate_campaigns_use_case<'r>(
                 end_state_of: &end_state_of,
                 command_value_of: &command_value_of,
             },
-        )?);
+        )?;
+        evaluation.required = required.into_inner();
+        out.push(evaluation);
     }
     hold(policy, family, files, readers, &mut out);
     Ok(out)

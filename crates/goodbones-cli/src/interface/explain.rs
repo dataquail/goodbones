@@ -109,11 +109,37 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
         out.extend(explanation.owes.iter().map(|one| match &one.entry {
             None => format!("    {}", one.path),
             Some(entry) => format!(
-                "    {}  [{}] {}",
+                "    {}{}  [{}] {}",
                 one.path,
+                one.holding
+                    .as_ref()
+                    .map_or_default(|regex| format!(", with {regex} in it")),
                 entry.name,
                 first_sentence(&entry.message)
             ),
+        }));
+    }
+    if !explanation.asked.is_empty() {
+        out.push("  is asked for:".to_owned());
+        out.extend(explanation.asked.iter().map(|one| {
+            format!(
+                "    {}, by {}  [{}] {}",
+                one.holding,
+                one.askers(),
+                one.entry.name,
+                first_sentence(&one.entry.message)
+            )
+        }));
+    }
+    if !explanation.lines.is_empty() {
+        out.push("  has at most:".to_owned());
+        out.extend(explanation.lines.iter().map(|(rule, max)| {
+            format!(
+                "    {max} {}  [{}] {}",
+                if *max == 1 { "line" } else { "lines" },
+                rule.name,
+                first_sentence(&rule.message)
+            )
         }));
     }
     section(
@@ -142,6 +168,14 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     );
     section(&mut out, "  campaigns:", campaign_lines(campaigns));
     lines(&out)
+}
+
+/// What `explain` leaves out where no root is named: it is in the other files.
+pub(crate) fn render_unasked(file: &str) -> String {
+    lines(&[
+        "  who asks this file for a text is not looked for: no root is named".to_owned(),
+        format!("    goodbones explain {file} <roots...>"),
+    ])
 }
 
 /// What the cargo family says of a `Cargo.toml`, after what the core says of the file.

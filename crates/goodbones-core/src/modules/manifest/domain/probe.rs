@@ -1,7 +1,7 @@
 //! The paths a rule is proved with: a glob with its captures, wildcards and classes filled in.
 
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
-use crate::modules::manifest::domain::glob::{Token, tokens};
+use crate::modules::manifest::domain::glob::{Token, literal_glob, tokens};
 
 const PROBE_WORDS: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
 
@@ -330,6 +330,11 @@ const TRIES: [([&str; 4], &str, &str); 4] = [
     (["n7", "n8", "n9", "n0"], "5", "n5/n6"),
 ];
 
+/// What a name may begin with, or be, where the words of [`TRIES`] are left out.
+const OTHERS: [char; 13] = [
+    'a', 'Z', '7', '_', '-', '.', '@', '$', '(', '[', '+', 'é', '名',
+];
+
 /// Paths that a glob selects, the likeliest first, until `takes` has one. A name is one word wherever
 /// it is written, and `**/` is some folders or none.
 pub fn path_taken(
@@ -338,9 +343,26 @@ pub fn path_taken(
 ) -> Result<Option<String>, JsRegexError> {
     for (words, star, deep) in TRIES {
         for deep in [Some(deep), None] {
-            for path in paths_selected(&with_names_filled(glob, words, star, deep), None)? {
+            for path in paths_selected(&with_names_filled(glob, words, (star, "?"), deep), None)? {
                 if takes(&path) {
                     return Ok(Some(path));
+                }
+            }
+        }
+    }
+    for one in OTHERS {
+        let one = literal_glob(&one.to_string());
+        let long = ["a", "b", "c", "d"].map(|end| format!("{one}{end}"));
+        let long = long.each_ref().map(String::as_str);
+        let star = format!("{one}q");
+        let short = [&one, "1", "2", "3"];
+        for (words, star) in [(long, star.as_str()), (short, &one), (short, "")] {
+            for deep in [Some(star), None] {
+                let glob = with_names_filled(glob, words, (star, &one), deep);
+                for path in paths_selected(&glob, None)? {
+                    if is_path(&path) && takes(&path) {
+                        return Ok(Some(path));
+                    }
                 }
             }
         }
@@ -348,7 +370,109 @@ pub fn path_taken(
     Ok(None)
 }
 
-fn with_names_filled(glob: &str, words: [&str; 4], star: &str, deep: Option<&str>) -> String {
+/// Whether each part of a path is a name.
+fn is_path(path: &str) -> bool {
+    path.split('/').all(|one| !matches!(one, "" | "." | ".."))
+}
+
+/// How many paths [`paths_made`] makes of a glob at most.
+const MOST_PATHS: usize = 20_000;
+/// How many words stand for one `*` where another part of the glob varies too.
+const MOST_WORDS: usize = 100;
+
+/// Characters a folder may have in its name, those of `hints` first, then the most telling.
+fn name_characters(hints: &str) -> Vec<char> {
+    let mut out: Vec<char> = Vec::new();
+    let all = hints.chars().take(12).chain(OTHERS).chain(' '..='~');
+    for one in all.filter(|one| !['/', '\\'].contains(one)) {
+        if !out.contains(&one) {
+            out.push(one);
+        }
+    }
+    out
+}
+
+/// Names that begin and end with each of the characters, short and long.
+fn words_of(characters: &[char], hints: &str) -> Vec<String> {
+    let forms = characters.iter().flat_map(|one| {
+        let long = one.to_string().repeat(7);
+        [
+            one.to_string(),
+            long,
+            format!("{one}zz"),
+            format!("zz{one}"),
+        ]
+    });
+    let hints: Vec<char> = hints.chars().filter(|one| *one != '/').take(20).collect();
+    let pairs = hints.iter().flat_map(|one| {
+        let both = hints.iter().map(move |other| format!("{one}{other}"));
+        both.flat_map(|pair| [format!("{pair}zz"), pair])
+    });
+    // A `*` beside other text may stand for nothing.
+    forms.chain(pairs).chain([String::new()]).collect()
+}
+
+/// Paths of a glob with every name that a pattern is likely to turn on, until `takes` has one: more than
+/// [`path_taken`] tries, for one who can tell at little cost whether a path is worth more. `hints` are
+/// characters of the patterns that leave names out. A class stands for each character it takes.
+pub fn paths_made(
+    glob: &str,
+    hints: &str,
+    takes: &mut dyn FnMut(&str) -> bool,
+) -> Result<bool, JsRegexError> {
+    let characters = name_characters(hints);
+    let mut parts: Vec<Vec<String>> = Vec::new();
+    for token in tokens(glob) {
+        parts.push(match token {
+            Token::Literal(one) => vec![one.to_string()],
+            Token::Question => characters.iter().map(char::to_string).collect(),
+            Token::Class(class) => {
+                let class = JsRegex::new(&format!("^{class}$"))?;
+                let all = characters.iter().map(char::to_string);
+                all.filter(|one| class.test(one)).collect()
+            }
+            Token::Capture(..) | Token::DoubleStar | Token::Star => words_of(&characters, hints),
+        });
+    }
+    if parts.iter().any(Vec::is_empty) {
+        return Ok(false);
+    }
+    let filled = |pick: &dyn Fn(usize, &[String]) -> usize| -> String {
+        let names = parts.iter().enumerate();
+        names
+            .filter_map(|(at, part)| part.get(pick(at, part) % part.len()))
+            .map(String::as_str)
+            .collect()
+    };
+    let mut takes = |path: &str| is_path(path) && takes(path);
+    let longest = parts.iter().map(Vec::len).max().unwrap_or(0);
+    if (0..longest).any(|nth| takes(&filled(&|_, _| nth))) {
+        return Ok(true);
+    }
+    // Each with each other: the digits of a number, of which every part has one.
+    let sizes: Vec<usize> = parts
+        .iter()
+        .map(|part| part.len().min(MOST_WORDS))
+        .collect();
+    let total = sizes
+        .iter()
+        .fold(1_usize, |all, one| all.saturating_mul(*one));
+    Ok((0..total.min(MOST_PATHS)).any(|number| {
+        takes(&filled(&|at, _| {
+            let below = sizes.iter().take(at);
+            let below = below.fold(1_usize, |all, one| all.saturating_mul(*one));
+            let size = sizes.get(at).copied().unwrap_or(1);
+            number / below % size
+        }))
+    }))
+}
+
+fn with_names_filled(
+    glob: &str,
+    words: [&str; 4],
+    (star, question): (&str, &str),
+    deep: Option<&str>,
+) -> String {
     let mut names: Vec<String> = Vec::new();
     let mut out = String::new();
     let mut all = tokens(glob).into_iter().peekable();
@@ -371,7 +495,7 @@ fn with_names_filled(glob: &str, words: [&str; 4], star: &str, deep: Option<&str
                 None if all.next_if_eq(&Token::Literal('/')).is_some() => {}
                 None => out.push_str(star),
             },
-            Token::Question => out.push('?'),
+            Token::Question => out.push_str(question),
             Token::Class(text) => out.push_str(&text),
             Token::Literal(one) => out.push(one),
         }
@@ -397,6 +521,22 @@ mod tests {
         assert_eq!(
             taken("{x}/[A-Z]*.rs", &|one| !one.starts_with("alpha/")).as_deref(),
             Some("one/Ayy.rs")
+        );
+        assert_eq!(
+            taken("src/n*.ts", &|one| one.len() < 9).as_deref(),
+            Some("src/n.ts")
+        );
+        // A folder of one character, and one that begins as few do.
+        assert_eq!(
+            taken("src/**/*.ts", &|one| one
+                .split('/')
+                .nth(1)
+                .is_some_and(|name| name.len() == 1)),
+            Some("src/a/a.ts".to_owned())
+        );
+        assert_eq!(
+            taken("{x}/a.ts", &|one| one.starts_with('(')).as_deref(),
+            Some("(a/a.ts")
         );
         assert_eq!(taken("a.rs", &|one| one != "a.rs"), None);
     }

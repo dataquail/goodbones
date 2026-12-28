@@ -37,6 +37,7 @@ use indexmap::IndexMap;
 
 use crate::kernel::value::text_of;
 use crate::load::campaign_policy::{CAMPAIGNS_EXTENSION_ID, CampaignPolicy, matcher_in, unique};
+use crate::load::invented_sector::excused_everywhere;
 use crate::load::kind_refusals::kind_refusals_at_probes;
 use crate::load::read_ledgers::read_ledgers;
 use crate::modules::detectors::domain::compile::{
@@ -185,6 +186,7 @@ fn refused(config_path: &str, detail: String) -> LoadError {
 /// not report their own probe.
 fn end_state_failures(
     config_path: &str,
+    spec: &CampaignsSpec,
     campaign_rules: &[CompiledCampaign],
     lower_context: &LowerContext<'_>,
     context: &ExtensionContext<'_, '_, '_>,
@@ -212,6 +214,20 @@ fn end_state_failures(
                     ),
                 )
             })?;
+            let written = spec.campaigns.iter().find(|(id, _)| *id == rule.id);
+            let excused = written
+                .map_or_default(|(_, campaign)| excused_everywhere(campaign, tree, lower_context));
+            if !excused.is_empty() && lowered_end.refusals.is_empty() {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "campaign \"{}\" phase \"{}\": its endState does not lower: {} It is so in every sector that the perimeter could have.",
+                        rule.id,
+                        phase.id,
+                        excused.join("\n")
+                    ),
+                ));
+            }
             if !lowered_end.refusals.is_empty() {
                 return Err(refused(
                     config_path,
@@ -278,6 +294,7 @@ impl PolicyExtension for CampaignsExtension {
             resolve: &context.config.resolve,
             scopes: &scopes,
             languages: &languages,
+            is_shown: false,
         };
 
         // Lowering refuses by throwing, as the core's own lowering does.
@@ -332,7 +349,7 @@ impl PolicyExtension for CampaignsExtension {
         self.every_syntax_has_a_grammar(config_path, &campaign_rules, context)?;
 
         let (end_state_failures, asks_for_literals) =
-            end_state_failures(config_path, &campaign_rules, &lower_context, context)?;
+            end_state_failures(config_path, spec, &campaign_rules, &lower_context, context)?;
 
         let capabilities = context.capabilities;
         let matchers: &[(String, Rc<dyn SyntaxMatcher>)] = &self.matchers;

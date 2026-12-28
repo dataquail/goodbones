@@ -131,6 +131,7 @@ pub(crate) fn end_state_violations(
         resolve: &policy.config.resolve,
         scopes: &scopes,
         languages: &languages,
+        is_shown: true,
     };
     let refused = |why: String| {
         SectorError::Thrown(format!(
@@ -140,8 +141,17 @@ pub(crate) fn end_state_violations(
     };
     let lowered = lower_end_state(tree, &first_root(sector), &roots, &context, aliases)
         .map_err(|cause| refused(cause.0))?;
-    if !lowered.refusals.is_empty() {
-        return Err(refused(lowered.refusals.join("\n")));
+    // What an `except` leaves nothing of here is passed over: that it judges some sector is shown once,
+    // as the policy loads.
+    let is_excused = |one: &&String| lowered.unshown.iter().any(|other| other.sentence == **one);
+    let refusals: Vec<&str> = lowered
+        .refusals
+        .iter()
+        .filter(|one| !is_excused(one))
+        .map(String::as_str)
+        .collect();
+    if !refusals.is_empty() {
+        return Err(refused(refusals.join("\n")));
     }
     let misnamed = misnamed_targets(&lowered.imports, &policy.resolver);
     if !misnamed.is_empty() {

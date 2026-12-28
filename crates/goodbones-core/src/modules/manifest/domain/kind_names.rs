@@ -5,7 +5,7 @@
 use crate::kernel::facts::{ItemKind, ItemSite, MemberSubject, SiteKind};
 use crate::modules::manifest::domain::glob::GlobError;
 use crate::modules::manifest::domain::manifest::{Count, Globs, SurfaceSpec};
-use crate::modules::manifest::domain::probe_names::ProbeValues;
+use crate::modules::manifest::domain::probe_names::{ProbeValues, Wanted};
 
 /// The name of a thing that has none.
 const NAMELESS: &str = "_";
@@ -126,13 +126,20 @@ impl Form {
         }
     }
 
-    /// A name of this form that one of the globs selects.
+    /// A name of this form that an entry is about, or else one that its globs select.
+    fn wanted(self, wanted: Wanted<'_>, at: &ProbeValues<'_>) -> Result<Option<String>, GlobError> {
+        match self.selected(wanted, at)? {
+            Some(name) => Ok(Some(name)),
+            None => self.selected(Wanted::all(wanted.globs), at),
+        }
+    }
+
     fn selected(
         self,
-        globs: Option<&Globs>,
+        wanted: Wanted<'_>,
         at: &ProbeValues<'_>,
     ) -> Result<Option<String>, GlobError> {
-        let Some(globs) = globs else {
+        let Some(globs) = wanted.globs else {
             return Ok(Some(self.given(ANY)));
         };
         for written in globs.list() {
@@ -141,7 +148,11 @@ impl Form {
             }
             let (filled, _) = at.name_of(&written, &|one| self.may_hold(one));
             let glob = Globs::One(written);
-            for built in [at.name_for(Some(&glob), ANY)?, filled] {
+            let one = Wanted {
+                globs: Some(&glob),
+                ..wanted
+            };
+            for built in [at.name_for(one, ANY)?, filled] {
                 let mut shorter = built.clone();
                 shorter.pop();
                 // A glob may end in what stands for one character.
@@ -152,7 +163,7 @@ impl Form {
                     "*".to_owned(),
                 ];
                 for name in std::iter::once(built).chain(tries) {
-                    if self.has(&name) && at.is_selected(Some(&glob), &name)? {
+                    if self.has(&name) && at.is_wanted(one, &name)? {
                         return Ok(Some(name));
                     }
                 }
@@ -217,7 +228,7 @@ fn unnamed(
         kinds.iter().find_map(|(_, form)| {
             let meant = as_a_name(glob, *form);
             let one = Globs::One(meant.clone());
-            let is_a_name = matches!(form.selected(Some(&one), at), Ok(Some(_)));
+            let is_a_name = matches!(form.selected(Wanted::all(Some(&one)), at), Ok(Some(_)));
             (*form != Form::Nameless && is_a_name).then_some(meant)
         })
     });
@@ -233,19 +244,21 @@ fn unnamed(
 pub(crate) fn member_named(
     rule: &str,
     (subject, kinds): (MemberSubject, &[SiteKind]),
-    globs: Option<&Globs>,
+    wanted: Wanted<'_>,
     at: &ProbeValues<'_>,
 ) -> Result<(SiteKind, String), GlobError> {
-    for kind in kinds {
-        if let Some(name) = Form::of_site(subject, *kind).selected(globs, at)? {
-            return Ok((*kind, name));
+    for wanted in [wanted, Wanted::all(wanted.globs)] {
+        for kind in kinds {
+            if let Some(name) = Form::of_site(subject, *kind).selected(wanted, at)? {
+                return Ok((*kind, name));
+            }
         }
     }
     let kinds: Vec<_> = kinds
         .iter()
         .map(|one| (one.as_str(), Form::of_site(subject, *one)))
         .collect();
-    Err(unnamed(rule, globs, &kinds, at))
+    Err(unnamed(rule, wanted.globs, &kinds, at))
 }
 
 /// The kinds a `surface` entry over items speaks of, and none for one over the exports. Refuses the
@@ -303,12 +316,12 @@ pub(crate) fn kinds_of_items(
 pub(crate) fn items_named(
     rule: &str,
     kinds: &[ItemKind],
-    globs: Option<&Globs>,
+    wanted: Wanted<'_>,
     at: &ProbeValues<'_>,
 ) -> Result<Vec<(ItemKind, String)>, GlobError> {
     let mut out = Vec::new();
     for kind in kinds {
-        if let Some(name) = Form::of_item(*kind).selected(globs, at)? {
+        if let Some(name) = Form::of_item(*kind).wanted(wanted, at)? {
             out.push((*kind, name));
         }
     }
@@ -317,7 +330,7 @@ pub(crate) fn items_named(
             .iter()
             .map(|one| (one.as_str(), Form::of_item(*one)))
             .collect();
-        return Err(unnamed(rule, globs, &kinds, at));
+        return Err(unnamed(rule, wanted.globs, &kinds, at));
     }
     Ok(out)
 }
@@ -341,6 +354,14 @@ fn may_repeat(kind: ItemKind, name: &str) -> bool {
         | ItemKind::Module
         | ItemKind::MacroDefinition
         | ItemKind::ExternCrate => name == NAMELESS,
+    }
+}
+
+/// The names a `surface` entry is about.
+pub(crate) fn names_of(spec: &SurfaceSpec) -> Wanted<'_> {
+    Wanted {
+        globs: spec.match_.as_ref(),
+        left_out: [spec.match_not.as_ref(), spec.allow.as_ref()],
     }
 }
 
@@ -384,7 +405,7 @@ pub(crate) fn proving_items(
             return Ok(vec![item(*kind, name.clone())]);
         }
         let names: Vec<Option<String>> = (0..length)
-            .map(|number| at.numbered(spec.match_.as_ref(), name, number))
+            .map(|number| at.numbered(names_of(spec), name, number))
             .collect::<Result<_, _>>()?;
         if let Some(names) = names.into_iter().collect::<Option<Vec<String>>>() {
             return Ok(names.into_iter().map(|name| item(*kind, name)).collect());

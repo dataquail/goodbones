@@ -13,7 +13,7 @@ use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::{Object, json_quote};
 use crate::kernel::walked::is_never_walked;
 use crate::modules::manifest::domain::denials::{DenyingPlace, lower_denials};
-use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace};
+use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace, unshown};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::extract::lower_extract;
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
@@ -24,7 +24,7 @@ use crate::modules::manifest::domain::glob::{
     no_filter_here, no_stray_brace, prefixed, referring_source, tokens, whole,
 };
 use crate::modules::manifest::domain::kind_names::{
-    items_named, kinds_of_items, member_named, one_too_many, proving_items,
+    items_named, kinds_of_items, member_named, names_of, one_too_many, proving_items,
 };
 use crate::modules::manifest::domain::lines::{MeasuredNode, lower_lines};
 use crate::modules::manifest::domain::listed::{holder_refused, listing_refused, lower_listing};
@@ -40,7 +40,7 @@ use crate::modules::manifest::domain::probe::{
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
-    Naming, ProbeValues, VIOLATING_CANDIDATES, convention, violating_sample_for,
+    Naming, ProbeValues, VIOLATING_CANDIDATES, Wanted, convention, violating_sample_for,
 };
 use crate::modules::manifest::domain::requires::{RequiringNode, lower_requires};
 use crate::modules::manifest::domain::rules::{
@@ -140,6 +140,40 @@ fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
     })
 }
 
+/// The name of a namespace that a `surface` entry is proved with: `*`, or one as `export * as name` has.
+fn namespace_proving(spec: &SurfaceSpec, at: &ProbeValues<'_>) -> Result<String, GlobError> {
+    let any = "*".to_owned();
+    if at.is_wanted(names_of(spec), &any)? {
+        return Ok(any);
+    }
+    at.name_for(names_of(spec), &any)
+}
+
+/// The kind of export that a `surface` entry is proved with: the first whose name the entry is about. A
+/// file has one default export, so a count of more is proved with another kind.
+fn kind_proving(
+    spec: &SurfaceSpec,
+    kinds: &[BindingKind],
+    at: &ProbeValues<'_>,
+) -> Result<BindingKind, GlobError> {
+    let max = spec.count.as_ref().and_then(|one| one.max);
+    let is_countable = |one: &&BindingKind| **one != BindingKind::Default || max < Some(1.0);
+    for kind in kinds.iter().filter(is_countable) {
+        let is_wanted = match kind {
+            BindingKind::Default => at.is_wanted(names_of(spec), "default")?,
+            BindingKind::Namespace => {
+                at.is_wanted(names_of(spec), &namespace_proving(spec, at)?)?
+            }
+            BindingKind::Named => true,
+        };
+        if is_wanted {
+            return Ok(*kind);
+        }
+    }
+    let first = kinds.iter().find(is_countable).or(kinds.first());
+    Ok(first.copied().unwrap_or(BindingKind::Named))
+}
+
 /// A name and the kind it is pulled as, of those an `exports` rule reports: the first there is.
 fn export_probe_of(
     kinds: Option<&Vec<BindingKind>>,
@@ -173,7 +207,7 @@ fn export_probe_of(
             (BindingKind::Named, Some(symbols)) => {
                 for one in symbols.iter().filter(|one| *one != "*") {
                     names.push(one.replace('*', "zzprobe"));
-                    names.push(values.name_for(Some(&Globs::One(one.clone())), "")?);
+                    names.push(values.name_for(Wanted::all(Some(&Globs::One(one.clone()))), "")?);
                 }
             }
         }
@@ -856,6 +890,8 @@ struct Lowering<'m> {
     scopes: &'m [ResolveScope],
     languages: &'m [ProbeLanguage],
     substitutions: &'m [Substitution],
+    /// As [`EntryNode::is_shown`] has it.
+    is_shown: bool,
     /// The path of each folder walked, as a glob.
     folders: Vec<String>,
     rules: LoweredRules,
@@ -875,6 +911,19 @@ impl<'m> Lowering<'m> {
                 Ok(excepting(&glob, captures, self.filters)?)
             })
             .collect()
+    }
+
+    /// What an entry is proved with. In a sector of an end state that is shown to report it need not be
+    /// found: a capture has another value there, of which `matchNot` may leave no name.
+    fn unless_shown<T>(
+        &self,
+        found: Result<T, GlobError>,
+        otherwise: impl FnOnce() -> T,
+    ) -> Result<T, Thrown> {
+        match found {
+            Err(_) if self.is_shown => Ok(otherwise()),
+            other => Ok(other?),
+        }
     }
 
     fn as_pattern(&self, glob: &str) -> Result<String, Thrown> {
@@ -1931,6 +1980,7 @@ impl<'m> Lowering<'m> {
             filters,
             endings: &endings,
             probe: &scope_probe,
+            is_shown: self.is_shown,
         };
 
         let denied = node.imports.as_ref().and_then(|one| one.deny.as_deref());
@@ -1949,6 +1999,7 @@ impl<'m> Lowering<'m> {
         )?;
         self.rules.imports.extend(denied.rules);
         self.rules.refusals.extend(denied.refusals);
+        self.rules.refuse_unshown(denied.unshown);
 
         if let Some(imported_by) = &node.imported_by {
             for allowed in imported_by.allow.list() {
@@ -2036,6 +2087,8 @@ impl<'m> Lowering<'m> {
                     continue;
                 }
             };
+            let doubts = unshown("members", &rule_name, about.doubts.clone());
+            self.rules.refuse_unshown(doubts);
             let at_probe = ProbeValues::read(
                 about.from.sources().first().map_or("", String::as_str),
                 about.captures.first().unwrap_or(&compiled_captures),
@@ -2062,15 +2115,20 @@ impl<'m> Lowering<'m> {
                     }
                 }
             };
-            let globs = spec.match_.as_ref();
+            let wanted = Wanted {
+                globs: spec.match_.as_ref(),
+                left_out: [spec.match_not.as_ref(), spec.allow.as_ref()],
+            };
             let kind_and_name = || match &spec.kinds {
-                Some(kinds) => member_named(&rule_name, (spec.subject, kinds), globs, &at_probe)
+                Some(kinds) => member_named(&rule_name, (spec.subject, kinds), wanted, &at_probe)
                     .map(|(kind, name)| (Some(kind), name)),
-                None => Ok((None, at_probe.name_for(globs, "zzProbeMember")?)),
+                None => Ok((None, at_probe.name_for(wanted, "zzProbeMember")?)),
             };
             let probe = match &spec.probe {
                 None => {
-                    let (kind, name) = kind_and_name()?;
+                    let any = spec.kinds.as_ref().and_then(|kinds| kinds.first().copied());
+                    let (kind, name) =
+                        self.unless_shown(kind_and_name(), || (any, "zzProbeMember".to_owned()))?;
                     MemberProbe {
                         from: about.probe.clone(),
                         name,
@@ -2150,6 +2208,8 @@ impl<'m> Lowering<'m> {
                     continue;
                 }
             };
+            let doubts = unshown("surface", &rule_name, about.doubts.clone());
+            self.rules.refuse_unshown(doubts);
             let at_probe = ProbeValues::read(
                 about.from.sources().first().map_or("", String::as_str),
                 about.captures.first().unwrap_or(&compiled_captures),
@@ -2161,15 +2221,7 @@ impl<'m> Lowering<'m> {
                     .map_err(|refusal| Thrown(format!("surface rule \"{rule_name}\" {refusal}")))
             };
             let kinds = spec.kinds.as_deref().unwrap_or(&[BindingKind::Named]);
-            // A file has one default export, so a count of more is proved with another kind.
-            let is_countable =
-                |one: &&BindingKind| spec.count.is_none() || **one != BindingKind::Default;
-            let kind = kinds
-                .iter()
-                .find(is_countable)
-                .or(kinds.first())
-                .copied()
-                .unwrap_or(BindingKind::Named);
+            let kind = kind_proving(spec, kinds, &at_probe)?;
             let convention_source = match &spec.convention {
                 None => None,
                 Some(SurfaceConvention::Named(name)) => {
@@ -2184,17 +2236,16 @@ impl<'m> Lowering<'m> {
             };
             let site_name = match (kind, &spec.convention) {
                 (BindingKind::Default, _) => "default".to_owned(),
-                (BindingKind::Namespace, _) => "*".to_owned(),
+                (BindingKind::Namespace, _) => namespace_proving(spec, &at_probe)?,
                 (BindingKind::Named, Some(SurfaceConvention::Regex { .. })) => {
                     let filled = at_probe.regex(convention_source.as_deref().unwrap_or_default());
-                    violating_sample_for(Naming::Regex(&filled), &rule_name)?
+                    let sample = violating_sample_for(Naming::Regex(&filled), &rule_name);
+                    self.unless_shown(sample, String::new)?
                 }
                 (BindingKind::Named, Some(convention)) => {
                     violating_sample_for(Naming::from(convention), &rule_name)?
                 }
-                (BindingKind::Named, None) => {
-                    at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?
-                }
+                (BindingKind::Named, None) => at_probe.name_for(names_of(spec), "zzProbeMember")?,
             };
             let one_site = SurfaceSite {
                 name: site_name.clone(),
@@ -2213,9 +2264,13 @@ impl<'m> Lowering<'m> {
                     source: Some(authored.source.clone()),
                 }
             } else if let Some(kinds) = &speaks_of {
-                let named = items_named(&rule_name, kinds, spec.match_.as_ref(), &at_probe)?;
+                let named = items_named(&rule_name, kinds, names_of(spec), &at_probe);
+                let named = self.unless_shown(named, || {
+                    kinds.iter().map(|one| (*one, String::new())).collect()
+                })?;
                 let violating = spec.convention.is_some().then_some(site_name.as_str());
-                let items = proving_items(&rule_name, spec, &named, violating, &at_probe)?;
+                let items = proving_items(&rule_name, spec, &named, violating, &at_probe);
+                let items = self.unless_shown(items, Vec::new)?;
                 speaks_of = Some(named.into_iter().map(|(kind, _)| kind).collect());
                 SurfaceProbe {
                     from: about.probe.clone(),
@@ -2234,9 +2289,9 @@ impl<'m> Lowering<'m> {
                     let numbered = if spec.count.is_none() || kind == BindingKind::Default {
                         None
                     } else {
-                        at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
+                        at_probe.numbered(names_of(spec), &site_name, at)?
                     };
-                    if several && numbered.is_none() {
+                    if several && numbered.is_none() && !self.is_shown {
                         let max = spec.count.as_ref().and_then(|one| one.max);
                         return Err(too_few_names(&rule_name, max.unwrap_or_default(), kind));
                     }
@@ -2288,6 +2343,7 @@ impl<'m> Lowering<'m> {
         let lowered = lower_lines(node, &measured)?;
         self.rules.structure.lines.extend(lowered.lines);
         self.rules.refusals.extend(lowered.refusals);
+        self.rules.refuse_unshown(lowered.unshown);
 
         let states = |list: Option<usize>| list.is_some_and(|one| one > 0);
         if states(node.requires.as_ref().map(Vec::len))
@@ -2302,6 +2358,7 @@ impl<'m> Lowering<'m> {
             )?;
             self.rules.structure.parity.extend(lowered.parity);
             self.rules.refusals.extend(lowered.refusals);
+            self.rules.refuse_unshown(lowered.unshown);
         }
         Ok(())
     }
@@ -2728,12 +2785,13 @@ fn fixed_name_sentence(name: &str) -> String {
     )
 }
 
-/// Lowers a decoded manifest to flat rules. `Err` is a sentence the TypeScript engine throws.
+/// Lowers a decoded manifest to flat rules, `is_shown` where its entries are known to report. `Err` is a sentence the TypeScript engine throws.
 pub fn lower_manifest(
     manifest: &Manifest,
     scopes: &[ResolveScope],
     languages: &[ProbeLanguage],
     substitutions: &[Substitution],
+    is_shown: bool,
 ) -> Result<LoweredRules, Thrown> {
     let empty_aliases = IndexMap::new();
     let aliases = manifest.aliases.as_ref().unwrap_or(&empty_aliases);
@@ -2743,6 +2801,7 @@ pub fn lower_manifest(
         scopes,
         languages,
         substitutions,
+        is_shown,
         folders: Vec::new(),
         rules: LoweredRules {
             adoption: Adoption::default(),
@@ -2792,6 +2851,7 @@ pub fn lower_manifest(
     )?;
     lowering.rules.imports.extend(denied.rules);
     lowering.rules.refusals.extend(denied.refusals);
+    lowering.rules.refuse_unshown(denied.unshown);
 
     for (key, node) in &manifest.tree {
         let has_taxonomy = !node.is_open() && !node.is_strict(false);

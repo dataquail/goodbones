@@ -9,9 +9,14 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::{name_filled, path_selected, word_selected};
+use crate::modules::manifest::domain::probe::{
+    name_filled, path_selected, paths_selected, word_selected,
+};
 
 const ADDED: &str = "ZzProbe";
+
+/// What a `*` is tried with, where the likeliest name is left out: each unlike the last.
+const FILLERS: [&str; 7] = ["zz", "Qx", "a_b", "KK", "b", "7", ""];
 
 /// Whether a name was built by adding to what the glob says, which a glob with an open end takes. One of
 /// several has a number after it.
@@ -51,6 +56,73 @@ fn name_built_on(glob: &str) -> String {
         at += 1;
     }
     format!("{}{ADDED}", out.replace('*', ""))
+}
+
+/// A number in letters.
+fn lettered(number: usize) -> String {
+    let mut rest = number;
+    let mut out = String::new();
+    loop {
+        out.push(if rest.is_multiple_of(2) { 'a' } else { 'b' });
+        rest /= 2;
+        if rest == 0 {
+            return out;
+        }
+    }
+}
+
+/// Names that a glob selects, as what stands for its `*` may be left out. With a number each is one of
+/// several, and has it in the first `*` or in the last. A glob without one has no such name.
+fn names_after(glob: &str, number: Option<usize>) -> Vec<String> {
+    let parts: Vec<&str> = glob.split('*').collect();
+    let stars = parts.len().saturating_sub(1);
+    let mut out = Vec::new();
+    if stars == 0 {
+        // A class that does not compile fills nothing, and is refused where its rule is compiled.
+        return if number.is_none() {
+            paths_selected(glob, None).unwrap_or_default()
+        } else {
+            out
+        };
+    }
+    for filler in FILLERS {
+        let words = match number {
+            None => vec![filler.to_owned()],
+            Some(one) => vec![
+                format!("{filler}{one}"),
+                format!("{filler}{}", lettered(one)),
+            ],
+        };
+        for word in words {
+            for numbered in [0, stars - 1] {
+                let mut name = String::new();
+                for (at, part) in parts.iter().enumerate() {
+                    name.push_str(part);
+                    if at < stars {
+                        name.push_str(if at == numbered { &word } else { filler });
+                    }
+                }
+                out.extend(path_selected(&name, 0, None).ok().flatten());
+            }
+        }
+    }
+    out
+}
+
+/// The names an entry is about: those its `match` selects, but for what these other lists take.
+#[derive(Clone, Copy)]
+pub struct Wanted<'s> {
+    pub globs: Option<&'s Globs>,
+    pub left_out: [Option<&'s Globs>; 2],
+}
+
+impl<'s> Wanted<'s> {
+    pub fn all(globs: Option<&'s Globs>) -> Self {
+        Self {
+            globs,
+            left_out: [None, None],
+        }
+    }
 }
 
 /// What the captures of a node hold in the path of its probe.
@@ -95,14 +167,55 @@ impl<'f> ProbeValues<'f> {
         })
     }
 
-    /// A name that the first of the globs selects: one built on it, or the glob itself where
-    /// nothing may be added to it.
-    pub fn name_for(&self, globs: Option<&Globs>, otherwise: &str) -> Result<String, GlobError> {
-        let Some(first) = globs.and_then(|one| one.list().into_iter().next()) else {
+    /// A name that an entry is about, by the first of its globs that has one. Where none is found it
+    /// is what the first glob makes, and the entry is refused for it.
+    pub fn name_for(&self, wanted: Wanted<'_>, otherwise: &str) -> Result<String, GlobError> {
+        let globs = wanted.globs.map_or_default(Globs::list);
+        let mut first = None;
+        for glob in &globs {
+            let name = self.name_after(glob)?;
+            if self.is_wanted(wanted, &name)? {
+                return Ok(name);
+            }
+            first.get_or_insert(name);
+        }
+        // What is added to a whole name, another glob may take.
+        for glob in &globs {
+            let name = name_built_on(&self.fill(glob));
+            if self.is_wanted(wanted, &name)? {
+                return Ok(name);
+            }
+        }
+        if globs.is_empty() && self.is_wanted(wanted, otherwise)? {
             return Ok(otherwise.to_owned());
-        };
-        no_stray_brace(&first, self.filters)?;
-        let glob = self.fill(&first);
+        }
+        if let Some(name) = self.tried(wanted, None)? {
+            return Ok(name);
+        }
+        Ok(first.unwrap_or_else(|| otherwise.to_owned()))
+    }
+
+    /// The first name that an entry is about, of those made for each of its globs.
+    fn tried(
+        &self,
+        wanted: Wanted<'_>,
+        number: Option<usize>,
+    ) -> Result<Option<String>, GlobError> {
+        let globs = wanted.globs.map(Globs::list).filter(|all| !all.is_empty());
+        for glob in globs.unwrap_or_else(|| vec!["*".to_owned()]) {
+            for name in names_after(&self.fill(&glob), number) {
+                if self.is_wanted(wanted, &name)? {
+                    return Ok(Some(name));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// A name that a glob selects: one built on it, or the glob itself where nothing may be added.
+    fn name_after(&self, glob: &str) -> Result<String, GlobError> {
+        no_stray_brace(glob, self.filters)?;
+        let glob = self.fill(glob);
         let built = name_built_on(&glob);
         if self.selects(&glob, &built)? {
             return Ok(built);
@@ -138,40 +251,38 @@ impl<'f> ProbeValues<'f> {
         !captures_in(&self.fill(glob)).is_empty()
     }
 
-    /// `name` with a number, as one of several that the first of the globs selects: at its end, or
-    /// where the glob has a `*`. `None` where the glob is about one name.
+    /// `name` with a number, as one of several that an entry is about: at its end, or where one of its
+    /// globs has a `*`. `None` where each glob is about one name.
     pub fn numbered(
         &self,
-        globs: Option<&Globs>,
+        wanted: Wanted<'_>,
         name: &str,
         number: usize,
     ) -> Result<Option<String>, GlobError> {
         let at_the_end = format!("{name}{number}");
-        if self.is_selected(globs, &at_the_end)? {
+        if self.is_wanted(wanted, &at_the_end)? {
             return Ok(Some(at_the_end));
         }
-        let Some(first) = globs.and_then(|one| one.list().into_iter().next()) else {
-            return Ok(None);
-        };
-        let glob = self.fill(&first);
-        let Some((before, after)) = glob.split_once('*') else {
-            return Ok(None);
-        };
-        let numbered = format!("{before}zz{number}{}", after.trim_start_matches('*'));
-        let made = path_selected(&numbered, 0, None).ok().flatten();
-        Ok(match made {
-            Some(made) if self.selects(&glob, &made)? => Some(made),
-            Some(_) | None => None,
-        })
+        self.tried(wanted, Some(number))
     }
 
-    /// The type that a member is probed in: any, or one that the first of the globs selects.
+    /// Whether an entry is about a name. An empty list leaves out none.
+    pub fn is_wanted(&self, wanted: Wanted<'_>, name: &str) -> Result<bool, GlobError> {
+        for globs in wanted.left_out.into_iter().flatten() {
+            if !globs.list().is_empty() && self.is_selected(Some(globs), name)? {
+                return Ok(false);
+            }
+        }
+        self.is_selected(wanted.globs, name)
+    }
+
+    /// The type that a member is probed in: any, or one that the globs select.
     pub fn holder_for(&self, globs: &Globs) -> Result<String, GlobError> {
         const ANY: &str = "ZzProbeRepositoryShape";
         if self.is_selected(Some(globs), ANY)? {
             return Ok(ANY.to_owned());
         }
-        self.name_for(Some(globs), ANY)
+        self.name_for(Wanted::all(Some(globs)), ANY)
     }
 
     /// A lowered regex with what its groups hold in the path of the probe.
@@ -179,15 +290,18 @@ impl<'f> ProbeValues<'f> {
         substitute(lowered, &self.found)
     }
 
-    /// Whether the first of the globs, if there are any, selects a name.
+    /// Whether one of the globs, if there are any, selects a name.
     pub fn is_selected(&self, globs: Option<&Globs>, name: &str) -> Result<bool, GlobError> {
-        match globs.and_then(|one| one.list().into_iter().next()) {
-            Some(first) => {
-                no_stray_brace(&first, self.filters)?;
-                self.selects(&self.fill(&first), name)
+        let Some(globs) = globs.map(Globs::list).filter(|list| !list.is_empty()) else {
+            return Ok(true);
+        };
+        for glob in globs {
+            no_stray_brace(&glob, self.filters)?;
+            if self.selects(&self.fill(&glob), name)? {
+                return Ok(true);
             }
-            None => Ok(true),
         }
+        Ok(false)
     }
 
     fn selects(&self, glob: &str, name: &str) -> Result<bool, GlobError> {
@@ -302,7 +416,7 @@ mod tests {
         let captures: CaptureIndex = [("m".to_owned(), 1), ("s".to_owned(), 2)].into();
         let values = ProbeValues::read("^(.*)/(.*)$", &captures, "alpha/be_ta", Filters::default());
         values
-            .name_for(Some(&Globs::One(glob.to_owned())), "")
+            .name_for(Wanted::all(Some(&Globs::One(glob.to_owned()))), "")
             .unwrap()
     }
 

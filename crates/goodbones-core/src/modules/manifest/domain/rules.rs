@@ -500,6 +500,16 @@ pub fn named(id: Option<&String>, generated: String) -> (String, Option<String>)
     }
 }
 
+/// What could not be shown of an entry: that a file of its `glob`th glob is judged, or without a number
+/// that any is. A sector of an end state may be excused so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unshown {
+    /// The rule, by its place in the tree.
+    pub rule: String,
+    pub glob: Option<usize>,
+    pub sentence: String,
+}
+
 /// Everything a manifest lowers to.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LoweredRules {
@@ -519,4 +529,19 @@ pub struct LoweredRules {
     pub unrestricted_paths: Vec<String>,
     /// What lowering refuses, as sentences, made a `ConfigInvalid` by the loader.
     pub refusals: Vec<String>,
+    /// Those of the refusals that are of an entry not shown to report. Its rule is there all the same,
+    /// and a sector of an end state that it excuses is passed over.
+    #[serde(skip)]
+    pub unshown: Vec<Unshown>,
+}
+
+impl LoweredRules {
+    pub fn refuse_unshown(&mut self, unshown: impl IntoIterator<Item = Unshown>) {
+        for one in unshown {
+            if !self.refusals.contains(&one.sentence) {
+                self.refusals.push(one.sentence.clone());
+            }
+            self.unshown.push(one);
+        }
+    }
 }

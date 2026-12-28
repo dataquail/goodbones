@@ -155,6 +155,10 @@ endState:
   its phase would read as reached: `kinds: [default]` over Rust, for one. The files are those of the sector
   that the rule selects, or where there are none, what its folder would be read as. Drop the kind, or narrow
   the rule to files of a language that has it.
+- An `except` may leave out whole sectors, `except: "src/legacy/**"`. One that leaves nothing of any sector
+  the perimeter could have, as `src/**` over `src/*/`, is refused, but in an `imports.deny` without `files`,
+  which then judges nothing. Which sectors there are has no say: where each of them is left out, the entry
+  waits for the next.
 - `layout: strict` is [refused here](https://github.com/dataquail/goodbones/issues/385): a campaign sees only
   the files of its own walk. `closed`, the default, judges the source.
 - In the `paths` of a [`requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) entry,

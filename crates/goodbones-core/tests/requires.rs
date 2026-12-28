@@ -411,14 +411,17 @@ fn a_folder_named_as_its_node_has_a_node_of_its_own() {
 }
 
 #[test]
-fn an_except_that_no_word_of_a_probe_passes_is_said_in_files() {
+fn an_except_is_refused_only_where_it_leaves_no_name() {
     let paths = r#"paths: ["docs/{x}.md"]"#;
-    let refusal = refused(&entry(&format!(
+    let tree = entry(&format!(
         r#"files: "{{x}}.ts", except: "src/[^_]*.ts", {paths}"#
+    ));
+    assert_eq!(owed(&tree, "src/_a.ts"), ["e docs/_a.md"]);
+    assert!(owed(&tree, "src/a.ts").is_empty());
+    let refusal = refused(&entry(&format!(
+        r#"files: "{{x}}.ts", except: ["src/[^_]*.ts", "src/_*.ts"], {paths}"#
     )));
     assert!(refusal.contains("could not be shown"), "{refusal}");
-    let tree = entry(&format!(r#"files: "_{{x}}.ts", {paths}"#));
-    assert_eq!(owed(&tree, "src/_a.ts"), ["e docs/a.md"]);
 }
 
 #[test]

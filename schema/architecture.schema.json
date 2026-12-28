@@ -3750,6 +3750,7 @@
               ]
             },
             "requires": {
+              "description": "The files that a file owes. A string is about the files of a file key, and is a path from the file's own folder, where `{base}` is the file's name without its last ending. An entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Include"
@@ -3757,7 +3758,95 @@
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Use"
+                          },
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                "type": "string",
+                                "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "files": {
+                                "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "except": {
+                                "description": "The files the entry is not about, as globs from the repository's root.",
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "paths": {
+                                "description": "What each file owes, from the repository's root. `{dir}` is the file's folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of the tree.",
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "message",
+                              "paths"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    ]
                   }
                 }
               ]

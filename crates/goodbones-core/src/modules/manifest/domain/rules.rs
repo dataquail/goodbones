@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use crate::kernel::manifest_path::ManifestPath;
+use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::manifest::Count;
 use crate::ports::{DependencyKind, ExportFix};
 
@@ -298,12 +299,21 @@ pub struct StructureFolder {
 #[serde(rename_all = "camelCase")]
 pub struct StructureParity {
     pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     pub message: String,
     pub probe: PathProbe,
     pub file: PatternList,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_not: Option<PatternList>,
     pub requires: Vec<String>,
+    /// Where `requires` names a capture: the group that holds each, for each pattern of `file`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub captures: Vec<CaptureIndex>,
+    /// `requires` starts at the repository's root, and not in the file's folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_root: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

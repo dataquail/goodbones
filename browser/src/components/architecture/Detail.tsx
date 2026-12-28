@@ -694,6 +694,30 @@ const NodeDetail = ({
           </ul>
         </>
       ) : null}
+      {node.requiresEntries !== undefined ? (
+        <>
+          {node.requires.length > 0 ? null : <h3>requires</h3>}
+          <ul className="list">
+            {node.requiresEntries.map((entry, index) => (
+              <li key={index}>
+                {entry.message}
+                <span className="muted small">
+                  {" "}
+                  {entry.files.length > 0 ? entry.files.join(" | ") : "every file"}
+                  {entry.except.length > 0 ? `, except ${entry.except.join(" | ")}` : ""}
+                </span>
+                <ul className="chips">
+                  {entry.paths.map((path) => (
+                    <li key={path} className="chip">
+                      {path}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <h3>Rules lowered from it</h3>
       <ul className="chips">
         {node.rules.map((rule) => (

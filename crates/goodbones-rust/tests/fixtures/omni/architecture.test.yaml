@@ -222,7 +222,7 @@ plants:
   - name: "endpoint-integration-test, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/zz_probe/endpoint.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/{concept}/endpoint.rs/requires"]
+    refused: [endpoint-integration-test]
   - name: "login-logout-endpoint-unit-token, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/logout/endpoint.rs, text: "" }
@@ -235,6 +235,66 @@ plants:
     plant:
       - { write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs, text: "" }
     refused: ["crates-modules-module/interface/src/events/{publisher}/event_adapter.rs/requires"]
+  - name: "repository-port-adapters, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/repositories/zz_probe_repository.rs, text: "" }
+    refused: [repository-port-adapters]
+  - name: not omni's - a repository port lacks one adapter of its trio
+    plant:
+      - { remove: crates/modules/todos/infrastructure/src/repositories/todo/repository_fake.rs }
+    refused: [repository-port-adapters]
+  - name: not omni's - a repository port with its trio
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/repositories/api_token_repository.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_live.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_fake.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/repositories/api_token/repository_live_integration_test.rs
+        text: ""
+    allowed: [repository-port-adapters, integration-test-has-subject]
+  - name: "client-port-adapters, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/clients/zz_probe_client.rs, text: "" }
+    refused: [client-port-adapters]
+  - name: not omni's - a client port with its adapters
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/clients/clock_client.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/clock/client_live.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/clock/client_fake.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/clock/client_live_test.rs, text: "" }
+    allowed: [client-port-adapters]
+  - name: "acl-port-adapters, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/acl/zz_probe_acl.rs, text: "" }
+    refused: [acl-port-adapters]
+  - name: not omni's - an ACL port with its adapters
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/acl/roles_acl.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_live.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_fake.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/roles/acl_live_test.rs, text: "" }
+    allowed: [acl-port-adapters]
+  - name: "test-has-subject, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_probe_test.rs, text: "" }
+    refused: [test-has-subject]
+  - name: "integration-test-has-subject, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/zz_probe_integration_test.rs
+        text: ""
+    refused: [integration-test-has-subject]
+    allowed: [test-has-subject]
+  - name: not omni's - an integration test beside the subject of its whole stem
+    plant:
+      - { write: crates/modules/todos/application/src/queries/find_todo/zz_integration.rs, text: "" }
+      - { write: crates/modules/todos/application/src/queries/find_todo/zz_integration_test.rs, text: "" }
+    refused: [integration-test-has-subject]
+    allowed: [test-has-subject]
+  - name: not omni's - both kinds of test beside one subject
+    plant:
+      - { write: crates/modules/todos/application/src/commands/create_todo/zz.rs, text: "" }
+      - { write: crates/modules/todos/application/src/commands/create_todo/zz_test.rs, text: "" }
+      - { write: crates/modules/todos/application/src/commands/create_todo/zz_integration_test.rs, text: "" }
+    allowed: [test-has-subject, integration-test-has-subject]
   - name: "snake-case, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/commands/createTodo/mod.rs, text: "" }
@@ -548,9 +608,8 @@ plants:
         text: "use base64::Engine;\n"
     refused: ["interface-encodes-in-utils"]
 
-  # The table. Two of its verdicts cannot be asked for: that a login endpoint owes no integration
-  # test, and that a domain's test may unwrap. This manifest says both with a narrower key and not
-  # with an exception, so neither rule has a say in the file.
+  # The table. One of its verdicts cannot be asked for: that a domain's test may unwrap. This manifest
+  # says it with a narrower key and not with an exception, so the rule has no say in the file.
   - name: a query names its own branded id
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
@@ -625,7 +684,9 @@ plants:
         text: "pub fn login() {}\n"
       - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
         text: "// Coverage: the OIDC flow is covered by Playwright and the session repository test.\n"
-    allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+    allowed:
+      - endpoint-integration-test
+      - "crates-modules-module/interface/src/http/login/endpoint.rs/requires"
   - name: an endpoint names a client port its module provides as an http dep
     plant:
       - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs

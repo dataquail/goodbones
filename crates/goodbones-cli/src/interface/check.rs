@@ -37,7 +37,10 @@ pub(crate) fn measure_name(measure: ConformanceMeasure) -> &'static str {
 fn measure_nouns(measure: ConformanceMeasure) -> (&'static str, &'static str) {
     match measure {
         ConformanceMeasure::Residue => ("file no family reaches", "files no family reaches"),
-        ConformanceMeasure::Vacant => ("node no file is under", "nodes no file is under"),
+        ConformanceMeasure::Vacant => (
+            "node or requires entry that selects no file",
+            "nodes or requires entries that select no file",
+        ),
         ConformanceMeasure::Slack => (
             "allowance nothing imports through",
             "allowances nothing imports through",

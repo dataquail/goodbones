@@ -3,10 +3,10 @@
 
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths;
-use crate::modules::policy::domain::evaluate::structure::required_siblings_of;
 use crate::modules::policy::domain::exports::export_rules_selecting;
 use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
+use crate::modules::policy::domain::structure::{CompiledStructure, required_siblings_of};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 use crate::modules::policy::load::LoadedPolicy;
 
@@ -25,6 +25,14 @@ pub struct Allowlist {
     pub externals: Vec<String>,
 }
 
+/// A path that the file owes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owed {
+    pub path: String,
+    /// The entry that asks for it; `None` where a string of the file's own key does.
+    pub entry: Option<Named>,
+}
+
 /// What governs one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Explanation {
@@ -38,8 +46,7 @@ pub struct Explanation {
     pub lives_in: Vec<String>,
     /// The naming rules, each with what it names the file by.
     pub named_by: Vec<(String, String)>,
-    /// The siblings a parity rule says the file owes.
-    pub owes: Vec<String>,
+    pub owes: Vec<Owed>,
     pub exports: Vec<Named>,
     pub members: Vec<Named>,
     pub surface: Vec<Named>,
@@ -68,6 +75,27 @@ fn once(rules: impl Iterator<Item = Named>) -> Vec<Named> {
     for one in rules {
         if !out.contains(&one) {
             out.push(one);
+        }
+    }
+    out
+}
+
+/// What each rule says the file owes, a path that entries of one `id` share once.
+fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
+    let mut out = Vec::new();
+    for rule in &structure.parity {
+        if !scoped(&rule.file, &rule.file_not, file) {
+            continue;
+        }
+        let entry = rule.from_root.then(|| named(&rule.name, &rule.message));
+        for path in required_siblings_of(rule, file) {
+            let owed = Owed {
+                path,
+                entry: entry.clone(),
+            };
+            if entry.is_none() || !out.contains(&owed) {
+                out.push(owed);
+            }
         }
     }
     out
@@ -112,12 +140,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         .map(|(rule, _)| named(&rule.name, &rule.message));
 
     let structure = &policy.structure;
-    let owes = structure
-        .parity
-        .iter()
-        .filter(|rule| scoped(&rule.file, &rule.file_not, &relative))
-        .flat_map(|rule| required_siblings_of(rule, &relative))
-        .collect();
+    let owes = owed_by(structure, &relative);
     let folder = paths::dirname(&relative);
     let lives_in = structure
         .folders

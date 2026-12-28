@@ -7,8 +7,10 @@
 )]
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+use icu_normalizer::ComposingNormalizerBorrowed;
 
 use crate::kernel::js_text::decode_text;
 use crate::kernel::paths::resolve;
@@ -20,14 +22,59 @@ use crate::ports::file_system::ReadError;
 pub struct FileSystemLive {
     repo_root: PathBuf,
     exists: RefCell<HashMap<String, bool>>,
+    files: RefCell<HashMap<String, bool>>,
+    /// The names in each folder that `is_file` looked in, `None` for one that cannot be listed.
+    names: RefCell<HashMap<String, Option<HashSet<String>>>>,
+}
+
+/// A name in one Unicode form: macOS takes the two for one, and git records the composed one there.
+fn composed(name: &str) -> String {
+    ComposingNormalizerBorrowed::new_nfc()
+        .normalize(name)
+        .into_owned()
+}
+
+fn names_of(entries: std::fs::ReadDir) -> impl Iterator<Item = String> {
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
 }
 
 impl FileSystemLive {
     pub fn new(repo_root: impl Into<PathBuf>) -> Self {
         Self {
             repo_root: repo_root.into(),
-            exists: RefCell::new(HashMap::new()),
+            exists: RefCell::default(),
+            files: RefCell::default(),
+            names: RefCell::default(),
         }
+    }
+
+    /// Whether a folder has a name as it is written. Where it cannot be listed, the disk has answered.
+    fn holds(&self, folder: &str, name: &str) -> bool {
+        let name = composed(name);
+        if let Some(names) = self.names.borrow().get(folder) {
+            return names.as_ref().is_none_or(|names| names.contains(&name));
+        }
+        let names: Option<HashSet<String>> = std::fs::read_dir(self.at(folder))
+            .ok()
+            .map(|entries| names_of(entries).map(|one| composed(&one)).collect());
+        let holds = names.as_ref().is_none_or(|names| names.contains(&name));
+        self.names.borrow_mut().insert(folder.to_owned(), names);
+        holds
+    }
+
+    /// Whether each name on the way to a path is in its folder as it is written.
+    fn is_spelled(&self, path: &str) -> bool {
+        let mut folder = String::new();
+        path.split('/').all(|name| {
+            let holds = self.holds(&folder, name);
+            if !folder.is_empty() {
+                folder.push('/');
+            }
+            folder.push_str(name);
+            holds
+        })
     }
 
     /// Where a path is read, `.` and `..` taken out of it as written (`path.resolve`): what a
@@ -57,6 +104,15 @@ impl FileSystem for FileSystemLive {
         answer
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        if let Some(known) = self.files.borrow().get(path) {
+            return *known;
+        }
+        let answer = self.at(path).is_file() && self.is_spelled(path);
+        self.files.borrow_mut().insert(path.to_owned(), answer);
+        answer
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         std::fs::read(self.at(path))
             .map(|bytes| decode_text(&bytes))
@@ -64,12 +120,8 @@ impl FileSystem for FileSystemLive {
     }
 
     fn list(&self, dir: &str) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(self.at(dir)).map_or_default(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .collect()
-        });
+        let mut names: Vec<String> =
+            std::fs::read_dir(self.at(dir)).map_or_default(|entries| names_of(entries).collect());
         names.sort_by(|left, right| crate::kernel::ordering::compare_utf16(left, right));
         names
     }
@@ -95,6 +147,55 @@ mod tests {
     use super::FileSystemLive;
     use crate::ports::FileSystem;
     use crate::ports::file_system::ReadError;
+
+    #[test]
+    fn a_file_has_its_own_name_and_a_folder_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("Docs/deep.md")).unwrap();
+        std::fs::write(dir.path().join("Docs/a.md"), "").unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        assert!(fs.is_file("Docs/a.md"));
+        for one in [
+            "Docs/A.md",
+            "docs/a.md",
+            "Docs/deep.md",
+            "Docs",
+            "Docs/b.md",
+            "no/a.md",
+        ] {
+            assert!(!fs.is_file(one), "{one}");
+        }
+    }
+
+    #[test]
+    fn a_name_in_the_other_unicode_form_is_the_same_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (composed, decomposed) = ("caf\u{e9}.md", "cafe\u{301}.md");
+        std::fs::write(dir.path().join(decomposed), "").unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        assert!(fs.is_file(decomposed));
+        // Only a disk that takes the two for one has the other.
+        assert_eq!(fs.is_file(composed), fs.exists(composed));
+        assert!(!fs.is_file("cafe.md"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_in_a_folder_that_cannot_be_listed_is_there() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("docs/in")).unwrap();
+        std::fs::write(dir.path().join("docs/in/a.md"), "").unwrap();
+        let mode = |bits| {
+            let to = std::fs::Permissions::from_mode(bits);
+            std::fs::set_permissions(dir.path().join("docs"), to).unwrap();
+        };
+        mode(0o111);
+        let fs = FileSystemLive::new(dir.path());
+        let found = [fs.is_file("docs/in/a.md"), fs.is_file("docs/in/b.md")];
+        mode(0o755);
+        assert_eq!(found, [true, false]);
+    }
 
     #[test]
     fn it_reads_lists_and_answers_existence_under_the_root() {

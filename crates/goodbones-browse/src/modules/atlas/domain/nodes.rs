@@ -7,7 +7,9 @@ use goodbones_core::modules::manifest::domain::glob::{anchored, prefixed};
 use goodbones_core::modules::manifest::domain::lower::{
     TreeNode, expand_aliases, is_captured_below, place_tree,
 };
-use goodbones_core::modules::manifest::domain::manifest::{Globs, ImportsSpec, Manifest};
+use goodbones_core::modules::manifest::domain::manifest::{
+    Globs, ImportsSpec, Manifest, ManifestNode, RequiresSpec,
+};
 use goodbones_core::modules::manifest::domain::rules::{Allowance, AllowanceKind};
 use goodbones_core::modules::policy::domain::imports::CompiledImportRule;
 use goodbones_core::modules::policy::domain::slack::SlackReport;
@@ -16,7 +18,7 @@ use indexmap::IndexMap;
 
 use super::document::{
     AtlasAllowance, AtlasDenial, AtlasImportedBy, AtlasImports, AtlasMembers, AtlasNode,
-    AtlasSurface, Layout,
+    AtlasRequiresEntry, AtlasSurface, Layout,
 };
 use crate::kernel::position::WrittenManifest;
 
@@ -120,6 +122,31 @@ fn imports_of(
     }
 }
 
+fn siblings_of(node: &ManifestNode) -> Vec<String> {
+    let requires = node.requires.iter().flatten();
+    requires
+        .filter_map(|one| match one {
+            RequiresSpec::Sibling(sibling) => Some(sibling.clone()),
+            RequiresSpec::Entry(_) => None,
+        })
+        .collect()
+}
+
+fn entries_of(node: &ManifestNode) -> Vec<AtlasRequiresEntry> {
+    let requires = node.requires.iter().flatten();
+    requires
+        .filter_map(|one| match one {
+            RequiresSpec::Sibling(_) => None,
+            RequiresSpec::Entry(entry) => Some(AtlasRequiresEntry {
+                message: entry.message.clone(),
+                files: entry.files.as_ref().map_or_default(list),
+                except: entry.except.as_ref().map_or_default(list),
+                paths: entry.paths.clone(),
+            }),
+        })
+        .collect()
+}
+
 /// Every rule lowered from the tree: its place there, and its name.
 fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<(&'p str, &'p str)> {
     fn same(name: &str) -> (&str, &str) {
@@ -130,13 +157,14 @@ fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<(&'p str, &'p str)> {
     let members = policy.member_rules.iter();
     let surface = policy.surface_rules.iter();
     let naming = structure.naming.iter();
+    let parity = structure.parity.iter();
     imports
         .map(|rule| (rule.place.as_str(), rule.name.as_str()))
         .chain(members.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .chain(surface.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .chain(structure.roots.iter().map(|rule| same(&rule.name)))
         .chain(structure.folders.iter().map(|rule| same(&rule.name)))
-        .chain(structure.parity.iter().map(|rule| same(&rule.name)))
+        .chain(parity.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .chain(naming.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .collect()
 }
@@ -207,7 +235,8 @@ impl Drawing<'_> {
                     message: spec.message.clone(),
                 })
                 .collect(),
-            requires: node.requires.clone().unwrap_or_default(),
+            requires: siblings_of(node),
+            requires_entries: entries_of(node),
             children: Vec::new(),
             rules: rules_of(&one.name, &self.names),
             files: 0,

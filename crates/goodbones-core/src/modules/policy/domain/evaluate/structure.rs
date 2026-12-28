@@ -6,14 +6,9 @@ use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
     CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
-    naming_satisfied, siblings_of,
+    naming_satisfied, required_siblings_of,
 };
 use crate::ports::FileSystem;
-
-/// The paths a parity rule demands beside a file.
-pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
-    siblings_of(&rule.requires, file)
-}
 
 fn violation(rule_name: &str, message: &str, file: &str, subject: &str) -> Violation {
     Violation {
@@ -22,6 +17,16 @@ fn violation(rule_name: &str, message: &str, file: &str, subject: &str) -> Viola
         message: message.to_owned(),
         file: file.to_owned(),
         subject: Some(subject.to_owned()),
+    }
+}
+
+/// Whether what a rule asks for is there. An entry asks for a file, by its own name; a string is
+/// answered by whatever the disk has there.
+pub fn is_there(rule: &CompiledStructureParity, file_system: &dyn FileSystem, path: &str) -> bool {
+    if rule.from_root {
+        file_system.is_file(path)
+    } else {
+        file_system.exists(path)
     }
 }
 
@@ -42,7 +47,7 @@ pub fn evaluate_structure(
             continue;
         }
         for sibling in required_siblings_of(rule, file) {
-            if !file_system.exists(&sibling) {
+            if !is_there(rule, file_system, &sibling) {
                 violations.push(violation(&rule.name, &rule.message, file, &sibling));
             }
         }
@@ -104,6 +109,9 @@ mod tests {
 
     impl FileSystem for AllPresent {
         fn exists(&self, _: &str) -> bool {
+            true
+        }
+        fn is_file(&self, _: &str) -> bool {
             true
         }
         fn read_text(&self, _: &str) -> Result<String, crate::ports::ReadError> {
@@ -292,10 +300,13 @@ mod tests {
     fn parity_rule(requires: &[&str]) -> CompiledStructureParity {
         CompiledStructureParity {
             name: "x".to_owned(),
+            place: "x".to_owned(),
             message: "x".to_owned(),
             file: vec![JsRegex::new(".*").unwrap()],
             file_not: Vec::new(),
             requires: requires.iter().map(|one| (*one).to_owned()).collect(),
+            captures: Vec::new(),
+            from_root: false,
             probe: "x".to_owned(),
         }
     }

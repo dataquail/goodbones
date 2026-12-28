@@ -7,5 +7,7 @@ pub mod infer;
 pub mod json_schema;
 pub mod lower;
 pub mod manifest;
+pub mod probe;
+pub mod requires;
 pub mod rules;
 pub mod schema;

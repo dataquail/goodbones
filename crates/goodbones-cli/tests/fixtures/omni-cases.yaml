@@ -92,11 +92,11 @@ rules:
   login-logout-endpoint-unit-token: stated
   util-test: stated
   event-adapter-test: stated
-  repository-port-adapters: "#350: a capture inside a file name"
-  client-port-adapters: "#350: a capture inside a file name"
-  acl-port-adapters: "#350: a capture inside a file name"
-  test-has-subject: "#350: a capture inside a file name"
-  integration-test-has-subject: "#350: a capture inside a file name"
+  repository-port-adapters: stated
+  client-port-adapters: stated
+  acl-port-adapters: stated
+  test-has-subject: stated
+  integration-test-has-subject: stated
   snake-case: stated
   root-named-for-subdomain: stated
   one-handler-per-file: stated
@@ -184,8 +184,6 @@ cases:
     owner: "#360: a rule over string literals"
   "a login endpoint carries a unit token with a coverage header":
     allowed: [endpoint-integration-test, login-logout-endpoint-unit-token]
-    owner:
-      endpoint-integration-test: "#350: an `except` on `requires`"
   "a login endpoint unit token without the coverage header":
     refused: [login-logout-endpoint-unit-token]
     owner: "#356: what a required sibling must say"
@@ -384,4 +382,3 @@ weaker:
   root-named-for-subdomain: "#351: a capture in a surface `match`, with its case converted"
   one-handler-per-file: "#351: a capture in a surface `match`; and #352, items by their visibility"
   domain-no-panics: "#353: an `except`, by which the rule has a say in what it leaves out"
-  endpoint-integration-test: "#350: an `except` on `requires`"

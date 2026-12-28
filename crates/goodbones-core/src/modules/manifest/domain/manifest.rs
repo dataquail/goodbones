@@ -231,6 +231,27 @@ pub struct ExportRestriction {
     pub probe: Option<ExportProbeSpec>,
 }
 
+/// What a file owes, as an entry of its own: which files, and the paths each owes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequiresEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    pub paths: Vec<String>,
+}
+
+/// One item of `requires`: a sibling of the node's file, or an entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RequiresSpec {
+    Sibling(String),
+    Entry(RequiresEntry),
+}
+
 /// One node of the tree.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -252,7 +273,7 @@ pub struct ManifestNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<Vec<SurfaceSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub requires: Option<Vec<String>>,
+    pub requires: Option<Vec<RequiresSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_not: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -412,6 +433,21 @@ Entries may share one only where they have the same `message`, to the byte, and 
 finding for each file and subject. \
 Giving a rule an `id` renames it, so its entries in a baseline go stale.";
 
+const ABOUT_REQUIRES: &str = "The files that a file owes. A string is about the files of a file key, and \
+is a path from the file's own folder, where `{base}` is the file's name without its last ending. An \
+entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.";
+
+const ABOUT_FILES: &str = "On a folder: which files below it the entry is about, as globs from the \
+folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in \
+`{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The \
+first glob of the list that matches gives the captures. Only source files are judged.";
+
+const ABOUT_EXCEPT: &str = "The files the entry is not about, as globs from the repository's root.";
+
+const ABOUT_PATHS: &str = "What each file owes, from the repository's root. `{dir}` is the file's \
+folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of \
+the tree.";
+
 const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
 out, one in the language of `module`, where its path is in a scope. State it where the scopes are \
 written by ending, or where `module` is a package.";
@@ -465,6 +501,19 @@ fn denial() -> Schema {
         optional("matchNot", globs()),
         optional("except", globs()),
         required("message", Schema::String),
+    ])
+}
+
+fn requires() -> Schema {
+    Schema::Union(vec![
+        Schema::String,
+        Schema::Struct(vec![
+            id_field(),
+            required("message", Schema::String),
+            optional("files", described(ABOUT_FILES, globs())),
+            optional("except", described(ABOUT_EXCEPT, globs())),
+            required("paths", described(ABOUT_PATHS, strings())),
+        ]),
     ])
 }
 
@@ -562,7 +611,7 @@ pub fn node_schema() -> Schema {
         optional("importedBy", imported_by),
         optional("members", array(members)),
         optional("surface", array(surface)),
-        optional("requires", strings()),
+        optional("requires", described(ABOUT_REQUIRES, array(requires()))),
         optional("requiresNot", strings()),
         optional(
             "children",

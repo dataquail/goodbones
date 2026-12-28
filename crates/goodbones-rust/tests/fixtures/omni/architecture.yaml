@@ -120,6 +120,45 @@ tree:
       regex: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
       whole: true
       message: "[snake-case] A module's folders and files are snake_case."
+    requires:
+      - id: repository-port-adapters
+        message: "A repository port owes its infrastructure trio in infrastructure/src/repositories/<port>/."
+        files: "domain/src/ports/repositories/{port}_repository.rs"
+        paths:
+          - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live.rs"
+          - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_fake.rs"
+          - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live_integration_test.rs"
+      - id: client-port-adapters
+        message: "A client port owes client_live.rs, client_fake.rs and client_live_test.rs in infrastructure/src/clients/<port>/."
+        files: "domain/src/ports/clients/{port}_client.rs"
+        paths:
+          - "crates/modules/{module}/infrastructure/src/clients/{port}/client_live.rs"
+          - "crates/modules/{module}/infrastructure/src/clients/{port}/client_fake.rs"
+          - "crates/modules/{module}/infrastructure/src/clients/{port}/client_live_test.rs"
+      - id: acl-port-adapters
+        message: "An ACL port owes acl_live.rs, acl_fake.rs and acl_live_test.rs in infrastructure/src/acl/<port>/."
+        files: "domain/src/ports/acl/{port}_acl.rs"
+        paths:
+          - "crates/modules/{module}/infrastructure/src/acl/{port}/acl_live.rs"
+          - "crates/modules/{module}/infrastructure/src/acl/{port}/acl_fake.rs"
+          - "crates/modules/{module}/infrastructure/src/acl/{port}/acl_live_test.rs"
+      - id: endpoint-integration-test
+        message: "endpoint.rs owes endpoint_integration_test.rs; login and logout are the two exemptions."
+        files: "interface/src/{protocol}/{concept}/endpoint.rs"
+        except:
+          - "crates/modules/*/interface/src/*/login/endpoint.rs"
+          - "crates/modules/*/interface/src/*/logout/endpoint.rs"
+        paths: ["{dir}/endpoint_integration_test.rs"]
+      # `x_integration_test.rs` ends in `_test.rs` too, and is the next entry's.
+      - id: test-has-subject
+        message: "A test is named for the file it tests, and sits beside it."
+        files: "**/{subject}_test.rs"
+        except: "**/*_integration_test.rs"
+        paths: ["{dir}/{subject}.rs"]
+      - id: integration-test-has-subject
+        message: "An integration test is named for the file it tests, and sits beside it."
+        files: "**/{subject}_integration_test.rs"
+        paths: ["{dir}/{subject}.rs"]
     imports:
       unrestricted: true
       message: "[uses] A module's source may name what its tier's rules allow."
@@ -664,8 +703,6 @@ tree:
                       "mod.rs": { use: module-code }
                       "endpoint.rs":
                         use: module-code
-                        message: "[endpoint-integration-test] endpoint.rs owes endpoint_integration_test.rs."
-                        requires: ["{base}_integration_test.rs"]
                       "endpoint_integration_test.rs | endpoint_test.rs": {}
               "events/":
                 message: "[interface-events] events/ is one folder per publisher."

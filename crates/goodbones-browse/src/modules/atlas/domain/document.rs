@@ -67,6 +67,15 @@ pub enum Layout {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AtlasRequiresEntry {
+    pub message: String,
+    /// Below the node; none for every file of it.
+    pub files: Vec<String>,
+    pub except: Vec<String>,
+    pub paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AtlasNode {
     /// The name its rules carry (`core/src/core`): the join between a node and every compiled
@@ -87,6 +96,9 @@ pub struct AtlasNode {
     pub members: Vec<AtlasMembers>,
     pub surface: Vec<AtlasSurface>,
     pub requires: Vec<String>,
+    /// The entries of `requires`, which say themselves which files they are about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub requires_entries: Vec<AtlasRequiresEntry>,
     pub children: Vec<String>,
     /// The compiled rules lowered from this node, by name.
     pub rules: Vec<String>,

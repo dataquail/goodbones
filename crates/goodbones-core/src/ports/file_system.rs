@@ -5,6 +5,9 @@
 /// host hands in).
 pub trait FileSystem {
     fn exists(&self, path: &str) -> bool;
+    /// Whether a file is there by that very name. A folder is none, and neither is a file whose name
+    /// has other capitals, also on a disk that takes the two for one.
+    fn is_file(&self, path: &str) -> bool;
     /// The file's text, decoded as Node's `readFileSync(path, "utf8")` decodes it (see
     /// [`decode_text`](crate::kernel::js_text::decode_text)), or why it could not be read.
     fn read_text(&self, path: &str) -> Result<String, ReadError>;

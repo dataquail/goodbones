@@ -25,7 +25,7 @@ const OTHER_POLICY: &str =
 
 /// So that a case dropped from a file is seen.
 const CARGO_VERDICTS: usize = 43;
-const OTHER_VERDICTS: usize = 137;
+const OTHER_VERDICTS: usize = 153;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -303,9 +303,13 @@ fn unaccounted(cases: &Value, stated: &Stated) -> Vec<String> {
     let mut out = unproven_rules(cases, stated, &mut known);
     out.extend(unproven_cases(&cases["cases"], stated, &mut known));
     out.extend(unproven_cases(&cases["real"], stated, &mut known));
-    // What goodbones allows where omni does not is never omni's case.
+    // What goodbones allows where omni does not is never omni's case, nor is one that omni has not.
     let extra = stated.names.difference(&known);
-    let extra = extra.filter(|one| !one.starts_with("allowed here - "));
+    let extra = extra.filter(|one| {
+        !["allowed here - ", "not omni's - "]
+            .iter()
+            .any(|own| one.starts_with(own))
+    });
     out.extend(extra.map(|one| format!("{one}: a name that the list does not have")));
     out
 }

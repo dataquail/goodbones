@@ -104,6 +104,9 @@ fn field_of(suffix: &str) -> Option<ManifestPath> {
     if let Some(index) = indexed("surface-") {
         return Some(vec![key("surface"), Segment::from(index)]);
     }
+    if let Some(index) = indexed("requires-") {
+        return Some(vec![key("requires"), Segment::from(index)]);
+    }
     if let Some(index) = indexed("cargo-features-") {
         return Some(vec![key("cargo"), key("features"), Segment::from(index)]);
     }
@@ -200,6 +203,7 @@ impl RuleIndex {
         for (list, keys) in [
             (field(node, "members"), &["members"][..]),
             (field(node, "surface"), &["surface"][..]),
+            (field(node, "requires"), &["requires"][..]),
             (features, &["cargo", "features"][..]),
         ] {
             let entries = list.and_then(Value::as_array).into_iter().flatten();

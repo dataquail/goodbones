@@ -75,7 +75,16 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
     if !explanation.owes.is_empty() {
         out.push_str("\n**Owes**\n\n");
         for one in &explanation.owes {
-            let _ = writeln!(out, "- `{one}`");
+            let _ = match &one.entry {
+                None => writeln!(out, "- `{}`", one.path),
+                Some(entry) => writeln!(
+                    out,
+                    "- `{}`, by `{}`: {}",
+                    one.path,
+                    entry.name,
+                    first_sentence(&entry.message)
+                ),
+            };
         }
     }
     section(&mut out, "May not name (exports)", &explanation.exports);

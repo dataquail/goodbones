@@ -47,6 +47,10 @@ impl FileSystem for Overlay {
         self.disk.borrow().exists(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.disk.borrow().is_file(path)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         let open = self.open.borrow();
         if !open.is_empty()

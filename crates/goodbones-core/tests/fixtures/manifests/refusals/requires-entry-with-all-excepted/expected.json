@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: requires rule \"src/requires-0\" could not be shown to report: among the files of \"{a}.ts\", no name was found that `except` leaves in. Change `files`, `except` or `paths`."
+}

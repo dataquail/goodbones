@@ -11,7 +11,7 @@ use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, dirname_of, first_naming_match, siblings_of,
+    CompiledStructure, dirname_of, first_naming_match, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
@@ -100,7 +100,7 @@ impl CoreRules<'_> {
                 .filter(|one| any_matches(&rule.file, one));
             let lacks = !touched.removed.is_empty()
                 && judged.any(|file| {
-                    let wanted = siblings_of(&rule.requires, file);
+                    let wanted = required_siblings_of(rule, file);
                     wanted.iter().any(|one| touched.removed.contains(one))
                 });
             take(&rule.name, lacks || written(&rule.file));

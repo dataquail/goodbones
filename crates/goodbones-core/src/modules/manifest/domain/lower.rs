@@ -12,20 +12,23 @@ use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
+pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, glob_to_regex_source,
-    prefixed, tokens,
+    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, captures_in,
+    glob_to_regex_source, prefixed, tokens,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    NamingRule, NamingSpec, SurfaceConvention,
+    NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
 };
+pub use crate::modules::manifest::domain::probe::probe_path_of;
+use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
+use crate::modules::manifest::domain::requires::{RequiringNode, lower_requires};
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
     GraphOrphanRule, GraphProbe, GraphReachRule, ImportProbe, ImportProbeTarget, ImportRule,
     LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StructureConfig,
-    StructureFolder, StructureNaming, StructureParity, StructureRoot, SurfaceProbe, SurfaceRule,
-    SurfaceSite, named,
+    StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule, SurfaceSite, named,
 };
 use crate::ports::ResolveScope;
 
@@ -102,60 +105,6 @@ fn alternatives_of(key: &str) -> Vec<String> {
         })
         .filter(|one| !one.is_empty())
         .collect()
-}
-
-/// Expands the first alias the glob is, or starts with.
-pub fn expand_aliases(glob: &str, aliases: &IndexMap<String, String>) -> String {
-    for (alias, target) in aliases {
-        if glob == alias {
-            return target.clone();
-        }
-        if let Some(rest) = glob.strip_prefix(alias.as_str())
-            && rest.starts_with('/')
-        {
-            return format!("{target}{rest}");
-        }
-    }
-    glob.to_owned()
-}
-
-const PROBE_WORDS: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
-
-/// A probe is the node's own path with its wildcards filled in.
-pub fn probe_path_of(path_glob: &str, leaf: &str) -> String {
-    let chars: Vec<char> = path_glob.chars().collect();
-    let mut filled = String::new();
-    let mut word = 0usize;
-    let mut at = 0;
-    while let Some(&one) = chars.get(at) {
-        if one == '{' && chars.get(at + 1).is_some_and(char::is_ascii_alphabetic) {
-            let mut end = at + 2;
-            while chars.get(end).is_some_and(char::is_ascii_alphanumeric) {
-                end += 1;
-            }
-            if chars.get(end) == Some(&'}') {
-                filled.push_str(
-                    PROBE_WORDS
-                        .get(word % PROBE_WORDS.len())
-                        .unwrap_or(&"alpha"),
-                );
-                word += 1;
-                at = end + 1;
-                continue;
-            }
-        }
-        filled.push(one);
-        at += 1;
-    }
-    let filled = filled.replace("**", "deep").replace('*', "zz");
-    if leaf.is_empty() {
-        return filled;
-    }
-    if filled.is_empty() {
-        leaf.to_owned()
-    } else {
-        format!("{filled}/{leaf}")
-    }
 }
 
 /// The probe name must satisfy the rule's own `match`: a character class stands for its first
@@ -382,72 +331,6 @@ fn convention_source_of(naming: &NamingRule) -> Option<String> {
         NamingRule::Regex { regex, .. } => Some(regex.clone()),
         NamingRule::Like { .. } => None,
     }
-}
-
-/// The characters a class of a glob is filled with, the likeliest first, and then every one a name
-/// can be written in.
-fn class_members() -> impl Iterator<Item = char> {
-    ['a', 'A', '0', '_', '-']
-        .into_iter()
-        .chain((' '..='~').filter(|one| *one != '/'))
-}
-
-/// The `nth` character that a class of a glob takes, the last where it takes fewer, and whether it
-/// takes as many.
-fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, Thrown> {
-    let class = js_regex(&format!("^{class}$"))?;
-    let taken: Vec<char> = class_members()
-        .filter(|one| class.test(&one.to_string()))
-        .collect();
-    let picked = taken.get(nth).or(taken.last());
-    Ok(picked.map(|one| (*one, nth < taken.len())))
-}
-
-/// One path a glob selects. Its wildcards are filled as a probe's are, those of the last segment by
-/// `stem` where one is given, and its classes by the `nth` character each takes. `None` where a class
-/// takes none, or where none takes as many.
-fn path_selected(glob: &str, nth: usize, stem: Option<&str>) -> Result<Option<String>, Thrown> {
-    let all = tokens(glob);
-    let last = all
-        .iter()
-        .rposition(|one| *one == Token::Literal('/'))
-        .map_or(0, |at| at + 1);
-    let mut out = String::new();
-    let mut word = 0usize;
-    let mut reached = nth == 0;
-    for (at, token) in all.iter().enumerate() {
-        let stem = stem.filter(|_| at >= last);
-        match token {
-            Token::Literal(one) => out.push(*one),
-            Token::Question => out.push('z'),
-            Token::DoubleStar => out.push_str(stem.unwrap_or("deep")),
-            Token::Star => out.push_str(stem.unwrap_or("zz")),
-            Token::Capture(_) => {
-                let filled = PROBE_WORDS
-                    .get(word % PROBE_WORDS.len())
-                    .unwrap_or(&"alpha");
-                out.push_str(stem.unwrap_or(filled));
-                word += 1;
-            }
-            Token::Class(class) => {
-                let Some((picked, as_many)) = member_of_class(class, nth)? else {
-                    return Ok(None);
-                };
-                out.push(picked);
-                reached |= as_many;
-            }
-        }
-    }
-    Ok(reached.then_some(out))
-}
-
-/// Every path of a glob that [`path_selected`] fills, one for each character its classes take.
-fn paths_selected(glob: &str, stem: Option<&str>) -> Result<Vec<String>, Thrown> {
-    let mut out = Vec::new();
-    while let Some(path) = path_selected(glob, out.len(), stem)? {
-        out.push(path);
-    }
-    Ok(out)
 }
 
 /// Whether an alternative of a file key takes any name: `*`, or a capture alone.
@@ -1161,6 +1044,20 @@ impl Lowering<'_> {
         Ok(glob_to_regex_source(glob, captures, options)?)
     }
 
+    /// The endings of the files that are judged: those of the packs that the manifest reaches.
+    fn read_endings(&self) -> Vec<&str> {
+        let reached = self.languages.iter().enumerate().filter(|(index, one)| {
+            if self.scopes.is_empty() {
+                *index == 0
+            } else {
+                self.scopes.iter().any(|scope| scope.language == one.id)
+            }
+        });
+        reached
+            .flat_map(|(_, one)| one.extensions.iter().map(String::as_str))
+            .collect()
+    }
+
     fn extension_for(&self, folder: &str) -> String {
         let probe = format!("{folder}/zzprobe");
         let scope = self.scopes.iter().find(|one| one.files.test(&probe));
@@ -1644,6 +1541,7 @@ impl Lowering<'_> {
                                 declaring: true,
                                 next_group: parent.next_group,
                                 capturing: true,
+                                ..GlobOptions::declaring(parent.next_group)
                             },
                         )
                     })
@@ -1716,7 +1614,7 @@ impl Lowering<'_> {
                                 &Self::compile(
                                     &one,
                                     &compiled_captures,
-                                    GlobOptions::referring(next_group),
+                                    options_for_a_key(&one, &compiled_captures, next_group),
                                 )?
                                 .source,
                             ));
@@ -1901,7 +1799,10 @@ impl Lowering<'_> {
 
         if let Some(imported_by) = &node.imported_by {
             for allowed in imported_by.allow.list() {
-                let referenced = captures_written_in(&allowed);
+                let referenced: Vec<String> = captures_in(&allowed)
+                    .iter()
+                    .map(|one| format!("{{{one}}}"))
+                    .collect();
                 if let Some(first_reference) = referenced.first() {
                     return Err(Thrown(format!(
                         "\"{name}\" allows {} in importedBy, but a capture from this node's own path cannot be used there: importedBy patterns are matched against the importing file, and {first_reference} was declared by this file's path. Use a wildcard (the barrel rules are what stop another module reaching in), or move the restriction to that importer's own node as an `imports` allowlist.",
@@ -1949,7 +1850,7 @@ impl Lowering<'_> {
                 to: Some(PatternList::One(if is_folder {
                     prefixed(&format!("{path_source}/"))
                 } else {
-                    self_pattern.clone()
+                    self_pattern
                 })),
                 to_not: non_empty(exempt),
                 externals: None,
@@ -2140,32 +2041,52 @@ impl Lowering<'_> {
             self.rules.surface.push(rule);
         }
 
-        if let Some(requires) = node.requires.as_ref().filter(|list| !list.is_empty()) {
-            let mut exempt = Vec::new();
-            for basename in node.requires_not.iter().flatten() {
-                let source = Self::compile(
-                    basename,
-                    &compiled_captures,
-                    GlobOptions::referring(next_group),
-                )?
-                .source;
-                exempt.push(format!("/{source}$"));
-            }
-            self.rules.structure.parity.push(StructureParity {
-                name: format!("{name}/requires"),
-                message: node
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| "This file needs its sibling.".to_owned()),
-                probe: PathProbe {
-                    path: probe_path_of(&joined_glob, ""),
+        let states = |list: Option<usize>| list.is_some_and(|one| one > 0);
+        if states(node.requires.as_ref().map(Vec::len))
+            || states(node.requires_not.as_ref().map(Vec::len))
+        {
+            let lowered = lower_requires(
+                node,
+                &RequiringNode {
+                    name,
+                    is_folder,
+                    globs: alternatives
+                        .iter()
+                        .map(|one| joined(&parent.path_glob, one))
+                        .collect(),
+                    source: &path_source,
+                    captures: &compiled_captures,
+                    next_group,
+                    aliases: self.aliases,
+                    endings: &self.read_endings(),
+                    probe: &scope_probe,
                 },
-                file: PatternList::One(self_pattern),
-                file_not: non_empty(exempt),
-                requires: requires.clone(),
-            });
+            )?;
+            self.rules.structure.parity.extend(lowered.parity);
+            self.rules.refusals.extend(lowered.refusals);
         }
         Ok(())
+    }
+}
+
+/// A glob below a folder's, which is `""` at the root.
+fn joined(folder: &str, glob: &str) -> String {
+    if folder.is_empty() {
+        glob.to_owned()
+    } else {
+        format!("{folder}/{glob}")
+    }
+}
+
+/// How a closed folder reads the key of a file: one may declare a capture of its own.
+fn options_for_a_key(key: &str, declared: &CaptureIndex, next_group: usize) -> GlobOptions {
+    if captures_in(key)
+        .iter()
+        .all(|one| declared.contains_key(one))
+    {
+        GlobOptions::referring(next_group)
+    } else {
+        GlobOptions::declaring(next_group)
     }
 }
 
@@ -2269,6 +2190,15 @@ fn ids_stated_at(node: &ManifestNode, node_path: &ManifestPath) -> Vec<StatedId>
         surface.map(|one| (&one.id, &one.message)),
         &at(&["surface"]),
     ));
+    let (none, unsaid) = (None, String::new());
+    let requires = node.requires.iter().flatten();
+    out.extend(stated_ids(
+        requires.map(|one| match one {
+            RequiresSpec::Sibling(_) => (&none, &unsaid),
+            RequiresSpec::Entry(entry) => (&entry.id, &entry.message),
+        }),
+        &at(&["requires"]),
+    ));
     out
 }
 
@@ -2276,32 +2206,6 @@ fn fixed_name_sentence(name: &str) -> String {
     format!(
         "\"{name}\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's."
     )
-}
-
-/// The `{capture}`s written in a glob, in order.
-fn captures_written_in(glob: &str) -> Vec<String> {
-    let chars: Vec<char> = glob.chars().collect();
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(&one) = chars.get(at) {
-        if one == '{' && chars.get(at + 1).is_some_and(char::is_ascii_alphabetic) {
-            let mut end = at + 2;
-            while chars.get(end).is_some_and(char::is_ascii_alphanumeric) {
-                end += 1;
-            }
-            if chars.get(end) == Some(&'}') {
-                out.push(
-                    chars
-                        .get(at..=end)
-                        .map_or_default(|slice| slice.iter().collect()),
-                );
-                at = end + 1;
-                continue;
-            }
-        }
-        at += 1;
-    }
-    out
 }
 
 /// Lowers a decoded manifest to flat rules. `Err` is a sentence the TypeScript engine throws.

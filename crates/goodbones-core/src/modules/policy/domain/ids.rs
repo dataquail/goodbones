@@ -12,7 +12,7 @@ use crate::modules::policy::domain::imports::{CompiledImportRule, reports};
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, first_naming_match, naming_satisfied,
+    CompiledStructure, first_naming_match, naming_satisfied, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 use crate::ports::{DependencyKind, ResolvedTarget};
@@ -128,18 +128,35 @@ impl<'p> IdentifiedRules<'p> {
                 })
                 .map(|rule| &rule.place)
                 .collect(),
-            ViolationKind::Structure => self
-                .structure
-                .naming
-                .iter()
-                .filter(|rule| is_it(&rule.name))
-                .filter(|rule| {
-                    !any_matches(&rule.file_not, file)
-                        && first_naming_match(rule, file)
-                            .is_some_and(|named| !naming_satisfied(rule, &named))
-                })
-                .map(|rule| &rule.place)
-                .collect(),
+            ViolationKind::Structure => {
+                let naming = self
+                    .structure
+                    .naming
+                    .iter()
+                    .filter(|rule| is_it(&rule.name))
+                    .filter(|rule| {
+                        !any_matches(&rule.file_not, file)
+                            && first_naming_match(rule, file)
+                                .is_some_and(|named| !naming_satisfied(rule, &named))
+                    })
+                    .map(|rule| &rule.place);
+                let parity = self
+                    .structure
+                    .parity
+                    .iter()
+                    .filter(|rule| is_it(&rule.name))
+                    .filter(|rule| {
+                        any_matches(&rule.file, file)
+                            && !any_matches(&rule.file_not, file)
+                            && subject.is_none_or(|owed| {
+                                required_siblings_of(rule, file)
+                                    .iter()
+                                    .any(|one| one == owed)
+                            })
+                    })
+                    .map(|rule| &rule.place);
+                naming.chain(parity).collect()
+            }
             ViolationKind::Export
             | ViolationKind::Graph
             | ViolationKind::Cargo

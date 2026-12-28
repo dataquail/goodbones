@@ -7,9 +7,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use unrs_resolver::{
-    FileMetadata, FileSystem, FileSystemOs, ResolveError, ResolveOptions, Resolver,
-};
+use unrs_resolver::{FileMetadata, FileSystem, ResolveError, ResolveOptions, ResolverGeneric};
+
+use super::planted::Planted;
 
 type Paths = Arc<Mutex<BTreeSet<PathBuf>>>;
 
@@ -20,6 +20,8 @@ pub(crate) struct Reads {
     sought: Paths,
     /// Those read that the resolver cannot take in.
     refused: Paths,
+    /// What is planted over the disk they are of.
+    planted: Planted,
 }
 
 fn note(all: &Paths, path: &Path) {
@@ -38,15 +40,24 @@ fn listed(all: &Paths) -> Vec<String> {
 
 /// Whether the resolver takes a `package.json` in. A name that starts with `#` is looked up in the
 /// nearest one, so it answers with that file's error, or that nothing there has the name.
-fn resolves_with(manifest: &Path) -> bool {
+fn resolves_with(planted: &Planted, manifest: &Path) -> bool {
     let asked = manifest.parent().map(|folder| {
-        let resolver = Resolver::new(ResolveOptions::default());
+        let options = ResolveOptions::default();
+        let resolver = ResolverGeneric::new_with_file_system(planted.clone(), options);
         resolver.resolve(folder, "#goodbones")
     });
     !matches!(asked, Some(Err(ResolveError::Json(_))))
 }
 
 impl Reads {
+    /// Of the disk with files planted over it.
+    pub(crate) fn over(planted: Planted) -> Self {
+        Self {
+            planted,
+            ..Self::default()
+        }
+    }
+
     /// These, but for what was refused, which starts empty.
     pub(super) fn with_own_refused(&self) -> Self {
         Self {
@@ -67,7 +78,7 @@ impl Reads {
     /// that is linked is read by both of its own.
     pub(super) fn refused(&self) -> BTreeSet<PathBuf> {
         let all = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
-        let real = |path: &PathBuf| FileSystemOs::canonicalize(path).ok();
+        let real = |path: &PathBuf| self.planted.canonicalize(path).ok();
         all.iter().filter_map(real).collect()
     }
 
@@ -82,7 +93,8 @@ impl Reads {
     fn judge(&self, path: &Path, read: Result<&[u8], &io::Error>) {
         let parses = |bytes: &[u8]| {
             let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-            serde_json::from_slice::<serde_json::Value>(text).is_ok() || resolves_with(path)
+            serde_json::from_slice::<serde_json::Value>(text).is_ok()
+                || resolves_with(&self.planted, path)
         };
         let is_manifest = path.file_name().is_some_and(|name| name == "package.json");
         if is_manifest && read.is_ok_and(|bytes| !parses(bytes)) {
@@ -103,32 +115,32 @@ impl FileSystem for ReadFiles {
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         note(&self.0.read, path);
-        let read = FileSystem::read(&FileSystemOs, path);
+        let read = self.0.planted.read(path);
         self.0.judge(path, read.as_deref());
         read
     }
 
     fn read_to_string(&self, path: &Path) -> io::Result<String> {
         note(&self.0.read, path);
-        let read = FileSystemOs::read_to_string(path);
+        let read = self.0.planted.read_to_string(path);
         self.0.judge(path, read.as_deref().map(str::as_bytes));
         read
     }
 
     fn metadata(&self, path: &Path) -> io::Result<FileMetadata> {
         note(&self.0.sought, path);
-        FileSystemOs::metadata(path)
+        self.0.planted.metadata(path)
     }
 
     fn symlink_metadata(&self, path: &Path) -> io::Result<FileMetadata> {
-        FileSystemOs::symlink_metadata(path)
+        self.0.planted.symlink_metadata(path)
     }
 
     fn read_link(&self, path: &Path) -> Result<PathBuf, ResolveError> {
-        FileSystemOs::read_link(path)
+        self.0.planted.read_link(path)
     }
 
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
-        FileSystemOs::canonicalize(path)
+        self.0.planted.canonicalize(path)
     }
 }

@@ -4,6 +4,7 @@
 mod npm_package;
 mod options;
 mod paths;
+mod planted;
 mod reads;
 mod stated;
 
@@ -26,6 +27,7 @@ use stated::{Installed, stated_target};
 
 pub use options::{TypescriptScopeOptions, decode_typescript_scope_options};
 
+pub use planted::Planted;
 use reads::ReadFiles;
 pub(crate) use reads::Reads;
 

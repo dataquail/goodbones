@@ -1,0 +1,742 @@
+# omni-template's own proof of its rules, held to `architecture.yaml` beside this:
+#
+#   goodbones test
+#
+# - A rule's own probe, as `crates/architecture.toml` writes one for each `[[folder]]`,
+#   `[[requires]]`, `[[naming]]`, `[[uses]]`, `[[surface]]` and `[[members]]` rule: what it plants
+#   must be refused.
+# - The cases of `xtask/src/probes.rs`'s `table()`: what must stay allowed, and the gaps a weaker
+#   tool leaves.
+#
+# Some are adapted, because goodbones resolves a Rust path through the workspace index, where omni's
+# checker reads it as text:
+# - One that names a crate its crate does not depend on adds the dependency, as rustc would require.
+# - One that names a module the fixture lacks plants it.
+# - A folder is seen through the files in it, so one that plants an empty folder plants a `mod.rs`
+#   there. A stray folder is reported with its top-level node's message, the module's.
+#
+# A rule with no `id` is named by its place. Which of omni's are stated and which are not is in
+# `goodbones-cli/tests/fixtures/omni-cases.yaml`.
+roots: [crates, xtask, vendor]
+plants:
+  - name: "modules-root, its own probe"
+    plant:
+      - { write: crates/modules/stray.rs, text: "" }
+    refused: ["crates/modules/layout"]
+  - name: "modules-keep, its own probe"
+    plant:
+      - { write: crates/modules/.keep/stray.rs, text: "" }
+    refused: ["crates/modules/.keep/layout"]
+  - name: "module-root, its own probe"
+    plant:
+      - { write: crates/modules/todos/helpers/mod.rs, text: "" }
+    refused: ["crates/modules/{module}/taxonomy"]
+  - name: "module-root, its own probe (2)"
+    plant:
+      - { write: crates/modules/todos/domain/tests/mod.rs, text: "" }
+    refused: ["crates/modules/{module}/taxonomy"]
+  - name: "module-crate, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/stray.rs, text: "" }
+    refused: ["crates-modules-module/domain/layout"]
+  - name: "domain-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/layout"]
+  - name: "domain-subdomain, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/layout"]
+  - name: "domain-value-objects, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/value_objects/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/value_objects/layout"]
+  - name: "domain-ports, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/todo_repository.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/ports/layout"]
+  - name: "domain-ports-repositories, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/repositories/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/ports/repositories/layout"]
+  - name: "domain-ports-clients, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/clients/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/ports/clients/layout"]
+  - name: "domain-ports-acl, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/acl/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/ports/acl/layout"]
+  - name: "domain-services, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/domain_services/helpers.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/domain_services/layout"]
+  - name: "domain-service, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/domain_services/credential_hash/helpers.rs
+        text: ""
+    refused: ["crates-modules-module/domain/src/domain_services/{service}/layout"]
+  - name: "application-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/layout"]
+  - name: "application-commands, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/commands/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/commands/layout"]
+  - name: "application-command, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/commands/create_todo/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/commands/{concept}/layout"]
+  - name: "application-queries, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/queries/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/queries/layout"]
+  - name: "application-query, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/queries/find_todo/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/queries/{concept}/layout"]
+  - name: "application-event-handlers, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/event_handlers/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/event_handlers/layout"]
+  - name: "application-event-handler, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/event_handlers/on_todo_created/helpers.rs
+        text: ""
+    refused: ["crates-modules-module/application/src/event_handlers/{concept}/layout"]
+  - name: "application-event-triggers, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/event_handlers/triggers/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/event_handlers/triggers/layout"]
+  - name: "application-sagas, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/sagas/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/sagas/layout"]
+  - name: "application-saga, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/sagas/archive_todos/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/sagas/{concept}/layout"]
+  - name: "application-policies, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/policies/helpers.rs, text: "" }
+    refused: ["crates-modules-module/application/src/policies/layout"]
+  - name: "infrastructure-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/layout"]
+  - name: "infrastructure-repositories, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/repositories/layout"]
+  - name: "infrastructure-repository, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/repositories/{concept}/layout"]
+  - name: "infrastructure-clients, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/clients/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/clients/layout"]
+  - name: "infrastructure-client, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/clients/mailer/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/clients/{concept}/layout"]
+  - name: "infrastructure-acls, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/acl/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/acl/layout"]
+  - name: "infrastructure-acl, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/acl/user/helpers.rs, text: "" }
+    refused: ["crates-modules-module/infrastructure/src/acl/{concept}/layout"]
+  - name: "interface-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/layout"]
+  - name: "interface-protocol, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/http/helpers.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/http/layout"]
+  - name: "interface-endpoint, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/http/create_todo/helpers.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/http/{concept}/layout"]
+  - name: "interface-events, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/events/helpers.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/events/layout"]
+  - name: "interface-event-adapter, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/events/user/helpers.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/events/{publisher}/layout"]
+  - name: "imports-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/imports/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/imports/src/layout"]
+  - name: "exports-src, its own probe"
+    plant:
+      - { write: crates/modules/user/exports/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/exports/src/layout"]
+  - name: "module-src, its own probe"
+    plant:
+      - { write: crates/modules/todos/module/src/helpers.rs, text: "" }
+    refused: ["crates-modules-module/module/src/layout"]
+  - name: "root-ops-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/zz_probe/root_ops.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/root_ops.rs/requires"]
+  - name: "events-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/zz_probe/events.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/events.rs/requires"]
+  - name: "specification-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/zz_probe/specification.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/specification.rs/requires"]
+  - name: "constituent-ops-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_probe_value_object_ops.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/*_aggregate_ops.rs/requires"]
+  - name: "domain-service-test, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/domain_services/zz_probe/domain_service.rs
+        text: ""
+    refused:
+      - "crates-modules-module/domain/src/domain_services/{service}/domain_service.rs/requires"
+  - name: "command-handler-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/commands/zz_probe/handler.rs, text: "" }
+    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/requires"]
+  - name: "event-handler-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs, text: "" }
+    refused: ["crates-modules-module/application/src/event_handlers/{concept}/handler.rs/requires"]
+  - name: "query-handler-integration-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/queries/zz_probe/handler.rs, text: "" }
+    refused: ["crates-modules-module/application/src/queries/{concept}/handler.rs/requires"]
+  - name: "saga-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs, text: "" }
+    refused: ["crates-modules-module/application/src/sagas/{concept}/saga.rs/requires"]
+  - name: "endpoint-integration-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/http/zz_probe/endpoint.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/http/{concept}/endpoint.rs/requires"]
+  - name: "login-logout-endpoint-unit-token, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/http/logout/endpoint.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+  - name: "util-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/http/zz_probe_util.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/http/*_util.rs/requires"]
+  - name: "event-adapter-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs, text: "" }
+    refused: ["crates-modules-module/interface/src/events/{publisher}/event_adapter.rs/requires"]
+  - name: "snake-case, its own probe"
+    plant:
+      - { write: crates/modules/todos/application/src/commands/createTodo/mod.rs, text: "" }
+    refused: ["crates-modules-module/application/src/commands/{concept}/naming-folder"]
+  - name: "snake-case, its own probe (2)"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/foo.Bar_test.rs, text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/naming"]
+  - name: "root-named-for-subdomain, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct Todo;\n" }
+    refused: ["root-named-for-subdomain"]
+  - name: "one-handler-per-file, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn other_handler() {}
+    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/surface-0"]
+  - name: "exports-declare-grants-only, its own probe"
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod zz_peer_queries {}
+    refused: ["crates-modules-module/exports/src/lib.rs/surface-1"]
+  - name: "ports-declare-types-only, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/acl/user_acl.rs
+        text: "pub fn helper() {}\n"
+    refused: ["ports-declare-types-only"]
+  - name: "repository-vocabulary, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: "pub trait TodoRepository { fn find_by_email(&self); }\n"
+    refused: ["repository-vocabulary"]
+  - name: "platform-reexports-only, its own probe"
+    plant:
+      - { write: crates/modules/todos/module/src/platform.rs, text: "pub fn build() {}\n" }
+    refused: ["platform-reexports-only"]
+  - name: "domain-no-panics, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "pub fn create(x: Option<u8>) -> u8 { x.unwrap() }\n"
+    refused: ["domain-no-panics"]
+  - name: "module-code-no-panics, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "pub fn find(x: Option<u8>) -> u8 { x.expect(\"present\") }\n"
+    refused: ["module-code-no-panics"]
+  - name: "handler-imports, its own probe"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          serde_json = "1"
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub fn create_todo_handler() { let _ = serde_json::to_string(&1); }\n"
+    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/imports"]
+  - name: "query-handler-imports, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "pub fn find_todo_handler() { let _ = omni_unit_of_work::Zz; }\n"
+    refused: ["crates-modules-module/application/src/queries/{concept}/handler.rs/imports"]
+  - name: "queries-read-models-only, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: |
+          use todos_domain::todo::root_ops;
+          pub fn find_todo_handler() {}
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+  - name: "commands-no-database, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          use database::Database;
+          pub fn create_todo_handler() {}
+    refused: ["commands-no-database"]
+  - name: "event-handlers-like-commands, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/event_handlers/on_todo_created/handler.rs
+        text: |
+          use crate::commands::create_todo::handler::create_todo_handler;
+          pub fn on_todo_created_handler() {}
+    refused: ["event-handlers-like-commands"]
+  - name: "sagas-bus-only, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/sagas/archive_todos/saga.rs
+        text: "use todos_domain::ports::repositories::todo_repository::TodoRepository;\n"
+    refused: ["sagas-bus-only"]
+  - name: "policies-read-models-only, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/policies/is_todo_owner_policy.rs
+        text: "use todos_domain::todo::root::TodoRoot;\n"
+    refused: ["crates-modules-module/application/src/policies/deny-0"]
+  - name: "infrastructure-imports-only-in-acl, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use todos_imports::user_access_queries;\n"
+    refused: ["infrastructure-imports-only-in-acl"]
+  - name: "repositories-dumb-persistence, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use omni_cqrs::CommandBus;\n"
+    refused: ["repositories-dumb-persistence"]
+  - name: "interface-imports-only-in-events, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_imports::user_access_domain_events;\n"
+    refused: ["interface-imports-only-in-events"]
+  - name: "endpoints-reach-use-cases, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_domain::ports::repositories::todo_repository::TodoRepository;\n"
+    refused: ["endpoints-reach-use-cases"]
+  - name: "event-adapters-translate, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/events/user/event_adapter.rs
+        text: "use todos_application::commands::create_todo::handler::create_todo_handler;\n"
+    refused: ["event-adapters-translate"]
+  - name: "subdomain-isolation, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "use crate::ports::repositories::todo_repository::TodoRepository;\n"
+    refused: ["subdomain-isolation"]
+  - name: "root-ops-only-from-command-handlers, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_domain::todo::root_ops;\n"
+    refused: ["root-ops-only-from-command-handlers"]
+  - name: "bus-factories-at-composition-roots, its own probe"
+    plant:
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use omni_cqrs::make_command_bus;\n"
+    refused: ["bus-factories-at-composition-roots"]
+  - name: "no-whole-library-imports, its own probe"
+    plant:
+      - { write: crates/modules/todos/module/src/module.rs, text: "use omni_cqrs::*;\n" }
+    refused: ["no-whole-library-imports"]
+  - name: "lives-only-at-composition-roots, its own probe"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub mod transaction_driver_live;
+          pub use transaction_driver_live::TransactionDriverLive;
+          pub fn criteria_to_where() {}
+      - write: crates/platform-infra/src/database/transaction_driver_live.rs
+        text: "pub struct TransactionDriverLive;\n"
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use platform_infra::database::transaction_driver_live::TransactionDriverLive;\n"
+    refused: ["lives-only-at-composition-roots"]
+  # Directly in `src/`, which a `/**/` alone does not reach (#299).
+  - name: "lives-only-at-composition-roots, its own probe (2)"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod zz_live;\n" }
+      - { write: crates/platform-infra/src/zz_live.rs, text: "pub struct Zz;\n" }
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use platform_infra::zz_live::Zz;\n"
+    refused: ["lives-only-at-composition-roots"]
+  - name: "constituent-ops-are-domain-private, its own probe (2)"
+    plant:
+      - append: crates/modules/todos/domain/src/lib.rs
+        text: "pub mod zz_value_object_ops;\n"
+      - write: crates/modules/todos/domain/src/zz_value_object_ops.rs
+        text: "pub fn raise() {}\n"
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use todos_domain::zz_value_object_ops::raise;\n"
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "endpoint-groups-wire-client-ports, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: "use todos_infrastructure::clients::mailer::client_live::MailerClientLive;\n"
+    refused: ["endpoint-groups-wire-client-ports"]
+  - name: "interface-utils-are-leaves, its own probe"
+    plant:
+      - write: crates/modules/todos/interface/src/http/pagination_util.rs
+        text: "use todos_application::commands::create_todo::handler::create_todo_handler;\n"
+    refused: ["interface-utils-are-leaves"]
+  - name: "constituent-ops-are-domain-private, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use todos_domain::todo::priority_value_object_ops::raise;\n"
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "acl-adapters-translate-only, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/acl/user/acl_live.rs
+        text: "use todos_domain::ports::repositories::todo_repository::TodoRepository;\n"
+    refused: ["acl-adapters-translate-only"]
+  - name: "clients-no-persistence, its own probe"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/clients/mailer/client_live.rs
+        text: "use database::Database;\n"
+    refused: ["clients-no-persistence"]
+  - name: "infrastructure-platform-infra-helpers, its own probe"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::http::HttpFailure;\n"
+    refused: ["infrastructure-platform-infra-helpers"]
+  - name: "platform-surface-only-at-roots, its own probe"
+    plant:
+      - write: crates/modules/role/module/Cargo.toml
+        text: |
+          [package]
+          name = "role-module"
+          version = "0.0.0"
+          edition = "2024"
+      - { write: crates/modules/role/module/src/lib.rs, text: "pub mod platform;\n" }
+      - { write: crates/modules/role/module/src/platform.rs, text: "pub struct RoleModule;\n" }
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          role-module = { path = "../../role/module" }
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use role_module::platform::RoleModule;\n"
+    refused: ["platform-surface-only-at-roots"]
+  - name: "platform-reexports-no-adapters, its own probe"
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: "pub use todos_infrastructure::repositories::todo::repository_live::TodoRepositoryLive;\n"
+    refused: ["platform-reexports-no-adapters"]
+  - name: "kernel-ddd-is-domain-safe, its own probe"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ports;\n" }
+      - { write: crates/kernel/src/ports.rs, text: "pub mod event_bus {}\n" }
+      - write: crates/kernel/src/ddd/ids.rs
+        text: "use crate::ports::event_bus::DomainEventBus;\n"
+    refused: ["kernel-ddd-is-domain-safe"]
+  - name: "kernel-ids-are-leaves, its own probe"
+    plant:
+      - write: crates/kernel/src/ddd/ids.rs
+        text: "use crate::ddd::specification::Specification;\n"
+    refused: ["kernel-ids-are-leaves"]
+  - name: "platform-config-is-a-leaf, its own probe"
+    plant:
+      - replace: crates/platform-infra/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          database = { path = "../database" }
+      - { write: crates/platform-infra/src/config/mod.rs, text: "use database::Database;\n" }
+    refused: ["platform-config-is-a-leaf"]
+  - name: "platform-seams-name-no-persistence, its own probe"
+    plant:
+      - replace: crates/platform-infra/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          database = { path = "../database" }
+      - { write: crates/platform-infra/src/http/mod.rs, text: "use database::Database;\n" }
+    refused: ["platform-seams-name-no-persistence"]
+  - name: "mail-cap-wraps-any-transport, its own probe"
+    plant:
+      - write: crates/platform-infra/src/email/daily_capped_mailer.rs
+        text: "use crate::email::log_mailer::LogMailer;\n"
+    refused: ["mail-cap-wraps-any-transport"]
+  - name: "sdks-only-in-clients, its own probe"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest = "0.12"
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use reqwest::Client;\n"
+    refused: ["sdks-only-in-clients"]
+  - name: "domain-digests-only-in-domain-services, its own probe"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2 = "0.10"
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "use sha2::Sha256;\n" }
+    refused: ["domain-digests-only-in-domain-services"]
+  - name: "base64-only-where-secrets-are-minted, its own probe"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64 = "0.22"
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "use base64::Engine;\n"
+    refused: ["base64-only-where-secrets-are-minted"]
+  - name: "interface-encodes-in-utils, its own probe"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64 = "0.22"
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use base64::Engine;\n"
+    refused: ["interface-encodes-in-utils"]
+
+  # The table. Two of its verdicts cannot be asked for: that a login endpoint owes no integration
+  # test, and that a domain's test may unwrap. This manifest says both with a narrower key and not
+  # with an exception, so neither rule has a say in the file.
+  - name: a query names its own branded id
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: |
+          use todos_domain::todo::id::TodoId;
+          pub fn find_todo_handler() {}
+    allowed:
+      - "crates-modules-module/application/src/queries/deny-0"
+      - "crates-modules-module/application/src/queries/deny-1"
+      - "crates-modules-module/application/src/queries/deny-2"
+      - "crates-modules-module/application/src/queries/deny-3"
+      - "crates-modules-module/application/src/queries/deny-4"
+  - name: a query names its own ACL port
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: |
+          use todos_domain::ports::acl::user_acl::UserAcl;
+          pub fn find_todo_handler() {}
+    allowed:
+      - "crates-modules-module/application/src/queries/deny-0"
+      - "crates-modules-module/application/src/queries/deny-1"
+      - "crates-modules-module/application/src/queries/deny-2"
+      - "crates-modules-module/application/src/queries/deny-3"
+      - "crates-modules-module/application/src/queries/deny-4"
+  - name: "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)"
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "pub fn find_todo_handler() { todos_domain::todo::root_ops::create(); }\n"
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+  - name: a query reaches root ops through a crate alias
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: |
+          use todos_domain as d;
+          pub fn find_todo_handler() { d::todo::root_ops::create(); }
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+  - name: a query glob-imports a subdomain
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: |
+          use todos_domain::todo::*;
+          pub fn find_todo_handler() {}
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+  - name: a query names a repository inside a macro body
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "pub fn find_todo_handler() { let _ = vec![todos_domain::ports::repositories::todo_repository::X]; }\n"
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+  - name: a query test seeds through the repository fake
+    plant:
+      - write: crates/modules/todos/application/src/queries/find_todo/handler_integration_test.rs
+        text: "use todos_domain::todo::root_ops;\n"
+    allowed:
+      - "crates-modules-module/application/src/queries/deny-0"
+      - "crates-modules-module/application/src/queries/deny-1"
+      - "crates-modules-module/application/src/queries/deny-2"
+      - "crates-modules-module/application/src/queries/deny-3"
+      - "crates-modules-module/application/src/queries/deny-4"
+  - name: an ACL adapter names the imports crate
+    plant:
+      - write: crates/modules/todos/infrastructure/src/acl/user/acl_live.rs
+        text: "use todos_imports::user_access_queries;\n"
+    allowed: ["infrastructure-imports-only-in-acl"]
+  - name: an event adapter names the imports crate
+    plant:
+      - write: crates/modules/todos/interface/src/events/user/event_adapter.rs
+        text: "use todos_imports::user_access_domain_events;\n"
+    allowed: ["interface-imports-only-in-events"]
+  - name: a login endpoint carries a unit token with a coverage header
+    plant:
+      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
+        text: "pub fn login() {}\n"
+      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
+        text: "// Coverage: the OIDC flow is covered by Playwright and the session repository test.\n"
+    allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+  - name: an endpoint names a client port its module provides as an http dep
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_domain::ports::clients::mailer_client::MailerClient;\n"
+    refused: ["endpoints-reach-use-cases"]
+  - name: endpoint_groups wires a client port its module provides as an http dep
+    plant:
+      - write: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: "use todos_domain::ports::clients::mailer_client::MailerClient;\n"
+    allowed: ["endpoint-groups-wire-client-ports", "endpoints-reach-use-cases"]
+  - name: an endpoint names a repository port
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_domain::ports::repositories::todo_repository::TodoRepository;\n"
+    refused: ["endpoints-reach-use-cases"]
+  - name: an endpoint names an infrastructure client_live
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_infrastructure::clients::mailer::client_live::MailerClientLive;\n"
+    refused: ["endpoints-reach-use-cases"]
+  - name: an endpoint names a self-contained infrastructure client
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_infrastructure::clients::stripe::client::StripeClient;\n"
+    refused: ["endpoints-reach-use-cases"]
+  - name: a subdomain names another subdomain
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "use crate::tag::id::TagId;\n"
+    refused: ["subdomain-isolation"]
+  - name: a repository port names its own root
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          use crate::todo::root::TodoRoot;
+          pub trait TodoRepository { fn find_one(&self) -> Option<TodoRoot>; }
+    allowed: ["repository-vocabulary", "ports-declare-types-only"]
+  - name: a repository names a platform-infra Live
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub mod transaction_driver_live;
+          pub use transaction_driver_live::TransactionDriverLive;
+          pub fn criteria_to_where() {}
+      - write: crates/platform-infra/src/database/transaction_driver_live.rs
+        text: "pub struct TransactionDriverLive;\n"
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::transaction_driver_live::TransactionDriverLive;\n"
+    refused: ["lives-only-at-composition-roots"]
+  - name: a repository names platform-infra's spec compiler
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub mod transaction_driver_live;
+          pub use transaction_driver_live::TransactionDriverLive;
+          pub fn criteria_to_where() {}
+      - write: crates/platform-infra/src/database/transaction_driver_live.rs
+        text: "pub struct TransactionDriverLive;\n"
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::criteria_to_where;\n"
+    allowed: ["lives-only-at-composition-roots"]
+
+  # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
+  # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
+  - name: allowed here - a login endpoint unit token without the coverage header
+    plant:
+      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
+        text: "pub fn login() {}\n"
+      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
+        text: |
+          #[test]
+          fn x() {}
+    allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+  - name: allowed here - a repository names a platform-infra Live by its re-exported name
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub mod transaction_driver_live;
+          pub use transaction_driver_live::TransactionDriverLive;
+          pub fn criteria_to_where() {}
+      - write: crates/platform-infra/src/database/transaction_driver_live.rs
+        text: "pub struct TransactionDriverLive;\n"
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::TransactionDriverLive;\n"
+    allowed: ["lives-only-at-composition-roots"]
+  - name: allowed here - root.rs declares a root not named for its subdomain
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }
+    allowed: ["root-named-for-subdomain"]
+  - name: allowed here - a handler exports one function not named for its concept
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub fn other_handler() {}\n"
+    allowed:
+      - "crates-modules-module/application/src/commands/{concept}/handler.rs/surface-0"
+      - "crates-modules-module/application/src/commands/{concept}/handler.rs/surface-1"

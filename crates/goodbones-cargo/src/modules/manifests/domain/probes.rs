@@ -232,7 +232,7 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
     }
     for rule in &policy.features {
         if rule.forbid.is_empty() || !rule.forbid.iter().all(|one| forbids(rule, one)) {
-            out.push(rule.name.clone());
+            out.push(rule.place.clone());
         }
     }
     for check in &policy.checks {

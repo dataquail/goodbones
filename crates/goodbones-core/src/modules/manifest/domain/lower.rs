@@ -23,9 +23,9 @@ use crate::modules::manifest::domain::manifest::{
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
     GraphOrphanRule, GraphProbe, GraphReachRule, ImportProbe, ImportProbeTarget, ImportRule,
-    LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StructureConfig,
+    LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StructureConfig,
     StructureFolder, StructureNaming, StructureParity, StructureRoot, SurfaceProbe, SurfaceRule,
-    SurfaceSite,
+    SurfaceSite, named,
 };
 use crate::ports::ResolveScope;
 
@@ -859,6 +859,7 @@ struct Frame {
 }
 
 struct Denial {
+    id: Option<String>,
     match_: String,
     match_not: Vec<String>,
     except: Vec<String>,
@@ -1251,6 +1252,7 @@ impl Lowering<'_> {
         for entry in spec.deny.iter().flatten() {
             for glob in entry.match_.list() {
                 deny.push(Denial {
+                    id: entry.id.clone(),
                     match_: compile_allow(&glob)?,
                     match_not: globs_of(entry.match_not.as_ref())
                         .iter()
@@ -1355,8 +1357,8 @@ impl Lowering<'_> {
                 .flatten()
                 .filter(|(key, child)| !is_folder_key(key) && child.children.is_none())
         };
-        let named = files().flat_map(|(key, _)| alternatives_of(key));
-        let leaves: Vec<String> = strays.chain(named).collect();
+        let own_names = files().flat_map(|(key, _)| alternatives_of(key));
+        let leaves: Vec<String> = strays.chain(own_names).collect();
         let probe = folders
             .iter()
             .flat_map(|folder| leaves.iter().map(move |leaf| format!("{folder}/{leaf}")))
@@ -1391,8 +1393,10 @@ impl Lowering<'_> {
             }
             return Ok(());
         };
+        let (name, place) = named(id_of(naming), rule_name);
         self.rules.structure.naming.push(StructureNaming {
-            name: rule_name,
+            name,
+            place,
             message: naming_message_of(naming, if whole { Judging::Whole } else { Judging::File }),
             probe: PathProbe { path },
             file: many(vec![pattern]),
@@ -1456,8 +1460,10 @@ impl Lowering<'_> {
             ));
             return Ok(());
         };
+        let (name, place) = named(id_of(naming), rule_name);
         self.rules.structure.naming.push(StructureNaming {
-            name: rule_name,
+            name,
+            place,
             message: naming_message_of(naming, if whole { Judging::Whole } else { Judging::File }),
             probe: PathProbe { path },
             file: many(vec![pattern]),
@@ -1491,6 +1497,7 @@ impl Lowering<'_> {
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
+        self.rules.ids.extend(ids_stated_at(node, node_path));
         let above = Placement {
             glob: parent.path_glob.clone(),
             source: parent.path_source.clone(),
@@ -1574,8 +1581,10 @@ impl Lowering<'_> {
                     )?,
                     Some(_) => probe,
                 };
+                let (name, place) = named(id_of(&naming), rule_name);
                 rules.structure.naming.push(StructureNaming {
-                    name: rule_name,
+                    name,
+                    place,
                     message: naming_message_of(&naming, judging),
                     probe: PathProbe { path },
                     file: many(patterns),
@@ -1848,6 +1857,7 @@ impl Lowering<'_> {
             step_aside.extend(narrower_siblings);
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imports"),
+                place: None,
                 node: Some(name.to_owned()),
                 message: frame.imports_message.clone(),
                 probe: ImportProbe {
@@ -1865,8 +1875,10 @@ impl Lowering<'_> {
         }
 
         for (index, denial) in own_denials.into_iter().enumerate() {
+            let (stated, place) = named(denial.id.as_ref(), format!("{name}/deny-{index}"));
             self.rules.imports.push(ImportRule {
-                name: format!("{name}/deny-{index}"),
+                name: stated,
+                place,
                 node: Some(name.to_owned()),
                 message: denial.message,
                 probe: ImportProbe {
@@ -1925,6 +1937,7 @@ impl Lowering<'_> {
                 .collect::<Result<Vec<_>, _>>()?;
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imported-by"),
+                place: None,
                 node: None,
                 message: imported_by.message.clone(),
                 probe: ImportProbe {
@@ -1985,8 +1998,10 @@ impl Lowering<'_> {
                     source: Some(authored.source.clone()),
                 },
             };
+            let (stated, place) = named(spec.id.as_ref(), format!("{name}/members-{index}"));
             let rule = MemberRule {
-                name: format!("{name}/members-{index}"),
+                name: stated,
+                place,
                 node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
@@ -2103,8 +2118,10 @@ impl Lowering<'_> {
                         .collect::<Result<_, _>>()?,
                 )),
             };
+            let (stated, place) = named(spec.id.as_ref(), rule_name);
             let rule = SurfaceRule {
-                name: rule_name,
+                name: stated,
+                place,
                 node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
@@ -2189,6 +2206,72 @@ fn named_by_their_own_key(
     Ok(out)
 }
 
+fn id_of(naming: &NamingRule) -> Option<&String> {
+    match naming {
+        NamingRule::Convention(_) => None,
+        NamingRule::Regex { id, .. } | NamingRule::Like { id, .. } => id.as_ref(),
+    }
+}
+
+/// The ids in one list of entries, which is at `at`.
+fn stated_ids<'s>(
+    entries: impl Iterator<Item = (&'s Option<String>, &'s String)>,
+    at: &[Segment],
+) -> Vec<StatedId> {
+    entries
+        .enumerate()
+        .filter_map(|(index, (id, message))| {
+            let mut path = at.to_vec();
+            path.push(index.into());
+            Some(StatedId {
+                id: id.clone()?,
+                message: Some(message.clone()),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// Every `id` a node states itself.
+fn ids_stated_at(node: &ManifestNode, node_path: &ManifestPath) -> Vec<StatedId> {
+    let at = |keys: &[&str]| -> ManifestPath {
+        let mut path = node_path.clone();
+        path.extend(keys.iter().map(|one| Segment::from(*one)));
+        path
+    };
+    let mut out = Vec::new();
+    if let Some(NamingSpec::Rule(
+        NamingRule::Regex { id, message, .. } | NamingRule::Like { id, message, .. },
+    )) = &node.name
+        && let Some(id) = id
+    {
+        out.push(StatedId {
+            id: id.clone(),
+            message: message.clone(),
+            path: at(&["name"]),
+        });
+    }
+    let denials = node
+        .imports
+        .iter()
+        .flat_map(|one| one.deny.iter().flatten());
+    out.extend(stated_ids(
+        denials.map(|one| (&one.id, &one.message)),
+        &at(&["imports", "deny"]),
+    ));
+    let members = node.members.iter().flatten();
+    out.extend(stated_ids(
+        members.map(|one| (&one.id, &one.message)),
+        &at(&["members"]),
+    ));
+    let surface = node.surface.iter().flatten();
+    out.extend(stated_ids(
+        surface.map(|one| (&one.id, &one.message)),
+        &at(&["surface"]),
+    ));
+    out
+}
+
 fn fixed_name_sentence(name: &str) -> String {
     format!(
         "\"{name}\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's."
@@ -2253,6 +2336,12 @@ pub fn lower_manifest(
         naming: None,
     };
 
+    let denials = manifest.deny.iter().flatten();
+    lowering.rules.ids.extend(stated_ids(
+        denials.map(|one| (&one.id, &one.message)),
+        &["deny".into()],
+    ));
+
     let repo_deny = ImportsSpec {
         unrestricted: Some(true),
         deny: Some(manifest.deny.clone().unwrap_or_default()),
@@ -2268,8 +2357,10 @@ pub fn lower_manifest(
     )?;
     for (index, denial) in merged.deny.into_iter().enumerate() {
         let from = lowering.probe_outside("anywhere", "packages/zzprobe");
+        let (name, place) = named(denial.id.as_ref(), format!("repo/deny-{index}"));
         lowering.rules.imports.push(ImportRule {
-            name: format!("repo/deny-{index}"),
+            name,
+            place,
             node: None,
             message: denial.message,
             probe: ImportProbe {

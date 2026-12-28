@@ -137,6 +137,9 @@ export type AtlasViolation = {
   readonly fingerprint: string;
   readonly kind: ViolationKind;
   readonly rule: string;
+  // The nodes whose entries report it, by id. More than one may share a rule's
+  // `id`, so the rule alone does not say.
+  readonly nodes: ReadonlyArray<string>;
   readonly file: string;
   readonly subject: string | null;
   readonly message: string;

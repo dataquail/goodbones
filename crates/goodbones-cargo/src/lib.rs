@@ -15,10 +15,12 @@ pub mod modules;
 pub mod testing;
 
 pub use extension::{CargoExtension, cargo_extension, cargo_of};
+pub use modules::manifests::domain::finding::ManifestFindings;
 pub use modules::manifests::domain::ports::{CargoWorkspaceClient, WorkspaceUnreadable};
 pub use modules::manifests::domain::workspace::{
     CargoCrate, CargoDependency, CargoDependencyKind, CargoWorkspace, CrateRoot,
 };
+pub use modules::manifests::use_cases::ask_rules::ask_rules_use_case;
 pub use modules::manifests::use_cases::evaluate_manifests::{
     CargoError, evaluate_manifests_use_case,
 };

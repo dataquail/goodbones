@@ -454,6 +454,14 @@ impl<'a> Workspace<'a> {
         site_of(self.manifest.locate.as_ref(), config_path, &path)
     }
 
+    /// Where the manifest states the entry a violation came of: more than one may share an `id`.
+    fn violation_site(&self, violation: &ReportedViolation) -> Option<ManifestSite> {
+        let whole = whole_of(violation);
+        let places = self.policy().map(|policy| policy.places_of(&whole));
+        let first = places.and_then(|all| all.first().copied());
+        self.rule_site(first.unwrap_or(&violation.rule_name))
+    }
+
     /// Where each fact of a file was written.
     pub(crate) fn sites(&self, relative: &str, text: &str) -> Sites {
         sites_of(self.composition.site_readers, relative, text)
@@ -1320,7 +1328,7 @@ impl<'a> Workspace<'a> {
         let mut unjudged = Vec::new();
         if let Some(cargo) = cargo_of(policy) {
             match evaluate_manifests_use_case(cargo, self.composition.rust, file_system) {
-                Ok(found) => evaluated.findings.violations.extend(found),
+                Ok(found) => evaluated.findings.violations.extend(found.violations),
                 Err(error) => {
                     let site = self.manifest_site(&[Segment::from("cargo")]);
                     let finding = Finding {
@@ -1489,7 +1497,7 @@ impl<'a> Workspace<'a> {
             range,
             code: violation.rule_name.clone(),
             message: whole_of(violation).formatted_message(),
-            rule_site: self.rule_site(&violation.rule_name),
+            rule_site: self.violation_site(violation),
             fingerprint: Some(violation.fingerprint.clone()),
             fix,
             ..Finding::default()
@@ -2074,16 +2082,19 @@ impl Placer<'_, '_> {
     /// site is it. `nth` counts the violations of this file before it with the same rule and
     /// subject: each is shown at its own site, in the order the file states them, as the plugin
     /// reports each at its own node. Only a site the rule reports is counted, which the core's
-    /// own evaluators say.
+    /// own evaluators say. A rule with an `id` is one violation for all of them, and is shown at
+    /// each.
     fn violation(&self, violation: &Violation, nth: usize) -> Vec<Spot> {
         let subject = violation.subject.as_deref().unwrap_or("");
         let rule = violation.rule_name.as_str();
+        let shown = |at: usize| at == nth || self.policy.ids.contains(rule);
         let spots: Vec<Spot> = match violation.kind {
             ViolationKind::Import => self
                 .specifiers_to(subject)
-                .get(nth)
-                .into_iter()
-                .flat_map(|specifier| self.naming(specifier))
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| shown(*at))
+                .flat_map(|(_, specifier)| self.naming(specifier))
                 .map(|edge| (self.range(edge.span), None))
                 .collect(),
             ViolationKind::Export => self.export(violation, subject, nth),
@@ -2099,9 +2110,9 @@ impl Placer<'_, '_> {
                             .iter()
                             .any(|one| one.name == rule && reports_site(one, &placed.site))
                 })
-                .nth(nth)
-                .map(|placed| (self.range(placed.span), None))
-                .into_iter()
+                .enumerate()
+                .filter(|(at, _)| shown(*at))
+                .map(|(_, placed)| (self.range(placed.span), None))
                 .collect(),
             ViolationKind::Surface => self
                 .sites
@@ -2114,9 +2125,9 @@ impl Placer<'_, '_> {
                                 && reports_sites(one, std::slice::from_ref(&placed.site))
                         })
                 })
-                .nth(nth)
-                .map(|placed| (self.range(placed.span), None))
-                .into_iter()
+                .enumerate()
+                .filter(|(at, _)| shown(*at))
+                .map(|(_, placed)| (self.range(placed.span), None))
                 .collect(),
             ViolationKind::Graph => {
                 // A cycle names its files `a ↔ b`; reach names the target. Either is shown on

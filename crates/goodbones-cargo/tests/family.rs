@@ -54,6 +54,7 @@ fn verdicts_over(manifest: &str, workspace: CargoWorkspace, fs: &FileSystemFake)
         let policy = cargo_of(loaded.unwrap()).unwrap();
         evaluate_manifests_use_case(policy, &CargoWorkspaceFake(Some(workspace)), fs)
             .unwrap()
+            .violations
             .into_iter()
             .map(|one| {
                 format!(
@@ -209,6 +210,7 @@ tree:
                 &FileSystemFake::default(),
             )
             .unwrap()
+            .violations
         },
     );
     assert_eq!(messages.len(), 1);
@@ -406,6 +408,7 @@ fn a_grant_nobody_uses_is_named_with_where_it_was_written() {
                 &FileSystemFake::default(),
             )
             .unwrap()
+            .violations
             .into_iter()
             .map(|one| {
                 assert_eq!(one.file, "architecture.yaml");
@@ -555,7 +558,7 @@ fn a_workspace_that_cannot_be_read_whole_is_not_judged() {
         let policy = cargo_of(loaded.unwrap()).unwrap();
         let none = CargoWorkspaceFake(None);
         let found = evaluate_manifests_use_case(policy, &none, &FileSystemFake::default());
-        assert_eq!(found, Ok(Vec::new()));
+        assert_eq!(found.unwrap().violations, Vec::new());
     });
 }
 
@@ -1102,5 +1105,33 @@ fn the_workspaces_own_output_is_skipped_by_name() {
         strays("Cargo.toml", "target/**")
             .unwrap_err()
             .contains("cargo/members")
+    );
+}
+
+#[test]
+fn entries_that_share_an_id_are_one_rule_with_one_message() {
+    let policy = |second: &str| {
+        format!(
+            r#"
+tree:
+  "crates/":
+    layout: open
+    cargo:
+      external: ["*"]
+      features:
+        - {{ id: no-tls, message: No TLS., dependency: reqwest, forbid: [default] }}
+        - {{ id: no-tls, message: {second}, dependency: reqwest, forbid: [default, rustls] }}
+"#
+        )
+    };
+    let taking = || vec![krate("crates/a", "a", vec![external("reqwest")])];
+    assert_eq!(
+        verdicts(&policy("No TLS."), taking()),
+        ["no-tls crates/a/Cargo.toml reqwest/default"]
+    );
+    let said = refusal(&policy("Nor this."));
+    assert!(
+        said.contains("cargo.features[1]: the other") && said.contains("cargo.features[0]: the id"),
+        "{said}"
     );
 }

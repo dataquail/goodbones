@@ -62,6 +62,17 @@ fn named(name: &str, message: &str) -> Named {
     }
 }
 
+/// Entries that share an `id` are one rule, and are listed once.
+fn once(rules: impl Iterator<Item = Named>) -> Vec<Named> {
+    let mut out = Vec::new();
+    for one in rules {
+        if !out.contains(&one) {
+            out.push(one);
+        }
+    }
+    out
+}
+
 pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
@@ -98,8 +109,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
     let prohibitions = selected
         .iter()
         .filter(|(rule, _)| !rule.to.is_empty())
-        .map(|(rule, _)| named(&rule.name, &rule.message))
-        .collect();
+        .map(|(rule, _)| named(&rule.name, &rule.message));
 
     let structure = &policy.structure;
     let owes = structure
@@ -140,12 +150,10 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         .collect();
     let members = member_rules_selecting(&policy.member_rules, &relative)
         .into_iter()
-        .map(|rule| named(&rule.name, &rule.message))
-        .collect();
+        .map(|rule| named(&rule.name, &rule.message));
     let surface = surface_rules_selecting(&policy.surface_rules, &relative)
         .into_iter()
-        .map(|rule| named(&rule.name, &rule.message))
-        .collect();
+        .map(|rule| named(&rule.name, &rule.message));
 
     let graph_rules = &policy.graph;
     let mut graph: Vec<(Named, &'static str)> = Vec::new();
@@ -171,13 +179,13 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         file: relative,
         unread,
         allowlists,
-        prohibitions,
+        prohibitions: once(prohibitions),
         lives_in,
         named_by,
         owes,
         exports,
-        members,
-        surface,
+        members: once(members),
+        surface: once(surface),
         graph,
     }
 }

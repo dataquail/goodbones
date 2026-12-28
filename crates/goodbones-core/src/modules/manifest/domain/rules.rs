@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::kernel::manifest_path::ManifestPath;
 use crate::modules::manifest::domain::manifest::Count;
 use crate::ports::{DependencyKind, ExportFix};
 
@@ -64,6 +65,9 @@ pub struct Allowance {
 #[serde(rename_all = "camelCase")]
 pub struct ImportRule {
     pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The tree node that states it over its own files; none for a rule of the root or one that
     /// judges what others import. Not part of the rules as they are written out.
     #[serde(skip)]
@@ -134,6 +138,9 @@ pub struct MemberProbe {
 #[serde(rename_all = "camelCase")]
 pub struct MemberRule {
     pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The tree node that states it over its own files; none for a rule of the root or one that
     /// judges what others import. Not part of the rules as they are written out.
     #[serde(skip)]
@@ -179,6 +186,9 @@ pub struct SurfaceProbe {
 #[serde(rename_all = "camelCase")]
 pub struct SurfaceRule {
     pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The tree node that states it over its own files; none for a rule of the root or one that
     /// judges what others import. Not part of the rules as they are written out.
     #[serde(skip)]
@@ -300,6 +310,9 @@ pub struct StructureParity {
 #[serde(rename_all = "camelCase")]
 pub struct StructureNaming {
     pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     pub message: String,
     pub probe: PathProbe,
     pub file: PatternList,
@@ -330,6 +343,25 @@ pub struct Adoption {
     pub partial: Vec<String>,
 }
 
+/// An entry's `id`, with what the entries that share it must agree on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatedId {
+    pub id: String,
+    /// `None` where the entry states none, and each rule that comes of it has another.
+    pub message: Option<String>,
+    /// The entry, in the manifest.
+    pub path: ManifestPath,
+}
+
+/// A rule's name, and its place where that is not the name: an entry's `id` stands in for the name
+/// built from where it is.
+pub fn named(id: Option<&String>, generated: String) -> (String, Option<String>) {
+    match id {
+        Some(id) => (id.clone(), Some(generated)),
+        None => (generated, None),
+    }
+}
+
 /// Everything a manifest lowers to.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LoweredRules {
@@ -340,6 +372,9 @@ pub struct LoweredRules {
     pub graph: GraphConfig,
     pub adoption: Adoption,
     pub structure: StructureConfig,
+    /// Every `id` an entry states. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub ids: Vec<StatedId>,
     /// The paths of the nodes that say `unrestricted: true`, which lower to no rule. Not part of
     /// the rules as they are written out.
     #[serde(skip)]

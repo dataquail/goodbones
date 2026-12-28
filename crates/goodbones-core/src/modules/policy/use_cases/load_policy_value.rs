@@ -9,7 +9,7 @@ use crate::modules::policy::load::{
 };
 
 /// The composition of `load_policy_file_use_case` for a manifest the host holds as a value, as if it were
-/// `architecture.yaml` at the root (what `infer` resolves through, and proves loads).
+/// at `config`, or `architecture.yaml` at the root (what `infer` resolves through, and proves loads).
 pub fn load_policy_value_use_case<'a>(
     input: &LoadPolicyFileInput<'_, 'a>,
     manifest: &Value,
@@ -18,7 +18,7 @@ pub fn load_policy_value_use_case<'a>(
         .map_err(|error| LoadError::Thrown(error.to_string()))?;
     load_policy(&LoadPolicyInput {
         repo_root: input.repo_root,
-        config_path: &paths::resolve(input.repo_root, "architecture.yaml"),
+        config_path: &paths::resolve(input.repo_root, input.config.unwrap_or("architecture.yaml")),
         manifest,
         locate: None,
         languages: input.languages,

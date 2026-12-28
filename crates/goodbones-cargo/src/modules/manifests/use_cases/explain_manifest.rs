@@ -93,7 +93,11 @@ pub fn explain_manifest_use_case(policy: &CargoPolicy, file: &str) -> Option<Man
     }
     for rule in &policy.features {
         if let Some(captures) = rule.selector.select(dir) {
-            out.rules.push((rule.name.clone(), rule.message.clone()));
+            // The entries that share an `id` are one rule.
+            let said = (rule.name.clone(), rule.message.clone());
+            if !out.rules.contains(&said) {
+                out.rules.push(said);
+            }
             out.conditions.push(format!(
                 "{}: without feature {}",
                 rule.selector.render(&rule.dependency.written, &captures),

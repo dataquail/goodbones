@@ -15,6 +15,7 @@ pub mod evaluate;
 pub mod exports;
 pub mod findings;
 pub mod graph;
+pub mod ids;
 pub mod imports;
 pub mod limits;
 pub mod members;

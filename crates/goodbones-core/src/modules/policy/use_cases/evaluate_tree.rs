@@ -10,6 +10,7 @@ use crate::kernel::facts::SourceFacts;
 use crate::kernel::paths;
 use crate::modules::policy::domain::collect::{CollectOptions, TreeRules, collect_findings};
 use crate::modules::policy::domain::findings::Findings;
+use crate::modules::policy::domain::ids::once_for_each_id;
 use crate::modules::policy::load::{KindRefusal, LoadedPolicy, kind_refusal_sentence};
 use crate::ports::{FactExtractor, FileSystem};
 
@@ -208,6 +209,9 @@ pub fn evaluate_tree_through(
         |file| facts.facts_of(file),
         options,
     );
+    let (once, again) = once_for_each_id(&policy.ids, findings.violations);
+    findings.violations = once;
+    findings.repeated.extend(again);
     findings.unparsed = policy.unparsed_among(&files, |file| facts.is_unparsed(file));
     if let Some(failure) = facts.failure() {
         return Err(EvaluateError::Read(failure));

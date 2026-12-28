@@ -1,7 +1,7 @@
 //! The repository the CLI is run in, as the use-cases read it: the walk, the packages under it,
 //! and the manifest's bytes. A source file's text is read through the core's `FileSystem`.
 
-use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
+use goodbones_core::kernel::walked::{Link, PackageRoot, WalkError, WorkspaceProject};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
 use goodbones_core::ports::Language;
 
@@ -26,8 +26,10 @@ pub(crate) trait Workspace {
         roots: &[String],
         widened: &[String],
     ) -> Result<Vec<String>, WalkError>;
-    /// Whether a walk of the whole repository takes in a source file, there or not.
-    fn walks(&self, languages: &[&dyn Language], file: &str) -> bool;
+    /// Whether a walk of `roots` takes in a source file, there or not.
+    fn walks(&self, languages: &[&dyn Language], roots: &[String], file: &str) -> bool;
+    /// The symbolic links such a walk goes through, each with where it leads, repo-relative.
+    fn links(&self, roots: &[String]) -> Result<Vec<Link>, WalkError>;
     /// The `.gitignore` files over `roots` that a walk of them reads, absolute, there or not.
     fn gitignores_above(&self, roots: &[String]) -> Vec<String>;
     /// The workspace's projects under `roots` (`listWorkspaceProjects`).

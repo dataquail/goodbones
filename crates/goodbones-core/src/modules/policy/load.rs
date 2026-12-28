@@ -11,6 +11,7 @@ use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::paths::extname;
 use crate::kernel::value::{Value, js_number, json_quote};
+use crate::kernel::violation::Violation;
 use crate::modules::manifest::domain::expand::Substitution;
 use crate::modules::manifest::domain::lower::{
     PlacedNode, ProbeLanguage, lower_manifest, nodes_as_written, place_claimed_nodes,
@@ -19,7 +20,7 @@ use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
     UninstalledExtension, decode_manifest, describe_issue,
 };
-use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList};
+use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList, StatedId};
 use crate::modules::policy::domain::check::ReportPolicy;
 use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::evaluate::file::PerFileRules;
@@ -29,6 +30,7 @@ use crate::modules::policy::domain::exports::{
 use crate::modules::policy::domain::graph::{
     CompiledGraph, compile_graph_rules, graph_rules_failing_their_probe,
 };
+use crate::modules::policy::domain::ids::{IdentifiedRules, id_refusals};
 use crate::modules::policy::domain::imports::{
     CompiledImportRule, compile_import_rules, rules_failing_their_probe,
 };
@@ -347,12 +349,14 @@ pub struct ExtensionContext<'c, 'r, 'a> {
     pub now: f64,
 }
 
-/// What an extension loaded: its value, the names of its rules that fail their probes, and the
-/// kinds it refuses.
+/// What an extension loaded: its value, the places of its rules that fail their probes, the
+/// kinds it refuses, and the ids it states.
 pub struct LoadedExtension {
     pub value: Box<dyn Any>,
     pub vacuous: Vec<String>,
     pub refusals: Vec<KindRefusal>,
+    /// The ids its entries state, held to the core's and to each other.
+    pub ids: Vec<StatedId>,
 }
 
 /// A family the core does not own: its decode half, and its load.
@@ -404,6 +408,8 @@ pub struct LoadedPolicy<'a> {
     pub repo_root: String,
     pub config: Manifest,
     pub lowered: LoweredRules,
+    /// The ids the entries state, a family's that the core does not own among them.
+    pub ids: BTreeSet<String>,
     pub import_rules: Vec<CompiledImportRule>,
     /// The files under a node that says `unrestricted: true`.
     pub unrestricted: Vec<JsRegex>,
@@ -432,6 +438,21 @@ impl<'a> LoadedPolicy<'a> {
         RoutingExtractor {
             routes: &self.routes,
         }
+    }
+
+    /// The places of the entries a violation came of, by the names lowering builds there. The
+    /// rule's own name is that already, where it has no `id`: then there are none here.
+    pub fn places_of(&self, violation: &Violation) -> Vec<&str> {
+        if !self.ids.contains(&violation.rule_name) {
+            return Vec::new();
+        }
+        let rules = IdentifiedRules {
+            imports: &self.import_rules,
+            members: &self.member_rules,
+            surface: &self.surface_rules,
+            structure: &self.structure,
+        };
+        rules.places_of(violation)
     }
 
     /// Whether some pack is to read the file: one that no scope covers has no facts, whatever is in
@@ -624,12 +645,13 @@ fn member_kind_refusals(
     rule: &crate::modules::manifest::domain::rules::MemberRule,
     path: &str,
 ) -> Vec<KindRefusal> {
+    let place = rule.place.as_ref().unwrap_or(&rule.name);
     let mut out = Vec::new();
     for kind in rule.declares.iter().flatten() {
-        out.extend(capabilities.refuse_declaration(&rule.name, "declares", *kind, path));
+        out.extend(capabilities.refuse_declaration(place, "declares", *kind, path));
     }
     if let Some(kind) = rule.probe.declares {
-        out.extend(capabilities.refuse_declaration(&rule.name, "probe.declares", kind, path));
+        out.extend(capabilities.refuse_declaration(place, "probe.declares", kind, path));
     }
     out
 }
@@ -639,23 +661,24 @@ fn surface_kind_refusals(
     rule: &crate::modules::manifest::domain::rules::SurfaceRule,
     path: &str,
 ) -> Vec<KindRefusal> {
+    let place = rule.place.as_ref().unwrap_or(&rule.name);
     let mut out = Vec::new();
     for kind in rule.kinds.iter().flatten() {
-        out.extend(capabilities.refuse_binding(&rule.name, "kinds", *kind, path));
+        out.extend(capabilities.refuse_binding(place, "kinds", *kind, path));
     }
     for kind in rule.declares.iter().flatten() {
-        out.extend(capabilities.refuse_declaration(&rule.name, "declares", *kind, path));
+        out.extend(capabilities.refuse_declaration(place, "declares", *kind, path));
     }
     for (index, site) in rule.probe.sites.iter().flatten().enumerate() {
         out.extend(capabilities.refuse_binding(
-            &rule.name,
+            place,
             &format!("probe.sites[{index}].kind"),
             site.kind,
             path,
         ));
         if let Some(kind) = site.declares {
             out.extend(capabilities.refuse_declaration(
-                &rule.name,
+                place,
                 &format!("probe.sites[{index}].declares"),
                 kind,
                 path,
@@ -870,6 +893,17 @@ fn lowered(
     Ok(rules)
 }
 
+/// The names the author gave the rules that are stated beside the tree.
+fn flat_names(rules: &LoweredRules) -> Vec<&String> {
+    let graph = &rules.graph;
+    let exports = rules.exports.iter().map(|one| &one.name);
+    exports
+        .chain(graph.cycles.iter().map(|one| &one.name))
+        .chain(graph.orphans.iter().map(|one| &one.name))
+        .chain(graph.reach.iter().map(|one| &one.name))
+        .collect()
+}
+
 /// A resolver per scope, from the language it routes to, routed by file.
 fn resolver_of(
     config_path: &str,
@@ -906,6 +940,54 @@ fn ignore_unresolved_of(config: &Manifest) -> Result<Vec<JsRegex>, LoadError> {
 fn unrestricted_of(rules: &LoweredRules) -> Result<Vec<JsRegex>, LoadError> {
     let paths = PatternList::Many(rules.unrestricted_paths.clone());
     Ok(compile_patterns("unrestricted", "path", Some(&paths))?)
+}
+
+/// The ids of the policy, once they are held to each other and to the names of the flat rules.
+fn ids_held(
+    config_path: &str,
+    ids: &[StatedId],
+    rules: &LoweredRules,
+    describe: &Describe<'_>,
+) -> Result<BTreeSet<String>, LoadError> {
+    let refusals = id_refusals(ids, &flat_names(rules), describe);
+    if refusals.is_empty() {
+        return Ok(ids.iter().map(|one| one.id.clone()).collect());
+    }
+    Err(refused(
+        config_path,
+        format!("these ids cannot stand:\n{}", refusals.join("\n")),
+    ))
+}
+
+/// The rules over what one file says that do not report their own probe, by their places.
+fn rules_reading_nothing(
+    routes: &[Route<'_>],
+    extractor: &RoutingExtractor<'_, '_>,
+    (imports, exports): (&[CompiledImportRule], &[CompiledExportRule]),
+    (members, surface): (&[CompiledMemberRule], &[CompiledSurfaceRule]),
+) -> Vec<String> {
+    let named =
+        |name: &str, parsed: bool, from: &str| named_with_parser(name, parsed, from, routes);
+    let mut vacuous: Vec<String> = rules_failing_their_probe(imports)
+        .iter()
+        .map(|rule| rule.place.clone())
+        .collect();
+    vacuous.extend(
+        export_rules_failing_their_probe(exports, extractor)
+            .into_iter()
+            .map(|rule| export_rule_named(rule, routes)),
+    );
+    vacuous.extend(
+        member_rules_failing_their_probe(members, extractor)
+            .into_iter()
+            .map(|rule| named(&rule.place, rule.probe.source.is_some(), &rule.probe.from)),
+    );
+    vacuous.extend(
+        surface_rules_failing_their_probe(surface, extractor)
+            .into_iter()
+            .map(|rule| named(&rule.place, rule.probe.source.is_some(), &rule.probe.from)),
+    );
+    vacuous
 }
 
 /// Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule that cannot
@@ -979,6 +1061,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     };
     let mut loaded_extensions = Vec::new();
     let mut extension_vacuous = Vec::new();
+    let mut ids = rules.ids.clone();
     for (id, loaded) in load_extensions(
         input.extensions,
         &shared,
@@ -988,32 +1071,19 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         loaded_extensions.push((id, loaded.value));
         extension_vacuous.extend(loaded.vacuous);
         kind_refusals.extend(loaded.refusals);
+        ids.extend(loaded.ids);
     }
 
     if !kind_refusals.is_empty() {
         return Err(refused(config_path, kind_refusal_sentence(&kind_refusals)));
     }
+    let ids = ids_held(config_path, &ids, &rules, shared.describe)?;
 
-    let named =
-        |name: &str, parsed: bool, from: &str| named_with_parser(name, parsed, from, &routes);
-    let mut vacuous: Vec<String> = rules_failing_their_probe(&import_rules)
-        .iter()
-        .map(|rule| rule.name.clone())
-        .collect();
-    vacuous.extend(
-        export_rules_failing_their_probe(&export_rules, &extractor)
-            .into_iter()
-            .map(|rule| export_rule_named(rule, &routes)),
-    );
-    vacuous.extend(
-        member_rules_failing_their_probe(&member_rules, &extractor)
-            .into_iter()
-            .map(|rule| named(&rule.name, rule.probe.source.is_some(), &rule.probe.from)),
-    );
-    vacuous.extend(
-        surface_rules_failing_their_probe(&surface_rules, &extractor)
-            .into_iter()
-            .map(|rule| named(&rule.name, rule.probe.source.is_some(), &rule.probe.from)),
+    let mut vacuous = rules_reading_nothing(
+        &routes,
+        &extractor,
+        (&import_rules, &export_rules),
+        (&member_rules, &surface_rules),
     );
     vacuous.extend(structure_rules_failing_their_probe(&structure));
     vacuous.extend(graph_rules_failing_their_probe(&graph));
@@ -1031,6 +1101,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         unrestricted: unrestricted_of(&rules)?,
         adoption: rules.adoption.clone(),
         lowered: rules,
+        ids,
         export_rules,
         member_rules,
         surface_rules,

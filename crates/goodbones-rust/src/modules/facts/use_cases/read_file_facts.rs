@@ -183,7 +183,20 @@ impl Reader<'_, '_> {
     }
 
     fn limit(&mut self, reason: String, position: Position) {
-        self.out.limits.push(ReadLimit { reason, position });
+        self.out.limits.push(ReadLimit {
+            reason,
+            position,
+            lost_path: false,
+        });
+    }
+
+    /// A limit on a path of the source, which is an import no rule is asked about.
+    fn lost_path(&mut self, reason: String, position: Position) {
+        self.out.limits.push(ReadLimit {
+            reason,
+            position,
+            lost_path: true,
+        });
     }
 
     /// The module path of the nearest module scope at or above `scope`.
@@ -636,7 +649,7 @@ impl Reader<'_, '_> {
         }
         reasons.dedup();
         for reason in reasons {
-            self.limit(reason, position);
+            self.lost_path(reason, position);
         }
     }
 
@@ -769,7 +782,7 @@ impl Reader<'_, '_> {
         let position = self.position_of(module.ident.span());
         let name = name_of(&module.ident);
         if self.cx.place.is_none() {
-            self.limit(
+            self.lost_path(
                 format!("`mod {name};` cannot be placed: this file is under no target root"),
                 position,
             );
@@ -787,8 +800,11 @@ impl Reader<'_, '_> {
             });
         if !held {
             // The index says so itself when it looked for the file and found none.
-            if !self.out.limits.iter().any(|one| one.position == position) {
-                self.limit(
+            let mut said = self.out.limits.iter_mut();
+            if let Some(said) = said.find(|one| one.position == position) {
+                said.lost_path = true;
+            } else {
+                self.lost_path(
                     format!("`mod {name};` is not in the module tree the workspace index reads"),
                     position,
                 );
@@ -1472,6 +1488,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         None => out.limits.push(ReadLimit {
             reason: "this file is under no target root of a package the workspace index reads, so it has no module path".to_owned(),
             position: Position::START,
+            lost_path: false,
         }),
         Some(place) if place.node.is_none() => {
             let root = index
@@ -1482,6 +1499,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
                     "no `mod` declaration reaches this file from {root}; its module path is the one its layout gives"
                 ),
                 position: Position::START,
+                lost_path: false,
             });
         }
         Some(_) => {}
@@ -1490,6 +1508,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         .extend(index.limits_of(file).iter().map(|one| ReadLimit {
             reason: one.reason.clone(),
             position: one.position,
+            lost_path: false,
         }));
     let parsed = match syn::parse_file(text) {
         Ok(parsed) => parsed,
@@ -1497,6 +1516,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
             out.limits.push(ReadLimit {
                 reason: format!("the file does not parse: {error}"),
                 position: lines.position(error.span().start()),
+                lost_path: false,
             });
             out.unparsed = true;
             return out;

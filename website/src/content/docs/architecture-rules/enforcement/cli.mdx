@@ -253,8 +253,9 @@ There are others, for you to judge:
 goodbones test [<file>…] [--json]
 ```
 
-Asks the policy about the imports and graphs written in `architecture.test.yaml`, or in the files you
-name, and exits `1` if it does not say what they expect. It walks nothing, so it takes no roots. See
+Asks the policy about the imports, graphs and planted source written in `architecture.test.yaml`, or in
+the files you name, and exits `1` if it does not say what they expect. It takes no roots: a file that
+plants source states its own. See
 [Testing a policy](/goodbones/architecture-rules/enforcement/test/).
 
 ## `conformance`

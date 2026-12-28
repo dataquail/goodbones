@@ -37,6 +37,8 @@ pub struct CompiledStructureParity {
 #[derive(Debug, Clone)]
 pub struct CompiledStructureNaming {
     pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
     pub message: String,
     pub file: Vec<JsRegex>,
     pub file_not: Vec<JsRegex>,
@@ -103,6 +105,7 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
             let convention = rule.convention.clone().map(PatternList::One);
             Ok(CompiledStructureNaming {
                 name: rule.name.clone(),
+                place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
                 message: rule.message.clone(),
                 file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
                 file_not: compile_patterns(&rule.name, "fileNot", rule.file_not.as_ref())?,
@@ -252,7 +255,7 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
         if named.is_none_or(|named| naming_satisfied(rule, &named))
             || any_matches(&rule.file_not, &rule.probe)
         {
-            failing.push(rule.name.clone());
+            failing.push(rule.place.clone());
         }
     }
     for rule in &structure.parity {
@@ -324,6 +327,7 @@ mod tests {
         );
         structure.naming.push(CompiledStructureNaming {
             name: "src/naming".to_owned(),
+            place: "src/naming".to_owned(),
             message: String::new(),
             file: vec![regex("^src/([^/.]+)[^/]*$")],
             file_not: Vec::new(),

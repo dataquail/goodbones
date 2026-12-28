@@ -597,7 +597,7 @@ const NodeDetail = ({
   }
 
   const governed = atlas.files.filter((file) => file.chain.includes(id));
-  const violations = atlas.violations.filter((one) => node.rules.includes(one.rule));
+  const violations = atlas.violations.filter((one) => one.nodes.includes(id));
 
   return (
     <>

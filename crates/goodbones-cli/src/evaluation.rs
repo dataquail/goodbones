@@ -69,7 +69,31 @@ impl<'t, 'h> Tree<'t, 'h> {
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
         let policy = self.policy;
-        let walked = self.walked()?;
+        let mut found = self.findings_over(self.walked()?, config_path, cache, options)?;
+        let unreached = match policy.walked_for_unread() {
+            [] => Vec::new(),
+            languages => self
+                .workspace
+                .unreached_files(languages, self.roots)
+                .map_err(failed)?,
+        };
+        found.tree.findings.unread = policy.unread_among(
+            found.tree.files.iter().chain(&unreached),
+            &found.tree.findings.unparsed,
+        );
+        Ok(found)
+    }
+
+    /// [`Tree::findings`], over the files a host walked itself, but for what no pack reads: that
+    /// takes a walk of its own.
+    pub(crate) fn findings_over(
+        &self,
+        walked: Vec<String>,
+        config_path: &str,
+        cache: &FactsCache<'_, '_>,
+        options: CollectOptions,
+    ) -> Result<TreeFindings<'t>, CliFailure> {
+        let policy = self.policy;
         let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
         let seen = match family {
             Some(family) => self.files_of(family)?,
@@ -91,7 +115,8 @@ impl<'t, 'h> Tree<'t, 'h> {
         if let Some(cargo) = cargo_of(policy) {
             let found =
                 evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;
-            tree.findings.violations.extend(found);
+            tree.findings.violations.extend(found.violations);
+            tree.findings.repeated.extend(found.repeated);
         }
         let files = SeenFiles {
             walked: &tree.files,
@@ -105,15 +130,6 @@ impl<'t, 'h> Tree<'t, 'h> {
         tree.findings.unparsed = policy.unparsed_among(&policy.evaluated(&tree.files), |file| {
             cache.is_unparsed(file)
         });
-        let unreached = match policy.walked_for_unread() {
-            [] => Vec::new(),
-            languages => self
-                .workspace
-                .unreached_files(languages, self.roots)
-                .map_err(failed)?,
-        };
-        tree.findings.unread =
-            policy.unread_among(tree.files.iter().chain(&unreached), &tree.findings.unparsed);
         Ok(TreeFindings { tree, campaigns })
     }
 

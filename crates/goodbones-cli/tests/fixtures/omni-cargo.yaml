@@ -1,7 +1,7 @@
 # omni-template's `[[crate]]`, `[[crate_check]]`, `[[crate_feature]]` and `[slack]` rules
 # (crates/architecture.toml at 35da018) in the cargo family's vocabulary. Each message opens with
-# the omni rule's id, which is how `src/omni_tests.rs` reads a verdict, and is cut to its first
-# sentence. The other families' rules are in crates/goodbones-rust/tests/fixtures/omni.
+# the omni rule's id, where the entry has none of its own, and is cut to its first sentence.
+# `omni-cargo.test.yaml` says what each must refuse. The other families' rules are in crates/goodbones-rust/tests/fixtures/omni.
 resolve:
   scopes:
     - { files: "", language: rust }
@@ -42,7 +42,8 @@ tree:
           features:
             - dependency: kernel
               forbid: [application]
-              message: "[domain-kernel-without-application] A domain crate names the kernel's domain-safe half only."
+              id: domain-kernel-without-application
+              message: "A domain crate names the kernel's domain-safe half only."
       "application/":
         layout: open
         cargo:

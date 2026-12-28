@@ -29,6 +29,8 @@ pub struct ReadExportSite {
 pub struct ReadLimit {
     pub reason: String,
     pub position: Position,
+    /// A path that no file and no package could be named for.
+    pub lost_path: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,14 +48,7 @@ pub struct ReadFacts {
 pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
     let mut facts = SourceFacts::default();
     for edge in &read.edges {
-        let found = facts
-            .bindings
-            .entry(edge.specifier.clone())
-            .or_insert_with(|| {
-                facts.specifiers.push(edge.specifier.clone());
-                Vec::new()
-            });
-        found.extend(edge.binding.clone());
+        facts.add_edge(&edge.specifier, edge.binding.clone());
     }
     facts.member_sites = read
         .member_sites
@@ -73,6 +68,7 @@ pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
             reason: one.reason.clone(),
             line: one.position.line,
             column: one.position.column,
+            lost_path: one.lost_path,
         })
         .collect();
     facts

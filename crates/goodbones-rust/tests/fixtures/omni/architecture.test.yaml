@@ -177,6 +177,14 @@ plants:
     plant:
       - { write: crates/modules/todos/module/src/helpers.rs, text: "" }
     refused: ["crates/modules/{module}/module/src/layout"]
+  - name: "declared-modules, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_orphan.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "test-modules-are-cfg-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod root;\nmod root_ops_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
   - name: "root-ops-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/zz_probe/root_ops.rs, text: "" }
@@ -1606,6 +1614,189 @@ plants:
     plant:
       - { write: crates/modules/todos/interface/src/events/user/event_adapter.rs, text: "use todos_imports::user_access_domain_events;\n" }
     allowed: ["interface-imports-only-in-events"]
+  - name: "not omni's - a-tier-is-a-file, an inline root_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod root_ops {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_entity_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_entity_ops {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_aggregate_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_aggregate_ops {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_value_object_ops"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_value_object_ops {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline commands"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod commands {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline command"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod command {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline queries"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod queries {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline event_handlers"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod event_handlers {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline sagas"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod sagas {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline policies"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod policies {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline ports"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod ports {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline repositories"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod repositories {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline clients"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod clients {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline client_live"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod client_live {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline client_fake"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod client_fake {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline acl"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod acl {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline id"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod id {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline errors"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod errors {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline events"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod events {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline endpoint_groups"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod endpoint_groups {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline platform"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod platform {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline ddd of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ddd {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline ids of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ids {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline ports of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod ports {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline testing of the kernel"
+    plant:
+      - { append: crates/kernel/src/lib.rs, text: "pub mod testing {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline auth of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod auth {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline config of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod config {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline cqrs_runtime of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod cqrs_runtime {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline daily_capped_mailer of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod daily_capped_mailer {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline database of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline email of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod email {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline events of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod events {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline runtime of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod runtime {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, any inline module of a handler"
+    plant:
+      - { append: crates/modules/todos/application/src/commands/create_todo/handler.rs, text: "mod helpers {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, a gated module of a handler"
+    plant:
+      - { append: crates/modules/todos/application/src/commands/create_todo/handler.rs, text: "#[cfg(test)]\nmod tests {}\n" }
+    allowed: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, one inside another"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod samples { mod root_ops {} }\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, a module in a file"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod errors;\n" }
+    allowed: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, another name"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod samples {}\n" }
+    allowed: ["a-tier-is-a-file"]
+  - name: "not omni's - declared-modules, a file that is declared"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz.rs, text: "" }
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz;\n" }
+    allowed: ["declared-modules"]
+  - name: "not omni's - declared-modules, one that only an orphan declares"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_a.rs, text: "mod b;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz_a/b.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "not omni's - declared-modules, a binary that Cargo.toml names"
+    plant:
+      - { write: crates/modules/todos/domain/src/tool.rs, text: "fn main() {}\n" }
+      - { append: crates/modules/todos/domain/Cargo.toml, text: "\n[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n" }
+    allowed: ["declared-modules"]
+  - name: "not omni's - declared-modules, a lib.rs that is no target"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/lib.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "not omni's - test-modules-are-cfg-test, one behind any(test, ..)"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "#[cfg(any(test, feature = \"x\"))]\nmod zz_probe_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
+  - name: "not omni's - test-modules-are-cfg-test, one behind another predicate"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "#[cfg(feature = \"x\")]\nmod zz_probe_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
+  - name: "not omni's - test-modules-are-cfg-test, an inline module"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz_probe_test {}\n" }
+    allowed: ["test-modules-are-cfg-test"]
   # What is no source. omni's checker refuses and allows each of these as it is here.
   - name: "not omni's - a stray text beside the modules"
     plant:
@@ -1655,3 +1846,79 @@ plants:
     plant:
       - { write: "crates/modules/todos/domain/src/todo/find.sql", text: "" }
     refused: ["crates/modules/{module}/domain/src/{subdomain}/layout"]
+  - name: "not omni's - a-tier-is-a-file, an inline handler"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod handler {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline endpoint"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod endpoint {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_repository"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_repository {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_client"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_client {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_acl"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_acl {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline tag_util"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod tag_util {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline http"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod http {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline cli"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod cli {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline outbox_live of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod outbox_live {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline http of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod http {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, an inline observability of platform-infra"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod observability {}\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, one in a call of a macro"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "m! { pub mod zz_entity_ops { pub fn f() {} } }\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - a-tier-is-a-file, one in the body of a macro"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "macro_rules! m { () => { pub mod zz_entity_ops {} }; }\n" }
+    refused: ["a-tier-is-a-file"]
+  - name: "not omni's - constituent-ops-are-domain-private, a module by another name"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_entity_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::zz_entity_ops::f;\n" }
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - constituent-ops-are-domain-private, one named in an expression"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_value_object_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "pub fn g() { todos_domain::todo::id::zz_value_object_ops::f(); }\n" }
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - constituent-ops-are-domain-private, another name for a module that is none of these"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_ids;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::zz_ids::f;\n" }
+    allowed: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - root-ops-only-from-command-handlers, a module by another name in a file of the subdomain"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as root_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::root_ops::f;\n" }
+    refused: ["root-ops-only-from-command-handlers"]
+  - name: "not omni's - constituent-ops-are-domain-private, a glob import may have one in it"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::*;\n" }
+    refused: ["constituent-ops-are-domain-private"]

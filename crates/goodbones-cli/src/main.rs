@@ -24,6 +24,8 @@ mod infrastructure;
 mod interface;
 #[cfg(test)]
 mod omni_tests;
+#[cfg(test)]
+mod orphan_tests;
 mod planted;
 #[cfg(test)]
 mod planted_tests;

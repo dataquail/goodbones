@@ -32,7 +32,7 @@ use crate::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
 use crate::modules::policy::domain::graph::{
-    CompiledGraph, compile_graph_rules, graph_rules_failing_their_probe,
+    CompiledGraph, TargetScope, compile_graph_rules, graph_rules_failing_their_probe,
 };
 use crate::modules::policy::domain::ids::{IdentifiedRules, id_refusals};
 use crate::modules::policy::domain::imports::{
@@ -283,6 +283,11 @@ impl ModuleResolver for RoutingResolver {
             .ok_or_else(|| "no resolve scope of the manifest covers the importing file".to_owned())?
             .resolver
             .stated_target(from_file, stated)
+    }
+
+    fn is_build_target(&self, file: &str) -> bool {
+        self.scope_for(file)
+            .is_some_and(|scope| scope.resolver.is_build_target(file))
     }
 
     fn misnamed(&self, from_file: &str, named: StatedTarget<'_>) -> Option<String> {
@@ -1021,6 +1026,34 @@ fn lowered(
     Ok(rules)
 }
 
+/// The rules of `graph`, compiled. One that takes the build targets for its entries is refused where
+/// no language the manifest reaches knows them: it would report the file that a build starts at.
+fn graph_rules(
+    config_path: &str,
+    rules: &LoweredRules,
+    routes: &[Route<'_>],
+) -> Result<CompiledGraph, LoadError> {
+    let mut graph = compile_graph_rules(&rules.graph)?;
+    let scopes = routes.iter().map(|route| TargetScope {
+        files: route.scope.files.clone(),
+        knows_targets: route.language.vocabulary().build_targets,
+    });
+    graph.target_scopes = scopes.collect();
+    let asking = graph.orphans.iter().find(|rule| rule.build_targets);
+    if let Some(rule) = asking
+        && !graph.target_scopes.iter().any(|one| one.knows_targets)
+    {
+        return Err(refused(
+            config_path,
+            format!(
+                "the orphans rule {} states `buildTargets`, and no language of `resolve.scopes` knows the files a build starts at. Name them in `entry`.",
+                json_quote(&rule.name)
+            ),
+        ));
+    }
+    Ok(graph)
+}
+
 /// The names the author gave the rules that are stated beside the tree.
 fn flat_names(rules: &LoweredRules) -> Vec<&String> {
     let graph = &rules.graph;
@@ -1270,7 +1303,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
 
     let member_rules = compile_member_rules(&rules.members)?;
     let surface_rules = compile_surface_rules(&rules.surface)?;
-    let graph = compile_graph_rules(&rules.graph)?;
+    let graph = graph_rules(config_path, &rules, &routes)?;
     let structure = compile_structure(&rules.structure)?;
 
     let extractor = RoutingExtractor { routes: &routes };

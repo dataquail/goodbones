@@ -208,7 +208,7 @@ impl<'a> Judge<'_, 'a> {
             self.language_of(file)
                 .map_err(|detail| (vec![Segment::from("files"), Segment::from(index)], detail))?;
         }
-        Ok(judge_graph(&self.policy.graph, one))
+        Ok(judge_graph(&self.policy.graph, one, &self.policy.resolver))
     }
 
     fn knows(&self, family: ExpectationFamily, rule: &str) -> bool {

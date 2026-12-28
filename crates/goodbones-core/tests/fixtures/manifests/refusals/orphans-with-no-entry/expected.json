@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the orphans rule \"dead\" names no file that nothing has to import, so it would report whatever starts the program. State `entry`, or `buildTargets: true`."
+}

@@ -117,6 +117,17 @@ pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
     }
 }
 
+/// Whether a predicate holds wherever `test` does not, as `not(test)` does.
+pub(crate) fn holds_without_test(predicate: &TokenStream) -> bool {
+    let Ok(Predicate::Meta(meta)) = syn::parse2(predicate.clone()) else {
+        return false;
+    };
+    match meta.as_ref() {
+        Meta::List(list) => list.path.is_ident("not") && needs_test(&list.tokens),
+        Meta::Path(_) | Meta::NameValue(_) => false,
+    }
+}
+
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
 /// predicate, or an `any(…)` of nothing else. `not(test)` is not.
 pub(crate) fn test_only(meta: &Meta) -> bool {
@@ -151,12 +162,18 @@ pub(crate) fn test_only(meta: &Meta) -> bool {
 
 /// Whether the attributes put an item under `#[cfg(test)]`.
 pub(crate) fn is_cfg_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        attr.path().is_ident("cfg")
-            && attr
-                .parse_args::<Meta>()
-                .is_ok_and(|predicate| test_only(&predicate))
-    })
+    attrs.iter().any(|attr| gates_to_test(&attr.meta))
+}
+
+/// Whether an attribute is a `cfg` that holds only when `test` does.
+pub(crate) fn gates_to_test(meta: &Meta) -> bool {
+    let Meta::List(list) = meta else {
+        return false;
+    };
+    list.path.is_ident("cfg")
+        && list
+            .parse_args::<Meta>()
+            .is_ok_and(|predicate| test_only(&predicate))
 }
 
 /// Whether `#[macro_export]` puts a `macro_rules!` at the root of its crate.

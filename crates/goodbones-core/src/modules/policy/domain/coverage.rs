@@ -400,6 +400,22 @@ pub fn vacant_graph_rules_of(graph: &CompiledGraph, files: &[String]) -> Vec<Sna
             selects(&rule.within, &rule.within_not),
         )
     });
+    // Where the rule selects no file at all, that is what is said.
+    let knows_targets = |file: &str| {
+        let mut scopes = graph.target_scopes.iter();
+        scopes
+            .find(|one| one.files.test(file))
+            .is_some_and(|one| one.knows_targets)
+    };
+    let targets = graph.orphans.iter().filter(|rule| rule.build_targets);
+    let targets = targets.map(|rule| {
+        let mut selected = files
+            .iter()
+            .filter(|file| any_matches(&rule.within, file) && !any_matches(&rule.within_not, file))
+            .peekable();
+        let known = selected.peek().is_none() || selected.any(|file| knows_targets(file));
+        ("graph.orphans.buildTargets", &rule.name, known)
+    });
     let reach = graph.reach.iter().flat_map(|rule| {
         [
             (
@@ -416,6 +432,7 @@ pub fn vacant_graph_rules_of(graph: &CompiledGraph, files: &[String]) -> Vec<Sna
     });
     cycles
         .chain(orphans)
+        .chain(targets)
         .chain(reach)
         .filter(|(_, _, selects)| !selects)
         .map(|(key, name, _)| SnapshotVacancy {

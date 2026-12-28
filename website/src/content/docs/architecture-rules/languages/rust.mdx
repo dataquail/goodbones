@@ -162,7 +162,7 @@ rule judges it:
 - the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
   `safe fn` in an `extern` block. Its keywords and attributes are read;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
-  a `surface` rule with `tests: true` does judge the names, keywords, attributes and predicates there; its imports stay unread. A test module
+  a `surface` rule with `tests: true` does judge the names, keywords, attributes, predicates and modules there; its imports stay unread. A test module
   in a file of its own is read: its path tells it apart. A macro in it that cannot be read is a limit too;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that
@@ -176,7 +176,8 @@ that a later Rust adds, a path that begins with it is not read, or is taken for 
 `use` itself is judged.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
-folders gives it.
+folders gives it. To refuse one, write an
+[`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).
 
 `#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
 refuses them.

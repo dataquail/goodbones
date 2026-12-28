@@ -51,6 +51,12 @@ pub trait ModuleResolver {
         Err("this resolver answers for no target but one an import names".to_owned())
     }
 
+    /// Whether a build starts at the file, as the language's own manifest says it: nothing has to
+    /// import one. The file does not have to exist.
+    fn is_build_target(&self, _file: &str) -> bool {
+        false
+    }
+
     /// Why no import from `from_file` can ever have this package or builtin for its target, whatever
     /// is installed: it is spelled as no target is. One that nothing depends on is no such name, since
     /// a rule may be there to keep it out.

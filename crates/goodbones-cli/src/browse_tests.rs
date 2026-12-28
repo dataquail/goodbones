@@ -655,6 +655,39 @@ fn a_crate_outside_the_roots_redraws() {
     feed.hears("rust/crates/c/Cargo.toml");
 }
 
+/// The targets of a package decide what an orphans rule says of its files, and its `Cargo.toml` may
+/// lie above the roots.
+#[test]
+fn a_cargo_toml_that_names_another_target_redraws() {
+    let dir = tempfile::tempdir().unwrap();
+    let rules = json!({
+        "resolve": { "scopes": [{ "files": "", "language": "rust" }] },
+        "graph": { "orphans": [{ "name": "declared", "message": "m", "within": "a/**", "buildTargets": true }] },
+        "tree": { "a/": { "layout": "open", "children": {} } },
+    });
+    let package = "[package]\nname = \"a\"\nedition = \"2024\"\n";
+    for (file, text) in [
+        ("architecture.json", rules.to_string().as_str()),
+        ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+        ("a/Cargo.toml", package),
+        ("a/src/lib.rs", ""),
+        ("a/src/x.rs", "fn main() {}\n"),
+    ] {
+        write(dir.path(), file, text);
+    }
+    let serving = Serving::rooted(dir, "a/src", &["--no-nudge"]);
+    let is_reported = || {
+        let atlas = serving.document("atlas").to_string();
+        atlas.contains("graph|declared|a/src/x.rs|")
+    };
+    assert!(is_reported());
+    let mut feed = serving.feed();
+    let bin = "[[bin]]\nname = \"x\"\npath = \"src/x.rs\"\n";
+    serving.write("a/Cargo.toml", &format!("{package}{bin}"));
+    feed.hears("a/Cargo.toml");
+    assert!(!is_reported());
+}
+
 /// An import leads to a file of any extension, under a root or beside it, by a path or an alias.
 #[test]
 fn a_file_an_import_may_lead_to_redraws_as_it_comes_and_goes() {

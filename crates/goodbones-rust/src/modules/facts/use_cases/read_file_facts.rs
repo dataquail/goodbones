@@ -40,7 +40,9 @@ use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
     name_of,
 };
-use crate::words::{Applies, MatchesBody, async_among, attributes_among, expansions, unsafe_among};
+use crate::words::{
+    Applies, MatchesBody, Modules, async_among, attributes_among, expansions, unsafe_among,
+};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1405,8 +1407,15 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Each attribute among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
-    fn attribute_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+    /// Each attribute and each `mod` among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
+    fn written_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        self.written_attributes(tokens);
+        let mut modules = Modules::default();
+        modules.among(tokens, false);
+        self.modules(modules);
+    }
+
+    fn written_attributes(&mut self, tokens: &proc_macro2::TokenStream) {
         let mut found = Vec::new();
         attributes_among(tokens, &mut found);
         for (kind, applies) in found {
@@ -1414,12 +1423,37 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The keyword and the attributes of a `mod`.
+    fn modules(&mut self, modules: Modules) {
+        for one in modules.found {
+            let subject = MemberSubject::Modules;
+            self.word(
+                subject,
+                &one.name,
+                Some(one.kind),
+                one.test,
+                one.span.start(),
+            );
+        }
+    }
+
+    /// The keyword and the attributes of a `mod`, and the module it declares.
     fn module_words(&mut self, module: &syn::ItemMod) {
         for attr in &module.attrs {
             self.visit_attribute(attr);
         }
         self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
+        let kind = match module.content {
+            None => SiteKind::File,
+            Some(_) => SiteKind::Inline,
+        };
+        let (subject, span) = (MemberSubject::Modules, module.ident.span());
+        self.word(
+            subject,
+            &name_of(&module.ident),
+            Some(kind),
+            false,
+            span.start(),
+        );
     }
 
     /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
@@ -1427,7 +1461,10 @@ impl Reader<'_, '_> {
     fn site(&mut self, site: Site, start: proc_macro2::LineColumn) {
         let position = self.lines.position(start);
         let is_a_word = match site.subject {
-            MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => true,
+            MemberSubject::Keywords
+            | MemberSubject::Attributes
+            | MemberSubject::Cfg
+            | MemberSubject::Modules => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {
@@ -1687,7 +1724,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
             for body in expansions(&item.mac.tokens) {
-                self.attribute_tokens(&body);
+                self.written_tokens(&body);
             }
             self.predicates(cfgs::in_rules(&item.mac.tokens));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
@@ -2027,7 +2064,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.limit(VERBATIM.to_owned(), position);
         let read = |me: &mut Self| {
             me.unsafe_tokens(tokens, None);
-            me.attribute_tokens(tokens);
+            me.written_tokens(tokens);
             me.predicates(cfgs::in_code(tokens));
             let mut found = Vec::new();
             async_among(tokens, &mut found);
@@ -2133,7 +2170,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     position,
                 ),
             }
-            self.attribute_tokens(&mac.tokens);
+            self.written_tokens(&mac.tokens);
             return;
         }
         let around = std::mem::replace(&mut self.in_macro, true);
@@ -2151,7 +2188,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.visit_expr(guard);
             }
         } else {
-            self.attribute_tokens(&mac.tokens);
+            if name == "cfg_select" && is_of_std {
+                self.written_attributes(&mac.tokens);
+                let mut modules = Modules::default();
+                modules.selected(&mac.tokens, false);
+                self.modules(modules);
+            } else {
+                self.written_tokens(&mac.tokens);
+            }
             self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"

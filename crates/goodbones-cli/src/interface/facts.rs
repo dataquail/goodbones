@@ -68,12 +68,16 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
         MemberSubject::Keywords,
         MemberSubject::Attributes,
         MemberSubject::Cfg,
+        MemberSubject::Modules,
     ] {
         out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
     }
     let is_name = |one: &&Site| match one.subject {
         MemberSubject::Members | MemberSubject::Calls => true,
-        MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => false,
+        MemberSubject::Keywords
+        | MemberSubject::Attributes
+        | MemberSubject::Cfg
+        | MemberSubject::Modules => false,
     };
     out.extend(list("in test code", &is_name, &|one| {
         let holder = one

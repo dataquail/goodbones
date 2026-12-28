@@ -790,6 +790,98 @@ fn every_target_among_the_tokens_is_read_once() {
     }
 }
 
+const MODULES: &[(&str, &[&str])] = &[
+    ("mod a;", &["a file"]),
+    ("pub(crate) mod a {}", &["a inline"]),
+    ("mod r#type;", &["type file"]),
+    (
+        "mod a { mod b; mod c {} }",
+        &["a inline", "b file", "c inline"],
+    ),
+    ("fn f() { mod a {} }", &["a inline"]),
+    ("#[path = \"x.rs\"] mod a;", &["a file"]),
+    ("#[cfg(unix)] mod a;", &["a file"]),
+    ("#[cfg(not(test))] mod a;", &["a file"]),
+    ("#[cfg(test)] mod a;", &["a file test"]),
+    (
+        "#[cfg(test)] mod a { mod b; mod c { mod d; } }",
+        &[
+            "a inline test",
+            "b file test",
+            "c inline test",
+            "d file test",
+        ],
+    ),
+    // A whole file under test is told apart by its path, and read as any other.
+    ("#![cfg(test)] mod a;", &["a file"]),
+    // So is one among the tokens of a macro, but in what a macro matches.
+    ("macro_rules! m { () => { mod a; } }", &["a file"]),
+    ("macro_rules! m { (mod b;) => { mod a {} } }", &["a inline"]),
+    ("macro_rules! m { ($a:ident) => { mod $a {} } }", &[]),
+    (
+        "macro_rules! m { ($b:tt) => { #[cfg(test)] mod a $b mod c $b } }",
+        &["a inline test", "c inline"],
+    ),
+    ("m! { #[b(mod a {})] struct S; }", &[]),
+    // One that a macro of its own takes for an arm says nothing of test.
+    ("m! { test => { mod a {} } }", &["a inline"]),
+    (
+        "m! { cfg_select! { test => { mod a; } } mod b; }",
+        &["a file test", "b file"],
+    ),
+    (
+        "cfg_select! { not(test) => {} _ => { mod a; } }",
+        &["a file test"],
+    ),
+    (
+        "cfg_select! { not(any(test, unix)) => {} _ => { mod a; } }",
+        &["a file"],
+    ),
+    (
+        "cfg_select! { unix => f(1, 2), test => { mod a; } }",
+        &["a file test"],
+    ),
+    (
+        "m! { mod a { #![b] #![cfg(test)] mod c; } mod d { mod e; #[cfg(test)] fn f() {} } }",
+        &["a inline test", "c file test", "d inline", "e file"],
+    ),
+    (
+        "m! { mod a; pub mod r#type { mod b {} } }",
+        &["a file", "type inline", "b inline"],
+    ),
+    (
+        "m! { macro_rules! n { (mod b;) => { mod a; } } }",
+        &["a file"],
+    ),
+    ("m! { mod a = 1; r#mod b; }", &[]),
+    ("fn f() { m!({ mod a {} }); }", &["a inline"]),
+    (
+        "m! { #[cfg(test)] mod a; mod b; }",
+        &["a file test", "b file"],
+    ),
+    (
+        "m! { #[cfg(test)] pub(crate) mod a { mod b; } mod c; }",
+        &["a inline test", "b file test", "c file"],
+    ),
+    ("m! { #[cfg(unix)] mod a; }", &["a file"]),
+    (
+        "cfg_if! { if #[cfg(test)] { mod a; } else { mod b; } }",
+        &["a file test", "b file"],
+    ),
+    (
+        "cfg_select! { test => { mod a; } unix => { mod b; }, all(test, unix) => { mod c; } _ => { mod d; } }",
+        &["a file test", "b file", "c file test", "d file"],
+    ),
+    ("#[cfg(test)] m! { mod a; }", &["a file test"]),
+];
+
+#[test]
+fn a_mod_is_a_module_in_a_file_or_inline() {
+    for (text, expected) in MODULES {
+        assert_eq!(words(text, MemberSubject::Modules), *expected, "{text}");
+    }
+}
+
 #[test]
 fn an_arm_that_is_no_expression_is_a_limit() {
     let limits = |text: &str| -> usize {

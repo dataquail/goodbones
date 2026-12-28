@@ -196,6 +196,10 @@ impl RustModuleResolver {
 }
 
 impl ModuleResolver for RustModuleResolver {
+    fn is_build_target(&self, file: &str) -> bool {
+        self.index.is_target_root(file)
+    }
+
     fn unparsed(&self) -> Vec<String> {
         self.index.unparsed.clone()
     }

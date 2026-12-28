@@ -218,7 +218,10 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
     let of = match rule.subject {
         MemberSubject::Members => NameOf::Member,
         MemberSubject::Calls => NameOf::Call,
-        MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => {
+        MemberSubject::Keywords
+        | MemberSubject::Attributes
+        | MemberSubject::Cfg
+        | MemberSubject::Modules => {
             return Vec::new();
         }
     };

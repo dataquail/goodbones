@@ -14,7 +14,7 @@ use crate::modules::policy::domain::evaluate::exports::evaluate_selected_binding
 use crate::modules::policy::domain::evaluate::imports::evaluate_resolved_edge;
 use crate::modules::policy::domain::exports::{CompiledExportRule, export_rules_selecting};
 use crate::modules::policy::domain::graph::{
-    CompiledGraph, evaluate_cycles, evaluate_orphans, evaluate_reach, graph_of,
+    CompiledGraph, evaluate_cycles, evaluate_orphans, evaluate_reach, graph_of, targets_among,
 };
 use crate::modules::policy::domain::imports::{CompiledImportRule, reports, rules_selecting};
 use crate::modules::policy::domain::patterns::{Pattern, any_matches, is_excepted, matches_any};
@@ -168,9 +168,14 @@ fn asked_of(rules: &CompiledGraph, shape: &GraphExpectation) -> Vec<String> {
 }
 
 /// A shape, as a graph rule's own probe is judged, but for the orphans: only the files listed
-/// are asked about, since a small graph's first file is imported by nothing.
-pub fn judge_graph(rules: &CompiledGraph, shape: &GraphExpectation) -> Judgement {
-    let graph = graph_of(&GraphProbe {
+/// are asked about, since a small graph's first file is imported by nothing. A build starts at the
+/// files it starts at in the repository.
+pub fn judge_graph(
+    rules: &CompiledGraph,
+    shape: &GraphExpectation,
+    resolver: &dyn ModuleResolver,
+) -> Judgement {
+    let mut graph = graph_of(&GraphProbe {
         edges: shape
             .edges
             .iter()
@@ -178,6 +183,7 @@ pub fn judge_graph(rules: &CompiledGraph, shape: &GraphExpectation) -> Judgement
             .collect(),
         files: Some(shape.files.clone()),
     });
+    graph.build_targets = targets_among(&graph.files, resolver);
     let listed: BTreeSet<&String> = shape.files.iter().collect();
     let cycles = rules
         .cycles

@@ -380,7 +380,10 @@ pub struct GraphOrphansSpec {
     pub within: Globs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within_not: Option<Globs>,
-    pub entry: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_targets: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -597,16 +600,25 @@ const SITE_KINDS: &[&str] = &[
     "inner",
     "outer",
     "predicate",
+    "file",
+    "inline",
 ];
 
 /// Every [`MemberSubject`].
-const SUBJECTS: &[&str] = &["members", "calls", "keywords", "attributes", "cfg"];
+const SUBJECTS: &[&str] = &[
+    "members",
+    "calls",
+    "keywords",
+    "attributes",
+    "cfg",
+    "modules",
+];
 
 const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
 what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by \
 its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` \
-names, such as `target_os` or `feature`, through `not`, `all` and `any`. Refused for a language that does \
-not have it: Rust alone has the last three.";
+names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each \
+module that a file declares. Refused for a language that does not have it: Rust alone has the last four.";
 
 /// Every [`ItemKind`].
 const ITEM_KINDS: &[&str] = &[
@@ -636,8 +648,16 @@ const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `mem
 `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
 `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
 `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a \
-`target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. Refused for a language that does not tell them \
-apart.";
+`target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. \
+`modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). Refused for a language that does not tell \
+them apart.";
+
+const ABOUT_ENTRY: &str = "The files that nothing has to import. An orphans rule states this, \
+`buildTargets`, or both.";
+
+const ABOUT_BUILD_TARGETS: &str = "`true`: a file that a build starts at is an entry, whatever it is \
+called. Under a Rust scope that is the root of each target of a package: its library, binaries, tests, \
+examples, benches and build script, as `Cargo.toml` has them. No other pack knows its targets.";
 
 const ABOUT_TESTS: &str = "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed \
 over.";
@@ -1012,7 +1032,11 @@ pub fn manifest_schema() -> Schema {
         required("message", Schema::String),
         required("within", globs()),
         optional("withinNot", globs()),
-        required("entry", globs()),
+        optional("entry", described(ABOUT_ENTRY, globs())),
+        optional(
+            "buildTargets",
+            described(ABOUT_BUILD_TARGETS, Schema::Boolean),
+        ),
     ]);
     let reach = Schema::Struct(vec![
         required("name", Schema::String),

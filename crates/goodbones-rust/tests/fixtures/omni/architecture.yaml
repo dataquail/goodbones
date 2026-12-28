@@ -54,6 +54,11 @@ defs:
     tests: true
     except: "crates/platform-worker/**"
 
+  # A rule that denies files sees the file an inline module is in, and not the module. What a rule names
+  # as a file may therefore not be one: these are the names in each `deny` and each `files`, and of each
+  # node with a `deny` of its own. One that only an `except` names is left out: an inline one is not excepted.
+  a-tier-is-a-file: &a-tier-is-a-file "`{name}` is a file of its own, so that the rules on its path hold."
+
   # omni's `roots-only` for a command or event handler: the crate roots it may name.
   handler-imports:
     message: "[handler-imports] A handler names its own domain, the kernel, cqrs, the unit of work, its own crate and plain value crates (std, time, uuid, base64, tracing)."
@@ -65,6 +70,13 @@ defs:
       - "crates/kernel/**"
       - "vendor/omni-cqrs/**"
       - "vendor/omni-unit-of-work/**"
+
+graph:
+  orphans:
+    - name: declared-modules
+      message: "No `mod` declares this file and no target starts at it, so nothing compiles it."
+      within: "crates/modules/*/*/src/**"
+      buildTargets: true
 
 tree:
   "crates/":
@@ -170,18 +182,71 @@ tree:
                   - "application/src/event_handlers/{concept}/handler.rs"
                 subject: attributes
                 allow: ["tracing::instrument", doc, cfg, allow, expect]
+              - id: a-tier-is-a-file
+                message: *a-tier-is-a-file
+                files: "*/src/**"
+                except: *test-files
+                subject: modules
+                kinds: [inline]
+                match:
+                  - root_ops
+                  - "*_entity_ops"
+                  - "*_aggregate_ops"
+                  - "*_value_object_ops"
+                  - commands
+                  - command
+                  - queries
+                  - event_handlers
+                  - sagas
+                  - policies
+                  - ports
+                  - repositories
+                  - clients
+                  - client_live
+                  - client_fake
+                  - acl
+                  - id
+                  - errors
+                  - events
+                  - endpoint_groups
+                  - platform
+                  - handler
+                  - endpoint
+                  - "*_repository"
+                  - "*_client"
+                  - "*_acl"
+                  - "*_util"
+                  - http
+                  - cli
+              - id: a-tier-is-a-file
+                message: *a-tier-is-a-file
+                files: "**/handler.rs"
+                subject: modules
+                kinds: [inline]
+              - id: test-modules-are-cfg-test
+                message: "`mod {name};` is a test module: put `#[cfg(test)]` on it."
+                files: "*/src/**"
+                subject: modules
+                kinds: [file]
+                match: "*_test"
             imports:
               unrestricted: true
               message: "[uses] A module's source may name what its tier's rules allow."
               deny:
                 - match: "crates/modules/{module}/domain/src/*/root_ops.rs"
-                  except:
+                  except: &may-change-a-root
                     - "crates/modules/*/domain/src/**"
                     - "crates/modules/*/application/src/commands/*/handler.rs"
                     - "crates/modules/*/infrastructure/src/repositories/*/repository_fake.rs"
                     - *test-files
                   id: root-ops-only-from-command-handlers
-                  message: "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
+                  message: &root-ops "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
+                # By its name too, which a `pub use inner as root_ops;` gives to what is in another file.
+                - match: "crates/modules/{module}/domain/src/**"
+                  symbols: ["**::root_ops"]
+                  except: *may-change-a-root
+                  id: root-ops-only-from-command-handlers
+                  message: *root-ops
                 - match:
                     # `/**/` needs a folder between, so a file directly in `src/` has a pattern of its own (#299).
                     - "crates/modules/{module}/domain/src/*_entity_ops.rs"
@@ -192,7 +257,12 @@ tree:
                     - "crates/modules/{module}/domain/src/**/*_value_object_ops.rs"
                   except: ["crates/modules/*/domain/src/**", *test-files]
                   id: constituent-ops-are-domain-private
-                  message: "A constituent's ops are the domain's own; outside it, go through the root."
+                  message: &constituent-ops "A constituent's ops are the domain's own; outside it, go through the root."
+                - match: "crates/modules/{module}/domain/src/**"
+                  symbols: ["**::*_entity_ops", "**::*_aggregate_ops", "**::*_value_object_ops"]
+                  except: ["crates/modules/*/domain/src/**", *test-files]
+                  id: constituent-ops-are-domain-private
+                  message: *constituent-ops
                 - match:
                     - "crates/platform-infra/src/*_live.rs"
                     - "crates/platform-infra/src/**/*_live.rs"
@@ -881,6 +951,13 @@ tree:
 
   "crates/kernel/":
     layout: open
+    members:
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        except: *test-files
+        subject: modules
+        kinds: [inline]
+        match: [ddd, ids, ports, testing]
     children:
       "src/":
         layout: open
@@ -916,6 +993,24 @@ tree:
 
   "crates/platform-infra/":
     layout: open
+    members:
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        except: *test-files
+        subject: modules
+        kinds: [inline]
+        match:
+          - "*_live"
+          - auth
+          - config
+          - cqrs_runtime
+          - daily_capped_mailer
+          - database
+          - email
+          - events
+          - http
+          - observability
+          - runtime
     children:
       "src/":
         layout: open

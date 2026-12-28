@@ -49,10 +49,12 @@ impl Form {
         }
     }
 
-    /// The kind of a keyword, an attribute or a predicate is where it stands, and its name is a word in all of them.
+    /// The kind of a keyword, an attribute, a predicate or a module is where it stands, and says nothing of its name.
     fn of_site(subject: MemberSubject, kind: SiteKind) -> Self {
         match subject {
-            MemberSubject::Keywords | MemberSubject::Cfg => return Self::Word,
+            MemberSubject::Keywords | MemberSubject::Cfg | MemberSubject::Modules => {
+                return Self::Word;
+            }
             MemberSubject::Attributes => return Self::Path,
             MemberSubject::Members | MemberSubject::Calls => {}
         }
@@ -71,7 +73,9 @@ impl Form {
             | SiteKind::Attribute
             | SiteKind::Inner
             | SiteKind::Outer
-            | SiteKind::Predicate => Self::Word,
+            | SiteKind::Predicate
+            | SiteKind::File
+            | SiteKind::Inline => Self::Word,
             SiteKind::Macro => Self::Macro,
         }
     }

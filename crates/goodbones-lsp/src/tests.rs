@@ -1434,6 +1434,51 @@ fn a_keyword_and_an_attribute_are_shown_where_they_are_written() {
 }
 
 #[test]
+fn a_denied_name_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\\\\.rs$\", language: rust }, { files: \"\\\\.ts$\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  \"rs/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: io, message: No., builtin: [std], symbols: [\"fs::**\", \"time::Instant::now\"] }\n\
+         \x20 \"ts/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: node, message: No., builtin: [\"node:fs\"], symbols: [readFile] }\n",
+    );
+    write(&root, "tsconfig.json", "{}");
+    write(
+        &root,
+        "Cargo.toml",
+        "[package]\nname = \"a\"\n[lib]\npath = \"rs/lib.rs\"\n",
+    );
+    write(
+        &root,
+        "rs/lib.rs",
+        "use std::{fmt, time};\nfn f() {\n    time::Instant::now();\n    std::fs::read(\"\");\n}\n",
+    );
+    write(
+        &root,
+        "ts/a.ts",
+        "import { writeFile, readFile } from \"node:fs\";\nimport \"node:fs\";\n",
+    );
+    let expected = expected(&root, &owned(&["rs", "ts"]));
+    assert_eq!(expected.len(), 4, "{expected:?}");
+    serve(&root, &["rs", "ts"], |client| {
+        assert_eq!(client.published(), expected);
+        let starts = |file: &str| {
+            let shown = client.at(&root, file);
+            let starts = shown.iter().map(|one| one.range.start);
+            let mut starts: Vec<(u32, u32)> = starts.map(|one| (one.line, one.character)).collect();
+            starts.sort_unstable();
+            starts
+        };
+        assert_eq!(starts("rs/lib.rs"), [(2, 4), (3, 4)]);
+        assert_eq!(starts("ts/a.ts"), [(0, 20), (1, 0)]);
+    });
+}
+
+#[test]
 fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);

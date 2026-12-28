@@ -146,7 +146,7 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             format!(
                 "        {} {}",
                 pad_end(binding.kind.as_str(), 9),
-                binding.symbol
+                binding.whole_path()
             )
         }));
     }

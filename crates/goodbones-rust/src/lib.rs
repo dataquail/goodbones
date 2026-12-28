@@ -280,6 +280,7 @@ const VOCABULARY: Vocabulary = Vocabulary {
         (DeclarationKind::Other, HELD),
     ],
     items: items::ITEMS,
+    paths: true,
 };
 
 impl RustLanguage<'_> {

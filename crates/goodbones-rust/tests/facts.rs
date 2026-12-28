@@ -3,10 +3,10 @@
 #![forbid(unsafe_code)]
 
 use goodbones_core::kernel::facts::{
-    BindingKind, DeclarationKind, MemberSubject, SiteKind, SourceFacts,
+    Binding, BindingKind, DeclarationKind, MemberSubject, SiteKind, SourceFacts,
 };
 use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::ports::{DependencyKind, Language, ResolveScope};
+use goodbones_core::ports::{DependencyKind, Language, ResolveScope, StatedTarget};
 use goodbones_core::testing::FileSystemFake;
 use goodbones_rust::rust_language;
 
@@ -46,7 +46,7 @@ fn workspace() -> FileSystemFake {
             ("crates/app/Cargo.toml", APP),
             (
                 "crates/app/src/lib.rs",
-                "pub mod queries;\npub mod util;\n#[path = \"elsewhere.rs\"] mod moved;\n",
+                "pub mod queries;\npub mod util;\npub mod inline { pub struct Thing; }\n#[path = \"elsewhere.rs\"] mod moved;\n",
             ),
             ("crates/app/src/util.rs", "pub struct Ledger;\n"),
             ("crates/app/src/queries.rs", "pub mod list;\n"),
@@ -624,6 +624,106 @@ fn test_code_gives_its_names_apart_and_no_edge() {
     assert!(!edges(&facts).contains(&"q.rs".to_owned()));
 }
 
+/// Each name pulled from a foreign crate or a builtin, by its whole path.
+fn pulled(text: &str) -> Vec<String> {
+    let facts = read(text);
+    let named = |specifier: &str| {
+        let pulled = facts.pulled(specifier);
+        let paths = pulled.bindings.iter().map(Binding::whole_path);
+        let paths = paths.map(|path| format!("{specifier}#{path}"));
+        paths.collect::<Vec<_>>()
+    };
+    let mut out: Vec<String> = Vec::new();
+    for specifier in &facts.specifiers {
+        for one in named(specifier) {
+            if !out.contains(&one) {
+                out.push(one);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_name_from_a_foreign_crate_has_its_whole_path() {
+    for (text, expected) in [
+        ("use std::fs;", vec!["std#fs"]),
+        ("use std::fs::read as r;", vec!["std#fs::read"]),
+        ("use std::io::{self, Read};", vec!["std#io", "std#io::Read"]),
+        ("use std::fs::*;", vec![r"std#fs::\*"]),
+        ("use std::*;", vec![r"std#\*"]),
+        ("use std as s;", vec!["std#*"]),
+        (
+            "use serde::de as d;\nfn f() { d::value::Error::new(); }",
+            vec!["serde#de", "serde#de::value::Error::new"],
+        ),
+    ] {
+        assert_eq!(pulled(text), expected, "{text}");
+    }
+}
+
+/// The modules of `std` are in no file of the repository, and it is known which names are ones.
+#[test]
+fn a_module_of_std_in_scope_is_what_a_path_begins_with() {
+    for (text, expected) in [
+        (
+            "use std::time;\nfn f() { time::Instant::now(); }",
+            vec!["std#time", "std#time::Instant::now"],
+        ),
+        (
+            "use std::os::unix::fs;\nfn f() { fs::symlink(); }",
+            vec!["std#os::unix::fs", "std#os::unix::fs::symlink"],
+        ),
+    ] {
+        assert_eq!(pulled(text), expected, "{text}");
+    }
+}
+
+/// A name is refused for its form alone, or for what the repository's own `Cargo.toml` files say,
+/// and never because nothing depends on the package.
+#[test]
+fn a_package_that_no_import_can_name_is_misnamed() {
+    let fs = FileSystemFake::new(
+        Vec::<String>::new(),
+        &[
+            ("Cargo.toml", ROOT),
+            (
+                "crates/one/Cargo.toml",
+                "[package]\nname = \"one\"\n[dependencies]\nrand = { package = \"rand_core\", version = \"1\" }\nold = { package = \"tokio-util\", version = \"1\" }\n",
+            ),
+            ("crates/one/src/lib.rs", ""),
+            (
+                "crates/two/Cargo.toml",
+                "[package]\nname = \"two\"\n[dependencies]\nrand = \"1\"\n",
+            ),
+            ("crates/two/src/lib.rs", ""),
+        ],
+    );
+    let language = rust_language(&fs);
+    let everywhere = scope(JsRegex::new("").unwrap());
+    let resolver = language.make_resolver("", &everywhere).unwrap();
+    let misnamed = |package| {
+        let named = StatedTarget::External {
+            package,
+            path: None,
+        };
+        resolver.misnamed("crates/one/src/lib.rs", named)
+    };
+    for package in ["rand", "rand_core", "tokio-util", "nothing-takes-it"] {
+        assert_eq!(misnamed(package), None, "{package}");
+    }
+    for (package, why) in [
+        ("tokio_util", "is `tokio-util`"),
+        ("old", "is `tokio-util`"),
+        ("two", "Write `match: crates/two/src/lib.rs`"),
+        ("std", "comes with the compiler"),
+        ("a*", "is not a package's name"),
+    ] {
+        let said = misnamed(package).unwrap_or_default();
+        assert!(said.contains(why), "{package}: {said}");
+    }
+}
+
 #[test]
 fn a_macro_in_test_code_that_is_not_read_is_the_limit_it_is_elsewhere() {
     let body = "fn k() { tokio::select! { x = secret() => {}, } include!(\"q.rs\"); }\nmacro_rules! m { () => { secret() } }\n";
@@ -653,4 +753,212 @@ fn an_item_that_the_parser_keeps_as_written_may_be_in_test_code() {
         .map(|one| (one.item.as_str(), one.test))
         .collect();
     assert_eq!(items, [("other", true), ("other", false)]);
+}
+
+/// What a file of its own crate pulls and cannot say, where the index has read that very text.
+fn pulled_on_disk(text: &str) -> (Vec<String>, Vec<String>) {
+    pulled_beside(text, text)
+}
+
+/// The same, where the root holds `root` and the text is read as a file that nothing declares.
+fn pulled_undeclared(text: &str) -> (Vec<String>, Vec<String>) {
+    pulled_beside("feat! { mod o; }", text)
+}
+
+fn pulled_beside(root: &str, text: &str) -> (Vec<String>, Vec<String>) {
+    let file = if root == text {
+        "src/lib.rs"
+    } else {
+        "src/o.rs"
+    };
+    let fs = FileSystemFake::new(
+        Vec::<String>::new(),
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"one\"\n[dependencies]\nserde = \"1\"\ntokio = \"1\"\n",
+            ),
+            ("src/lib.rs", root),
+            ("src/o.rs", text),
+            ("src/zz/child.rs", "pub struct Leaf;\n"),
+        ],
+    );
+    let facts = facts_of(&fs, file, text);
+    let mut out = Vec::new();
+    for specifier in &facts.specifiers {
+        for binding in facts.pulled(specifier).bindings {
+            out.push(format!("{specifier}#{}", binding.whole_path()));
+        }
+    }
+    (out, reasons(&facts))
+}
+
+#[test]
+fn a_path_into_the_file_itself_is_what_the_use_it_lands_on_names() {
+    for (text, expected) in [
+        (
+            "use serde::de as d;\nmod zz { use super::*; fn a() { d::X::new(); } }",
+            vec!["serde#de", "serde#de::X::new"],
+        ),
+        (
+            "use serde::de as d;\nmod zz { use super::d as e; fn a() { e::X::new(); } }",
+            vec!["serde#de", "serde#de", "serde#de::X::new"],
+        ),
+        // A `use` that is written under a `cfg` is one of several.
+        (
+            "#[cfg(a)]\nuse serde::de as d;\n#[cfg(b)]\nuse tokio::io as d;\nfn a() { self::d::x(); }",
+            vec!["serde#de", "serde#de::x", "tokio#io", "tokio#io::x"],
+        ),
+        // Into the file of a module that is declared in one written here.
+        (
+            "mod zz { pub mod child; }\nfn a() { zz::child::Leaf::new(); }",
+            vec!["crate::zz::child#*", "crate::zz::child#Leaf::new"],
+        ),
+        // What is declared here is of no other file.
+        (
+            "struct T;\nmod zz { use super::*; pub struct U; fn a() { T::new(); super::T::new(); } }\nfn b() { zz::U::new(); }",
+            vec![],
+        ),
+        // Two that name each other name nothing.
+        (
+            "use self::b as a;\nuse self::a as b;\nfn f() { self::a::c(); }",
+            vec![],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+/// A module that a macro may write is in no tree, and the file says all that it says in one.
+#[test]
+fn a_file_that_no_declaration_reaches_is_followed_through_its_own_uses() {
+    for (text, expected) in [
+        (
+            "mod drop;\npub use std::mem::drop;\nfn f() { self::drop::Q::n(); }",
+            vec!["std#mem::drop"],
+        ),
+        (
+            "mod time { pub use std::time::Instant; pub fn time() {} }\npub use self::time::time;\nfn f() { self::time::Instant::now(); }",
+            vec!["std#time::Instant", "std#time::Instant::now"],
+        ),
+        (
+            "pub use std::time as t;\nmod zz { use super::*; fn f() { t::Instant::now(); mod yy { use super::super::*; fn g() { t::a(); } } } }",
+            vec!["std#time", "std#time::Instant::now", "std#time::a"],
+        ),
+    ] {
+        let (edges, limits) = pulled_undeclared(text);
+        assert_eq!(edges, expected, "{text}");
+        let (own, rest): (Vec<_>, Vec<_>) = limits
+            .into_iter()
+            .partition(|one| one.contains("one that a macro writes is not seen"));
+        assert_eq!(own.len(), 1);
+        assert!(
+            rest.iter().all(|one| one.contains("`mod drop;`")),
+            "{rest:?}"
+        );
+    }
+    let (edges, limits) = pulled_undeclared(
+        "mod time;\npub use self::time::time;\nfn f() { time(); time::Q::n(); self::time::Q::n(); }",
+    );
+    assert_eq!(edges, Vec::<String>::new());
+    assert!(
+        !limits.iter().any(|one| one.contains("too many")),
+        "{limits:?}"
+    );
+}
+
+/// A module and a value of one name are two names, unless a `cfg` picks between them.
+#[test]
+fn a_module_leaves_the_use_beside_it_the_name_of_a_value() {
+    for (text, expected) in [
+        (
+            "mod now { pub struct Q; }\npub use std::mem::drop as now;\nfn f() { now::Q::n(); self::now::Q::n(); }",
+            vec!["std#mem::drop"],
+        ),
+        (
+            "#[cfg(a)]\nmod t { pub struct Instant; }\n#[cfg(b)]\nuse std::time as t;\nfn f() { self::t::Instant::now(); }",
+            vec!["std#time", "std#time::Instant::now"],
+        ),
+        (
+            "mod o {\n#[cfg(a)]\npub mod t { pub mod u {} }\n#[cfg(b)]\npub use std::time as t;\n}\nfn f() { o::t::u::now(); }",
+            vec!["std#time", "std#time::u::now"],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+#[test]
+fn a_module_written_in_a_body_is_followed_and_hides_no_other() {
+    let now = "std#time::Instant::now";
+    let whole = "std#time::Instant";
+    for (text, expected) in [
+        (
+            "fn f() { mod m { pub use std::time::Instant as I; } m::I::now(); }",
+            vec![whole, now],
+        ),
+        (
+            "fn f() { mod m { pub use std::time as t; } use m::*; t::Instant::now(); }",
+            vec!["std#time", now],
+        ),
+        (
+            "mod m { pub use std::time::Instant as I; }\nfn f() { mod m { pub struct I; } m::I::now(); }",
+            vec![whole],
+        ),
+        (
+            "mod m { pub use std::time::Instant as I; }\nfn f() { mod m { pub struct I; } self::m::I::now(); }",
+            vec![whole, now],
+        ),
+        (
+            "mod m { pub struct I; }\nfn f() { mod m { pub use std::time::Instant as I; } }\nfn g() { m::I::now(); }",
+            vec![whole],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+#[test]
+fn what_leads_to_one_crate_or_to_no_name_is_no_limit() {
+    for text in [
+        "extern crate alloc;\nmod m { use super::*; fn f() { alloc::vec::Vec::new(); } }",
+        "use serde;\nmod m { use super::*; fn f() { serde::a::b(); } }",
+        "pub use std;\nmod m { use super::*; mod n { use super::*; fn f() { std::time::now(); } } }",
+        "pub use dec::Foo;\nmod dec { use super::*; make_type!(Foo); fn f() { super::Foo::new(); } }",
+        "feat! { mod time; }\npub use self::time::time;\nfn f() { self::time::Q::n(); }",
+    ] {
+        let limits = pulled_on_disk(text).1;
+        let doubts = ["either the crate", "too many"];
+        let is_doubt = |one: &&String| doubts.iter().any(|doubt| one.contains(doubt));
+        assert_eq!(limits.iter().find(is_doubt), None, "{text}");
+    }
+}
+
+#[test]
+fn a_name_that_a_glob_of_the_file_or_a_crate_may_be_is_a_limit() {
+    let text = "use serde::x as tokio;\nmod zz { use super::*; fn a() { tokio::y::z(); } }";
+    let (edges, limits) = pulled_on_disk(text);
+    assert_eq!(edges, ["serde#x", "tokio#y::z"]);
+    assert_eq!(limits.len(), 1, "{limits:?}");
+    assert!(limits[0].contains("either the crate `tokio` or the name"));
+}
+
+#[test]
+fn a_module_in_a_file_is_part_of_the_path_and_not_of_the_name() {
+    let bindings = |text: &str| {
+        let facts = read(text);
+        let of = facts.bindings.values().flatten().cloned();
+        of.map(|one| (one.symbol.clone(), one.whole_path(), one.declares))
+            .collect::<Vec<_>>()
+    };
+    let said = |symbol: &str, path: &str, declares| (symbol.to_owned(), path.to_owned(), declares);
+    assert_eq!(
+        bindings("use crate::inline::Thing;"),
+        [said("Thing", "inline::Thing", false)]
+    );
+    assert_eq!(bindings("use crate::inline;"), [said("*", "inline", false)]);
+    assert_eq!(
+        bindings("use crate::inline::*;"),
+        [said("*", r"inline::\*", false)]
+    );
 }

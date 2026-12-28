@@ -37,20 +37,41 @@ pub(super) fn stated_target(
             })
         }
         StatedTarget::Builtin(name) => {
-            if name.starts_with("node:") && is_nodejs_builtin_module(name) {
-                return Ok(ResolvedTarget {
-                    path: name.to_owned(),
-                    kind: DependencyKind::Builtin,
-                    package: None,
-                });
-            }
-            Err(if is_nodejs_builtin_module(name) {
-                format!("a builtin resolves to its `node:` name. Write \"node:{name}\".")
-            } else {
-                format!("Node has no builtin module `{name}`")
+            named_as_a_builtin(name)?;
+            Ok(ResolvedTarget {
+                path: name.to_owned(),
+                kind: DependencyKind::Builtin,
+                package: None,
             })
         }
     }
+}
+
+/// Why the resolver answers no import with a target of this name, as far as the name alone says:
+/// nothing that is installed has a part in it.
+pub(super) fn misnamed(named: StatedTarget<'_>) -> Option<String> {
+    match named {
+        StatedTarget::File(_) => None,
+        StatedTarget::External { package, .. } if package.contains(['*', '?', '{', '[', ' ']) => {
+            Some(format!(
+                "`{package}` is not a package's name, and a package is stated by its whole name. Write each."
+            ))
+        }
+        StatedTarget::External { package, .. } => named_as_a_package(package).err(),
+        StatedTarget::Builtin(name) => named_as_a_builtin(name).err(),
+    }
+}
+
+fn named_as_a_builtin(name: &str) -> Result<(), String> {
+    if !is_nodejs_builtin_module(name) {
+        return Err(format!("Node has no builtin module `{name}`"));
+    }
+    if name.starts_with("node:") {
+        return Ok(());
+    }
+    Err(format!(
+        "a builtin resolves to its `node:` name. Write \"node:{name}\"."
+    ))
 }
 
 /// A plain path is a file's. One that resolves to another file (`x.js`, where `x.ts` is), or only
@@ -94,6 +115,14 @@ fn named_as_a_package(package: &str) -> Result<(), String> {
         let name = package.strip_prefix("node:").unwrap_or(package);
         return Err(format!(
             "an import of `{package}` resolves to Node's own. Write `{{ builtin: \"node:{name}\" }}`."
+        ));
+    }
+    if let Some((name, _)) = package
+        .rsplit_once('@')
+        .filter(|(name, _)| !name.is_empty())
+    {
+        return Err(format!(
+            "`{package}` states a version, and an import names none. Write \"{name}\"."
         ));
     }
     if npm_package_of(&format!("node_modules/{package}")).as_deref() != Some(package)

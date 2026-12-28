@@ -1,5 +1,6 @@
 //! The manifest's pure rules.
 
+pub mod denials;
 pub mod entry_files;
 pub mod expand;
 pub mod file_names;
@@ -16,3 +17,4 @@ pub mod probe_names;
 pub mod requires;
 pub mod rules;
 pub mod schema;
+pub mod symbols;

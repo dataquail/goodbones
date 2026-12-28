@@ -4,7 +4,7 @@
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths;
 use crate::modules::policy::domain::exports::export_rules_selecting;
-use crate::modules::policy::domain::imports::rules_selecting;
+use crate::modules::policy::domain::imports::{is_allowlist, is_prohibition, rules_selecting};
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
@@ -105,8 +105,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
 
-    // An allowlist names no `to`: it fires when the target matches none of its patterns. A
-    // prohibition names one. Its externals are listed in the order the manifest wrote them.
+    // An allowlist's externals are listed in the order the manifest wrote them.
     let externals_of = |rule: &crate::modules::policy::domain::imports::CompiledImportRule| {
         let index = policy
             .import_rules
@@ -127,7 +126,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
     };
     let allowlists = selected
         .iter()
-        .filter(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty())
+        .filter(|(rule, _)| is_allowlist(rule))
         .map(|(rule, _)| Allowlist {
             name: rule.name.clone(),
             patterns: rule
@@ -140,7 +139,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         .collect();
     let prohibitions = selected
         .iter()
-        .filter(|(rule, _)| !rule.to.is_empty())
+        .filter(|(rule, _)| is_prohibition(rule))
         .map(|(rule, _)| named(&rule.name, &rule.message));
 
     let structure = &policy.structure;

@@ -59,16 +59,135 @@ deny:
     message: "A domain type may not cross a package boundary except through contracts."
 ```
 
-| Field      | Meaning                                                                                                                                      |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `match`    | targets this prohibits                                                                                                                       |
-| `matchNot` | targets carved back out of `match`                                                                                                           |
-| `except`   | **importers** the prohibition does not apply to: [files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) |
-| `message`  | why                                                                                                                                          |
+| Field        | Meaning                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `match`      | targets this prohibits, by path                                                                                                                                                |
+| `matchNot`   | targets carved back out of `match`                                                                                                                                             |
+| `external`   | packages this prohibits, each by its whole name                                                                                                                                |
+| `builtin`    | runtime builtins this prohibits, each by its whole name                                                                                                                        |
+| `symbols`    | the names that may not be imported from the target. Without it, the import itself may not be written                                                                           |
+| `symbolsNot` | the only names that may be                                                                                                                                                     |
+| `files`      | **importers** it is about, relative to the node, where that is not all of them. Its `{captures}` may be used in the patterns of the entry, and not in `external` and `builtin` |
+| `except`     | **importers** the prohibition does not apply to: [files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out)                                   |
+| `message`    | why                                                                                                                                                                            |
+
+An entry has one of `match`, `external` and `builtin`, and `symbols` or `symbolsNot` or neither. To
+refuse targets of two kinds, write two entries with one `id`.
 
 A descendant cannot opt out of an ancestor's `deny`; only its own `except` and `matchNot` can.
 Prohibitions that hold everywhere go in the top-level `deny` list. See
 [Inheritance](/goodbones/architecture-rules/manifest/inheritance/).
+
+The top-level list takes `match`, `matchNot` and `except` alone. It holds for every file, and files of two
+languages name packages, builtins and symbols differently: write such an entry at a node, `"src/"` for all
+of `src`.
+
+### Packages and builtins
+
+```yaml
+deny:
+  - external: [lodash, "@org/legacy"]
+    message: "Use the standard library."
+  - builtin: ["node:child_process"]
+    message: "The domain starts no process."
+```
+
+`external` is a package's name, as npm or its `Cargo.toml` has it, and `builtin` is `node:fs`, or a crate
+the compiler ships, such as `std`. Both are whole names: `lodash` is not `lodash.get`, `@a/b` is not
+`@a/bc`, and `node:fs` is not `node:fs/promises`. An import of a file in a package, such as `lodash/fp`,
+is an import of the package.
+
+A name that no import can ever have fails to load: `fs` for `node:fs`, `my_crate` for `my-crate`, a
+pattern, or a crate of this workspace, which is a path. Where a node holds files of two languages, a name
+that one of them has loads. A package that is not installed, or that nothing
+depends on yet, loads.
+
+:::caution
+A package of the same npm workspace resolves to its files, so an `external` with its name never reports,
+and does not say so ([#382](https://github.com/dataquail/goodbones/issues/382)). Write its path in `match`.
+:::
+
+A finding names the package, `lodash#get`, and not the folder it is installed in, so a baseline outlives an
+upgrade. One of `match` has the resolved path.
+
+### Names of a target
+
+`symbols` refuses some names of a target, and `symbolsNot` all but some:
+
+```yaml
+"crates/domain/src/":
+  imports:
+    unrestricted: true
+    deny:
+      - builtin: [std]
+        symbols: ["fs::**", "net::**", "time::SystemTime::now"]
+        message: "The domain reads no file, socket or clock."
+      - match: "crates/platform/src/runtime/mod.rs"
+        symbolsNot: [HttpClient, HttpClientError]
+        message: "Of the runtime, the domain names the HTTP port alone."
+```
+
+In TypeScript a name is the one imported: `readFile`, or `default`. In Rust it is the path below the
+target, `time::SystemTime::now` for `std`, whether a `use` or an expression writes it. It is followed through
+the `use`s of the file, also where a path reaches one by `super::`, `self::`, `crate::` or `use super::*`. A
+module written inside a file is part of the path: `mod testing { pub struct Client; }` in the target makes
+`testing::Client`, which `Client` does not match. A pattern is a glob over its `::` segments:
+
+| Pattern      | In `symbols`, refuses                        | In `symbolsNot`, lets go    |
+| ------------ | -------------------------------------------- | --------------------------- |
+| `Client`     | `Client`, and `Client::new` below it         | `Client`                    |
+| `Client::**` | the same                                     | `Client`, and all below it  |
+| `*Live`      | `MailerLive`, and all below it               | `MailerLive`                |
+| `**::make_*` | `make_bus` and `bus::make_bus`, at any depth | the same, and nothing below |
+| `**::\*`     | a glob import, `use a::*` or `use a::b::*`   | a glob import               |
+
+A pattern with `::` or `\*` under a TypeScript scope fails to load, since no import there names a path. So
+does one that is written as code is: `fs.read`, `fs::read()`, or in Rust `crate::fs`, or `std::fs::**` beside
+`builtin: [std]`. A path begins below the target, `fs::**`.
+
+The name that counts is the one the import takes, from the module it writes. If `a` re-exports `Secret` from `b`
+as `Open`, an import from `a` takes `Open` of `a`, and the re-export itself, in `a`, takes `Secret` of `b`.
+
+### Imports that do not name what they use
+
+A rule over names refuses an import whose names it cannot see, and the finding says why. Import by name to
+satisfy it.
+
+In TypeScript, `symbols` and `symbolsNot` treat these alike:
+
+| Import                                                            | Judged                |
+| ----------------------------------------------------------------- | --------------------- |
+| `import * as`, `export *`, `export * as`, `require()`, `import()` | refused               |
+| `import "x"`, `import {} from "x"`                                | refused               |
+| `import a from "./x"`, a file of the repository                   | by the name `default` |
+| `import a from`, a package or a builtin                           | refused, see below    |
+| `import type { a } from`, `export { a } from`                     | by the name `a`       |
+
+The default import of a package or a builtin may carry every name of it, also where `match` names one: after `import fs from "node:fs"`,
+`fs.readFile` is there. So `symbols` refuses it, and `symbolsNot` does unless a pattern of it matches
+`default`: `symbolsNot: [default, "use*"]` lets `import React, { useState } from "react"` go.
+
+In Rust:
+
+| Import                                                              | `symbols`                                           | `symbolsNot`                                         |
+| ------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| `use a::*`                                                          | refused if a pattern may be in it                   | refused, unless a pattern ends in `**` or `\*` there |
+| `use a;`, `use a as b;`, `extern crate a;`, where `a` is the target | passes, since each path below `a` is read by itself | refused                                              |
+| `mod a;`                                                            | passes, since it declares `a` and takes no name     | passes                                               |
+| `use a::{};`                                                        | passes, since it imports nothing                    | passes                                               |
+
+These pass in Rust, and could be used to reach a refused name:
+
+- **A type alias**: after `type T = std::time::SystemTime;`, `T::now()` is not read as `SystemTime::now`. The
+  alias itself is an import of `time::SystemTime`, which a pattern can refuse.
+- **A `use` in another file**: where `a.rs` has `pub use std::time as t;`, `crate::a::t::Instant::now()` is a
+  name of `a.rs`. A pattern about `time` whole refuses the `use` in `a.rs`.
+- **A macro** that `#[macro_use] extern crate a;` brings into scope, which is then called without a path. A
+  [`members` rule over `calls`](/goodbones/architecture-rules/manifest/members/) refuses that.
+
+A glob import may have a name of a pattern in it that is not there. `symbols: ["**::*Live"]` on a whole crate
+refuses `use platform::config::*` also when `config` has no such name, because goodbones does not look:
+import what you use by name, or narrow `match`.
 
 ## `importedBy`
 

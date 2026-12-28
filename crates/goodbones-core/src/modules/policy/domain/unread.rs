@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::paths::{dirname, extname};
 use crate::modules::policy::domain::evaluate::file::PerFileRules;
-use crate::modules::policy::domain::imports::rules_selecting;
+use crate::modules::policy::domain::imports::{is_prohibition, rules_selecting};
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 
@@ -69,10 +69,10 @@ fn way_of_entry(place: &str, patterns: usize, probe: &str) -> Way {
 fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, Way)> {
     let mut found = Vec::new();
     for (rule, _) in rules_selecting(rules.imports, file) {
-        let way = if rule.to.is_empty() {
-            Way::Key
-        } else {
+        let way = if is_prohibition(rule) {
             Way::Neither
+        } else {
+            Way::Key
         };
         found.push((rule.node.as_deref(), rule.name.as_str(), way));
     }

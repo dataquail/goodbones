@@ -33,7 +33,7 @@ use goodbones_core::infrastructure::{
     walks_source_file, walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
+use goodbones_core::kernel::facts::{Binding, BindingKind, Pulled, SourceFacts};
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
@@ -44,7 +44,11 @@ use goodbones_core::modules::baseline::infrastructure::baseline_repository_live:
 use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
+use goodbones_core::modules::policy::domain::evaluate::imports::{
+    SelectedImportRule, evaluate_resolved_edge,
+};
 use goodbones_core::modules::policy::domain::exports::covers;
+use goodbones_core::modules::policy::domain::imports::rules_selecting;
 use goodbones_core::modules::policy::domain::members::{
     Said, member_rules_selecting, reports_site,
 };
@@ -2099,12 +2103,12 @@ impl Placer<'_, '_> {
         let shown = |at: usize| at == nth || self.policy.ids.contains(rule);
         let spots: Vec<Spot> = match violation.kind {
             ViolationKind::Import => self
-                .specifiers_to(subject)
-                .iter()
+                .import_spans(rule, subject)
+                .into_iter()
                 .enumerate()
                 .filter(|(at, _)| shown(*at))
-                .flat_map(|(_, specifier)| self.naming(specifier))
-                .map(|edge| (self.range(edge.span), None))
+                .flat_map(|(_, spans)| spans)
+                .map(|span| (self.range(span), None))
                 .collect(),
             ViolationKind::Export => self.export(violation, subject, nth),
             ViolationKind::Member => {
@@ -2175,6 +2179,53 @@ impl Placer<'_, '_> {
             return vec![(self.lines.first_line(), None)];
         }
         spots
+    }
+
+    /// Where each specifier makes an `imports` violation, in the order first written: at the
+    /// statement, or at the name where the rule judges names.
+    fn import_spans(&self, rule: &str, subject: &str) -> Vec<Vec<Span>> {
+        let mut selected = rules_selecting(&self.policy.import_rules, self.file);
+        selected.retain(|(one, _)| one.name == rule);
+        let mut seen: HashSet<&str> = HashSet::new();
+        let edges = self.sites.edges.iter();
+        let specifiers = edges
+            .map(|edge| edge.specifier.as_str())
+            .filter(|specifier| seen.insert(specifier));
+        let of = |specifier: &str| {
+            let Ok(target) = self.policy.resolver.resolve(self.file, specifier) else {
+                return Vec::new();
+            };
+            let is_it = |bindings: &[Binding]| {
+                let pulled = Pulled {
+                    bindings,
+                    times: 1,
+                    bare: usize::from(bindings.is_empty()),
+                    reads_paths: self.sites.reads_paths,
+                };
+                evaluate_resolved_edge(&selected, self.file, &target, pulled)
+                    .iter()
+                    .any(|one| one.subject.as_deref() == Some(subject))
+            };
+            let mut spans = Vec::new();
+            for edge in self.naming(specifier) {
+                let named = edge.bindings.iter();
+                let named: Vec<Span> = named
+                    .filter(|one| judges_names(&selected) && is_it(&[fact_of(one)]))
+                    .map(|one| one.span)
+                    .collect();
+                // One that ends at its `#` is about an import that pulls no name.
+                let is_whole = edge.bindings.is_empty() || !subject.ends_with('#');
+                if named.is_empty() && is_whole && is_it(&[]) {
+                    spans.push(edge.span);
+                }
+                spans.extend(named);
+            }
+            spans
+        };
+        specifiers
+            .map(of)
+            .filter(|spans| !spans.is_empty())
+            .collect()
     }
 
     /// An `exports` violation (`target#a,b`), on the names it is about, with the pack's rewrite
@@ -2275,11 +2326,19 @@ impl Placer<'_, '_> {
     }
 }
 
+/// Whether any of the rules is over the names an import pulls.
+fn judges_names(selected: &[SelectedImportRule<'_>]) -> bool {
+    selected.iter().any(|(rule, _)| rule.symbols.is_some())
+}
+
 fn fact_of(binding: &SiteBinding) -> Binding {
     Binding {
         symbol: binding.symbol.clone(),
         kind: binding.kind,
         local: (!binding.local.is_empty()).then(|| binding.local.clone()),
+        path: binding.path.clone(),
+        glob: binding.glob,
+        declares: binding.declares,
     }
 }
 

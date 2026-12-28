@@ -1,4 +1,5 @@
 import type { Atlas, AtlasFile, AtlasFolder, AtlasNode, EdgeStatus } from "../lib/model.js";
+import { denialLabel } from "./rows.js";
 import type { Selection } from "./selection.js";
 
 // What the manifest says about the thing under the pointer, in the CLI's
@@ -336,8 +337,8 @@ const FileDetail = ({
                 </li>
               ))}
               {(one.imports?.deny ?? []).map((denial) => (
-                <li key={denial.message} className="chip deny" title={denial.message}>
-                  deny {denial.match.join(" | ")}
+                <li key={denialLabel(denial)} className="chip deny" title={denial.message}>
+                  {denialLabel(denial)}
                 </li>
               ))}
             </ul>
@@ -636,8 +637,8 @@ const NodeDetail = ({
               </li>
             ))}
             {node.imports.deny.map((denial) => (
-              <li key={denial.message} className="chip deny" title={denial.message}>
-                deny {denial.match.join(" | ")}
+              <li key={denialLabel(denial)} className="chip deny" title={denial.message}>
+                {denialLabel(denial)}
               </li>
             ))}
           </ul>

@@ -41,17 +41,28 @@ impl Globs {
     }
 }
 
-/// A prohibition: `match`/`matchNot` describe the target, `except` the importers it does not
-/// apply to.
+/// A prohibition: `match`/`matchNot`, `external` or `builtin` describe the target, `symbols` or
+/// `symbolsNot` the names an import pulls from it, `files` the importers and `except` those it does
+/// not apply to. One at the root has `match` alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Denial {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(rename = "match")]
-    pub match_: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols_not: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub except: Option<Globs>,
     pub message: String,
@@ -576,6 +587,26 @@ const ABOUT_ITEMS_NOT: &str = "The rule speaks of every kind of top-level item b
 const ABOUT_VISIBILITY: &str = "The items it speaks of: `public` is a plain `pub`, `restricted` a \
 `pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.";
 
+const ABOUT_DENIED_MATCH: &str = "The targets, by path. An entry states one of `match`, `external` and \
+`builtin`.";
+
+const ABOUT_DENIED_EXTERNAL: &str = "The packages, each by its whole name, as npm or its `Cargo.toml` has \
+it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the \
+package. A package in this repository is a path: write its `match`.";
+
+const ABOUT_DENIED_BUILTIN: &str = "The modules of the runtime, each by its whole name: `node:fs`, which is \
+not `node:fs/promises`, or a crate the compiler ships, such as `std`.";
+
+const ABOUT_DENIED_SYMBOLS: &str = "The names that may not be imported from the target; without it, the \
+import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in \
+which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: \
+`time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an \
+import that does not say which names it uses, as `import * as` does not, is refused.";
+
+const ABOUT_DENIED_SYMBOLS_NOT: &str = "The only names that may be imported from the target. Lets go what \
+a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own \
+namespace is never let go.";
+
 /// `Globs`: one glob or a list of them.
 pub fn globs() -> Schema {
     Schema::Union(vec![
@@ -614,6 +645,61 @@ fn some_of(words: &'static [&'static str]) -> Schema {
     )
 }
 
+/// A list that holds at least one string.
+fn some_strings() -> Schema {
+    Schema::Refine(Box::new(strings()), Refinement::MinLength(1))
+}
+
+/// The keys of an entry of `imports.deny` that one of the root's `deny` does not take.
+const OF_A_NODE_ALONE: [&str; 5] = ["files", "external", "builtin", "symbols", "symbolsNot"];
+
+/// What the schema alone does not say of an entry of `imports.deny`.
+fn denial_issues(value: &Value) -> Vec<(ManifestPath, String)> {
+    let has = |key: &str| value.as_object().is_some_and(|one| one.contains_key(key));
+    let mut issues = Vec::new();
+    let targets = ["match", "external", "builtin"];
+    if targets.iter().filter(|key| has(key)).count() != 1 {
+        issues.push((
+            Vec::new(),
+            "an entry states one of `match`, `external` and `builtin`, and no two of them. Write an entry for each, under one `id`".to_owned(),
+        ));
+    }
+    if has("matchNot") && !has("match") {
+        issues.push((
+            vec![Segment::from("matchNot")],
+            "`matchNot` is about the paths of a `match`, and there is none".to_owned(),
+        ));
+    }
+    if has("symbols") && has("symbolsNot") {
+        issues.push((
+            vec![Segment::from("symbolsNot")],
+            "an entry states `symbols` or `symbolsNot`, and not both".to_owned(),
+        ));
+    }
+    issues
+}
+
+/// An entry of a node's `imports.deny`.
+fn node_denial() -> Schema {
+    let entry = Schema::Struct(vec![
+        id_field(),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("match", described(ABOUT_DENIED_MATCH, globs())),
+        optional("matchNot", globs()),
+        optional("external", described(ABOUT_DENIED_EXTERNAL, some_strings())),
+        optional("builtin", described(ABOUT_DENIED_BUILTIN, some_strings())),
+        optional("symbols", described(ABOUT_DENIED_SYMBOLS, some_strings())),
+        optional(
+            "symbolsNot",
+            described(ABOUT_DENIED_SYMBOLS_NOT, some_strings()),
+        ),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required("message", Schema::String),
+    ]);
+    Schema::Refine(Box::new(entry), Refinement::Filter(denial_issues))
+}
+
+/// An entry of the root's `deny`, which holds for every file, of whatever language.
 fn denial() -> Schema {
     Schema::Struct(vec![
         id_field(),
@@ -666,7 +752,7 @@ pub fn node_schema() -> Schema {
         optional("message", Schema::String),
         optional("allow", globs()),
         optional("external", strings()),
-        optional("deny", array(denial())),
+        optional("deny", array(node_denial())),
         optional("reset", Schema::Boolean),
         optional("unrestricted", Schema::Boolean),
     ]);
@@ -1269,6 +1355,24 @@ fn claimed_keys(
     Ok(claimed)
 }
 
+/// Why an entry of the root's `deny` has no such key, where one of a node has it.
+fn root_deny_refused(path: &[Segment]) -> Option<&'static str> {
+    let [Segment::Key(deny), Segment::Index(_), Segment::Key(key)] = path else {
+        return None;
+    };
+    (deny == "deny" && OF_A_NODE_ALONE.contains(&key.as_str())).then_some(
+        "is no key of the root's `deny`, which holds for every file: files of two languages name packages, builtins and symbols differently. Write the entry in the `imports.deny` of a node of `tree`, as a folder's",
+    )
+}
+
+/// A manifest that does not decode, by all that is wrong with it.
+fn undecoded(config_path: &str, lines: &[String]) -> ConfigInvalid {
+    refused(
+        config_path,
+        format!("the manifest does not decode:\n{}", lines.join("\n")),
+    )
+}
+
 /// Expands, splits off the families the core does not own, and decodes what is left.
 pub fn decode_manifest(
     config_path: &str,
@@ -1315,10 +1419,7 @@ pub fn decode_manifest(
             })
             .collect();
         if !uninstalled.is_empty() {
-            return Err(refused(
-                config_path,
-                format!("the manifest does not decode:\n{}", uninstalled.join("\n")),
-            ));
+            return Err(undecoded(config_path, &uninstalled));
         }
     }
 
@@ -1356,14 +1457,14 @@ pub fn decode_manifest(
         }
     }
     if !issues.is_empty() {
-        let lines: Vec<String> = issues
-            .iter()
-            .map(|one| describe(&one.path, &one.message))
-            .collect();
-        return Err(refused(
-            config_path,
-            format!("the manifest does not decode:\n{}", lines.join("\n")),
-        ));
+        let said = |one: &Issue| {
+            root_deny_refused(&one.path)
+                .unwrap_or(&one.message)
+                .to_owned()
+        };
+        let lines = issues.iter().map(|one| describe(&one.path, &said(one)));
+        let lines: Vec<String> = lines.collect();
+        return Err(undecoded(config_path, &lines));
     }
     let manifest: Manifest = serde_json::from_value(core.to_serde()).map_err(|error| {
         refused(
@@ -1386,12 +1487,9 @@ pub fn decode_manifest(
             | Value::String(_)
             | Value::Array(_) => Object::new(),
         };
-        let spec = extension.decode(&slice, &describe).map_err(|lines| {
-            refused(
-                config_path,
-                format!("the manifest does not decode:\n{}", lines.join("\n")),
-            )
-        })?;
+        let spec = extension
+            .decode(&slice, &describe)
+            .map_err(|lines| undecoded(config_path, &lines))?;
         decoded_extensions.push((extension.id().to_owned(), spec));
     }
 

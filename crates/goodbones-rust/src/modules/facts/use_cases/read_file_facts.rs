@@ -303,7 +303,7 @@ fn unread_body(name: &str, in_test: bool) -> String {
         format!("the body of `{name}!` becomes a string, so the paths in it are not read")
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust may leave more unread than it is on"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
         )
     }
 }
@@ -1969,7 +1969,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             let read = if self.in_test {
                 "what its arms name is not read"
             } else {
-                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out. A `#[cfg(test)]` in them before what is no Rust may leave more unread than it is on"
+                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out. A `#[cfg(test)]` in them before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
             };
             self.limit(
                 format!("`macro_rules! {name}` is a pattern: {read}"),

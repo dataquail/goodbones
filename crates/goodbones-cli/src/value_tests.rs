@@ -103,7 +103,7 @@ fn an_authored_probe_proves_one_with_a_value_alone() {
     let passed = "fn f() { x.map(Option::unwrap); }";
     assert_eq!(reported(&entry(passed), PASSED), ["unwrap"]);
     let text = refusal(&policy(&entry("fn f() { x.unwrap(); }")));
-    assert!(text.contains("probe"), "{text}");
+    assert!(text.contains("do not report their own probe"), "{text}");
 }
 
 /// It has no `kinds`, so what is passed in the list is not in it.
@@ -161,7 +161,7 @@ fn an_entry_that_could_report_no_value_is_refused() {
         ),
         (
             "kinds: [value], listedIn: { file: src/a.rs, subject: calls, kinds: [value] }",
-            "kinds",
+            "members[0].listedIn.kinds: Unexpected key",
         ),
     ] {
         let text = refusal(&policy(&format!("subject: calls, {entry}")));
@@ -224,26 +224,41 @@ fn a_campaign_meets_one_only_in_an_end_state_that_lists_it() {
             "    objectives: {{}}\n    endState: {{ \"~/\": {{ layout: open, members: [{{ message: m, subject: calls, {kinds} match: unwrap }}] }} }}\n"
         ))
     };
-    let status = |manifest: &str| {
-        let dir = repository(manifest, &[("src/s/a.rs", PASSED)]);
+    let status = |manifest: &str, source: &str| {
+        let dir = repository(manifest, &[("src/s/a.rs", source)]);
         let (_, text) = said(dir.path(), &["campaigns", "status", "src"]);
         // The columns of a line are set apart by more than one space.
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     };
-    let asked = status(&end_state("kinds: [value],"));
+    let asked = status(&end_state("kinds: [value],"), PASSED);
     assert!(asked.contains("end-state-members 0% 1 left"), "{asked}");
-    let not_asked = status(&end_state(""));
+    let not_asked = status(&end_state(""), PASSED);
     assert!(
-        !not_asked.contains("end-state-members 0% 1 left"),
+        not_asked.contains("end-state-members — 0 left"),
         "{not_asked}"
     );
-    let term = |more: &str| {
+    // The objective holds what is called and is proved to pass over what is passed.
+    let called = "fn f() { x.unwrap(); }";
+    let passed = "fn f() { x.map(Option::unwrap); }";
+    let term = |more: &str, fires: &str| {
         campaign(&format!(
-            "    objectives: {{ o: {{ intent: i, detect: {{ members: {{ subject: calls, name: unwrap{more} }} }} }} }}\n"
+            "    objectives:\n      o:\n        intent: i\n        holdout: file\n\
+             \x20       match: {{ members: {{ subject: calls, name: unwrap{more} }} }}\n\
+             \x20       probes:\n          fires: [{{ path: src/s/b.rs, source: \"{fires}\" }}]\n\
+             \x20         ignores: [{{ path: src/s/b.rs, source: \"{passed}\" }}]\n"
         ))
     };
-    let refused = refusal(&term(", kinds: [value]"));
-    assert!(refused.contains("kinds"), "{refused}");
+    let of_called = status(&term("", called), called);
+    assert!(of_called.contains(" o 0% 1 left"), "{of_called}");
+    let of_passed = status(&term("", called), PASSED);
+    assert!(of_passed.contains(" o — 0 left"), "{of_passed}");
+    let unproved = refusal(&term("", passed));
+    assert!(unproved.contains("src/s/b.rs did not fire"), "{unproved}");
+    let refused = refusal(&term(", kinds: [value]", called));
+    assert!(
+        refused.contains("match.members.kinds: Unexpected key"),
+        "{refused}"
+    );
 }
 
 /// The two rules of omni-template that have this gap, with the one word that closes it. The fixture stays the

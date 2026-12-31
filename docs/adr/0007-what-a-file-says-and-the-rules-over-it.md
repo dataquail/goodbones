@@ -847,9 +847,9 @@ held, as ADR 6 has it for a file that the scopes leave out.
 
 ### What can fail a repository that passes on 0.5.0
 
-| Change                                                                                                                                                                                                        | On 0.5.0                                                                       | What to do                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other` | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it |
+| Change                                                                                                                                                                                                        | On 0.5.0                                                                       | What to do                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other` | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule is below |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -857,19 +857,29 @@ attribute was refused on a `fn` and passed on the `use` beside it, and nothing s
 weaker than it reads. No key asks for the old reading, since nobody would write it.
 
 - **Every rule over imports can report it:** `imports` with its `deny`, `importedBy`, `exports`, and `cycles` and
-  `reach` of `graph`. So can the `imports` term of a campaign.
-- **A finding of `orphans` can stop,** where the attribute is the one import of a file. `check` then fails on the
-  stale entry of its baseline, until `goodbones baseline` writes it again.
-- **An `allowed` of `architecture.test.yaml` can fail:** on the new import, or on a path that names no crate, since
-  such an import reaches no rule. `check` lists the second as a limit and does not fail on it.
+  `reach` of `graph`.
+- **It can be an unresolved import,** which no rule reports and `check` fails on: where the path goes through a module
+  that another crate declares with `#[path]`. Name its specifier in `ignoreUnresolved`.
+- **An entry of the baseline can be stale,** and `check` fails on it until `goodbones baseline` writes the file again.
+  A finding of `orphans` stops where the attribute is the one import of a file. A cycle that grows by the attribute is
+  another finding, since its members are its fingerprint: the old entry is stale, and the new one is to be mended
+  or carried.
+- **A campaign with an `imports` term can gain a holdout, and under a `not` lose one.** `check` fails on the stale
+  entry of the ledger, which `goodbones objectives clear` takes out.
+- **An expectation of `architecture.test.yaml` can fail.** An `allowed` does on the new import, or on a path that names no crate,
+  since such an import reaches no rule. `check` lists the second as a limit and does not fail on it. A `refused` does
+  where the attribute imports the planted file that `orphans` was to report.
 - **An unused allowance can become a used one.** That lowers `limits.conformance.slack`. Where several nodes share
   the allowance by `use`, it can raise `concentration`.
 - **Nothing changes** for an attribute of the compiler or of a tool, as `#[allow(..)]` and `#[rustfmt::skip]`, for one
   without a `::`, and for what is under `#[cfg(test)]` or in a `cfg_attr(test, ..)`. The sites of `members` are the same.
 
-An attribute whose path begins with the name that its own item declares is looked up with that name in scope, and
-rustc looks it up without ([#411](https://github.com/dataquail/goodbones/issues/411)). It matters only where the
-macro deletes or renames the item, since rustc refuses the rest as ambiguous.
+**Two names hide the crate that an attribute's path begins with,** and no limit says so
+([#411](https://github.com/dataquail/goodbones/issues/411)). rustc looks past both:
+
+- the name that the attribute's own item declares. It matters only where the macro deletes or renames the item, since
+  rustc refuses the rest as ambiguous;
+- a generic parameter in scope, as in `fn f<other>() { #[other::a] use std::fmt; }`, whatever the macro does.
 
 ### 13. Where this differs from the xtask
 

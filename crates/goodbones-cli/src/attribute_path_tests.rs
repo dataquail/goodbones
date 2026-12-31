@@ -155,6 +155,59 @@ fn an_orphan_that_it_reaches_leaves_a_stale_baseline() {
     assert_eq!(said(&dir, &["check", "crates"]).0, 0);
 }
 
+/// A cycle has its members as its fingerprint, so one that grows is stale and new.
+#[test]
+fn a_cycle_that_it_makes_larger_is_a_new_one() {
+    let manifest = format!(
+        "baseline: baseline.json\ngraph: {{ cycles: [{{ name: c, message: m, within: \"crates/**\" }}] }}\n{OPEN}"
+    );
+    let dir = repository(&manifest, "use crate::z;\n");
+    write(
+        dir.path(),
+        "crates/app/src/lib.rs",
+        "pub mod x;\npub mod y;\npub mod z;\n",
+    );
+    write(dir.path(), "crates/app/src/z.rs", "use crate::x;\n");
+    assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
+    assert_eq!(said(&dir, &["check", "crates"]).0, 0);
+    let through_y = "#[crate::y::a]\nuse std::fmt;\nuse crate::z;\n";
+    write(dir.path(), APP, through_y);
+    let (code, text) = said(&dir, &["check", "crates"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("1 violations"), "{text}");
+    assert!(text.contains("1 baseline entries no longer fire"), "{text}");
+}
+
+/// No rule finds it: the path goes through a module that the pack does not follow.
+#[test]
+fn one_that_does_not_resolve_fails_the_check() {
+    let manifest = over_app("imports: { message: m, allow: [std, \"crates/**\"] }");
+    let checked = |x: &str, resolve: &str| {
+        let dir = repository(&manifest, x);
+        let shared = "#[path = \"elsewhere.rs\"]\npub mod shared;\n";
+        write(dir.path(), "crates/other/src/lib.rs", shared);
+        write(dir.path(), "crates/other/src/elsewhere.rs", "");
+        write(
+            dir.path(),
+            "architecture.yaml",
+            &format!("{resolve}{manifest}"),
+        );
+        said(&dir, &["check", "crates"])
+    };
+    let with = WITH.replace("other::a", "other::shared::m");
+    assert_eq!(checked(WITHOUT, RESOLVE).0, 0);
+    let (code, text) = checked(&with, RESOLVE);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("other::shared"), "{text}");
+    assert!(text.contains("5 files, 0 violations"), "{text}");
+    let ignored = RESOLVE.replace(
+        "unresolved: error",
+        "ignoreUnresolved: [\"^other::shared$\"]",
+    );
+    let (code, text) = checked(&with, &ignored);
+    assert_eq!(code, 0, "{text}");
+}
+
 /// The slack goes, and an allowance that several nodes share is then concentrated.
 #[test]
 fn an_unused_allowance_becomes_a_used_one() {
@@ -195,6 +248,47 @@ fn a_campaign_counts_it_as_an_import() {
     assert!(with.contains("1 left"), "{with}");
     let without = status(WITHOUT);
     assert!(!without.contains("1 left"), "{without}");
+}
+
+/// Under a `not` the import takes the holdout away, and the ledger still has it.
+#[test]
+fn a_campaign_may_lose_a_holdout_by_it() {
+    let edges = "edges: { serde: { external: serde } }";
+    let manifest = format!(
+        "{OPEN}campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"crates/app/**\"]\n    perimeter: {{ glob: \"crates/*/\" }}\n\
+         \x20   objectives:\n      o:\n        intent: i\n        holdout: file\n\
+         \x20       match: {{ all: [{{ path: {{ file: \"x\\\\.rs$\" }} }}, {{ not: {{ imports: {{ resolves: {{ external: serde }} }} }} }}] }}\n\
+         \x20       probes: {{ fires: [{{ path: crates/app/src/x.rs, source: \"\" }}], ignores: [{{ path: crates/app/src/x.rs, source: \"use serde::a;\", {edges} }}] }}\n"
+    );
+    let dir = repository(&manifest, WITHOUT);
+    let (code, text) = said(&dir, &["objectives", "clear", "crates"]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = said(&dir, &["check", "crates"]);
+    assert_eq!(code, 0, "{text}");
+    write(dir.path(), APP, &WITH.replace("other", "serde"));
+    let (code, text) = said(&dir, &["check", "crates"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("stale ledger entries"), "{text}");
+    assert_eq!(said(&dir, &["objectives", "clear", "crates"]).0, 0);
+    assert_eq!(said(&dir, &["check", "crates"]).0, 0);
+}
+
+/// A plant that brings a file and the attribute that imports it.
+#[test]
+fn a_refused_orphan_may_be_one_no_longer() {
+    let manifest = format!(
+        "graph: {{ orphans: [{{ name: o, message: m, within: \"crates/*/src/**\", entry: \"crates/app/src/*.rs\" }}] }}\n{OPEN}"
+    );
+    for (text, expected) in [(WITHOUT, 0), (WITH, 1)] {
+        let dir = repository(&manifest, "");
+        std::fs::remove_file(dir.path().join("crates/other/src/lib.rs")).unwrap();
+        let plant = format!(
+            "plants:\n  - name: p\n    plant: [{{ write: crates/other/src/lib.rs, text: \"\" }}, {{ write: {APP}, text: {text:?} }}]\n    refused: [o]\n"
+        );
+        write(dir.path(), "architecture.test.yaml", &plant);
+        let (code, said) = said(&dir, &["test"]);
+        assert_eq!(code, expected, "{text}\n{said}");
+    }
 }
 
 /// An `allowed` that held may fail, on the new edge or on a path that names no crate.

@@ -220,10 +220,12 @@ rule judges it:
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
 
-An attribute whose path begins with the name that its own item declares, as in `#[other::wipe] mod other {}`, is read
-as a path into that item and not into the crate `other`, and no limit says so
-([#411](https://github.com/dataquail/goodbones/issues/411)). Such code compiles only where the macro deletes or
-renames the item.
+The path of an attribute is not read as one into the crate `other`, and no limit says so
+([#411](https://github.com/dataquail/goodbones/issues/411)), where `other` is also:
+
+- the name that its own item declares, as in `#[other::wipe] mod other {}`. Such code compiles only where the macro
+  deletes or renames the item;
+- a generic parameter in scope, as in `fn f<other>() { #[other::a] use std::fmt; }`.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

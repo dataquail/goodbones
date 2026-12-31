@@ -1370,6 +1370,40 @@ fn an_except_is_about_folders_of_crates() {
 }
 
 #[test]
+fn a_triple_among_the_predicates_is_refused_with_the_key_that_takes_it() {
+    let said = |forbid: &str, more: &str| {
+        refusal(&format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: [unix, '{forbid}']{more} }}] }}\n"
+        ))
+    };
+    for triple in [
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "wasm32-*",
+        "*-apple-darwin",
+        "x86_64-pc-windows-msvc",
+        "thumbv8m.main-none-eabi",
+        "mine.json",
+    ] {
+        let found = said(triple, "");
+        assert!(found.contains("cargo.cfg[0].forbid[1]"), "{found}");
+        assert!(found.contains("Write `triples: true`"), "{found}");
+        assert!(!found.contains("Write `wasm32_"), "{found}");
+        let found = said(triple, ", triples: true");
+        assert!(found.contains("Leave it out: `triples: true`"), "{found}");
+    }
+    for (predicate, write) in [
+        ("target-has-atomic", "Write `target_has_atomic`."),
+        ("debug-assertions", "Write `debug_assertions`."),
+    ] {
+        let found = said(predicate, "");
+        assert!(found.contains(write), "{found}");
+        assert!(!found.contains("triples"), "{found}");
+    }
+}
+
+#[test]
 fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write() {
     let entry = |forbid: &str| {
         format!(

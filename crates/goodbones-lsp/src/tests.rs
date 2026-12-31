@@ -1443,6 +1443,41 @@ fn a_keyword_and_an_attribute_are_shown_where_they_are_written() {
     });
 }
 
+/// The finding of a value comes after those of the calls of that name, wherever each is written.
+#[test]
+fn a_value_and_a_call_of_one_name_are_each_shown_where_they_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    members:\n\
+         \x20     - { message: No., subject: calls, kinds: [method, path, macro, value], match: unwrap, files: a.rs }\n\
+         \x20     - { message: No., subject: calls, match: unwrap, files: b.rs }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    let text = "fn f() {\n    x.map(Option::unwrap);\n    x.unwrap();\n}\n";
+    write(&root, "src/a.rs", text);
+    write(&root, "src/b.rs", text);
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let starts = |file: &str| {
+            let shown = client.at(&root, file);
+            let mut starts: Vec<(u32, u32)> = shown
+                .iter()
+                .map(|one| (one.range.start.line, one.range.start.character))
+                .collect();
+            starts.sort_unstable();
+            starts
+        };
+        assert_eq!(starts("src/a.rs"), [(1, 18), (2, 6)]);
+        assert_eq!(starts("src/b.rs"), [(2, 6)]);
+    });
+}
+
 #[test]
 fn a_denied_name_is_shown_where_it_is_written() {
     let dir = tempfile::tempdir().unwrap();

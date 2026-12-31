@@ -131,6 +131,8 @@ pub enum SiteKind {
     Path,
     /// A call of one, or a keyword or a predicate among the tokens of one.
     Macro,
+    /// `a::f` where it is passed and not called. Only a rule that lists it in its `kinds` is about one.
+    Value,
     Block,
     Closure,
     Impl,
@@ -170,6 +172,7 @@ impl SiteKind {
             Self::Method => "method",
             Self::Path => "path",
             Self::Macro => "macro",
+            Self::Value => "value",
             Self::Block => "block",
             Self::Closure => "closure",
             Self::Impl => "impl",
@@ -395,7 +398,8 @@ pub struct MemberSite {
 }
 
 /// One name of a file that `member_sites` leaves out, since what counts those would count it: one
-/// in test code, and every one of a subject that is not `members` or `calls`.
+/// in test code, a call that is a [`SiteKind::Value`], and every one of a subject that is not `members`
+/// or `calls`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub subject: MemberSubject,

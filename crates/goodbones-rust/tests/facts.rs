@@ -564,7 +564,10 @@ fn names(facts: &SourceFacts) -> (Vec<String>, Vec<String>) {
         let kind = one.kind.map(SiteKind::as_str);
         line(one.subject.as_str(), &one.in_, &one.name, kind)
     });
-    let of_tests = facts.sites.iter().filter(|one| match one.subject {
+    // `values` has those.
+    let sites = facts.sites.iter();
+    let sites = sites.filter(|one| one.kind != Some(SiteKind::Value));
+    let of_tests = sites.filter(|one| match one.subject {
         MemberSubject::Members | MemberSubject::Calls => true,
         MemberSubject::Keywords
         | MemberSubject::Attributes
@@ -633,6 +636,103 @@ fn test_code_gives_its_names_apart_and_no_edge() {
             .all(|one| !one.contains("todos_domain"))
     );
     assert!(!edges(&facts).contains(&"q.rs".to_owned()));
+}
+
+/// The paths that are passed and not called, and `test` for one in test code.
+fn values(facts: &SourceFacts) -> Vec<String> {
+    let is_value = |kind: Option<SiteKind>| kind == Some(SiteKind::Value);
+    assert!(!facts.member_sites.iter().any(|one| is_value(one.kind)));
+    let sites = facts.sites.iter().filter(|one| is_value(one.kind));
+    sites
+        .map(|one| {
+            assert_eq!(one.subject, MemberSubject::Calls);
+            let test = if one.test { " test" } else { "" };
+            format!("{}{test}", one.name)
+        })
+        .collect()
+}
+
+#[test]
+fn a_qualified_path_that_is_no_callee_is_a_value() {
+    for (text, expected) in [
+        ("x.map(Option::unwrap);", &["unwrap"][..]),
+        ("x.map(<Option<u8>>::unwrap);", &["unwrap"]),
+        ("x.map(<T as Tr>::unwrap);", &["unwrap"]),
+        ("x.map(::unwrap);", &["unwrap"]),
+        ("x.map(Vec::<u8>::r#try);", &["try"]),
+        ("let f = std::mem::swap;", &["swap"]),
+        ("S { a: Self::x }; &W::v; return R::r;", &["x", "v", "r"]),
+        // What is called is no value, but for one in parentheses, which is no call either.
+        ("Option::unwrap(x); <A>::f(); ::k(); m::n!();", &[]),
+        ("(Option::unwrap)(x);", &["unwrap"]),
+        ("a::b(c::d)(e::f);", &["d", "f"]),
+        // A bare name is nearly always a variable.
+        ("f(x); x.map(swap); let y = x; <u8>::MAX.pow(x);", &["MAX"]),
+        // So is a variant or a constant.
+        ("let c = Color::Red; [0u8; S::LEN];", &["Red", "LEN"]),
+        ("Color::Red.go();", &["Red"]),
+        // A pattern, a type and the path of a literal are none.
+        (
+            "match c { Color::Red => {} S::MIN..=S::MAX => {} _ => {} }",
+            &[],
+        ),
+        ("if let Some(Color::Red) = A::B {}", &["B"]),
+        ("let x: a::T = a::T { b: 1 };", &[]),
+        // In a macro they are read where the arguments parse as expressions.
+        ("m!(\"\", A::a, n = B::b);", &["a", "b"]),
+        ("vec![A::b; 3];", &[]),
+        ("matches!(A::a, Color::Red);", &["a"]),
+        ("matches!(x, Color::Red | S::MIN..=S::MAX);", &[]),
+        ("std::matches!(x, Some(Color::Red));", &[]),
+        ("matches!(A::a, Color::Red if x.map(B::b));", &["a", "b"]),
+        ("matches!(x, Color::Red); f(A::a);", &["a"]),
+        ("mine::matches!(x, Color::Red);", &["Red"]),
+        // Test code is told apart.
+        ("#[cfg(test)] f(A::a); g(B::b);", &["a test", "b"]),
+    ] {
+        let facts = read(&format!("fn f() {{ {text} }}\n"));
+        assert_eq!(values(&facts), expected, "{text}");
+    }
+    for (text, expected) in [
+        ("const X: fn() = A::b;\n", &["b"][..]),
+        ("enum E { A = V::W }\n", &["W"]),
+        ("fn f() -> [u8; L::M] { [0; 2] }\n", &["M"]),
+        (
+            "#[a(Option::unwrap)]\n#[b = Option::unwrap]\nstruct S;\n",
+            &[],
+        ),
+        ("use std::mem::swap;\n", &[]),
+    ] {
+        assert_eq!(values(&read(text)), expected, "{text}");
+    }
+}
+
+/// The calls of a file are what they were, with what is written on one and in one.
+#[test]
+fn a_value_moves_no_call() {
+    let facts = read(
+        "fn f() { #[a] g(#[b] A::a(), x.h(B::b)); #[cfg(test)] C::c(D::d); matches!(x, Some(Color::Red)); (E::e)(i()); }\n",
+    );
+    let (written, of_tests) = names(&facts);
+    assert_eq!(
+        written,
+        [
+            "calls g function",
+            "calls a path",
+            "calls h method",
+            "calls matches! macro",
+            "calls Some function",
+            "calls i function",
+        ]
+    );
+    assert_eq!(of_tests, ["calls c path"]);
+    assert_eq!(values(&facts), ["b", "d test", "e"]);
+    let attributes = facts
+        .sites
+        .iter()
+        .filter(|one| one.subject == MemberSubject::Attributes);
+    let attributes: Vec<&str> = attributes.map(|one| one.name.as_str()).collect();
+    assert_eq!(attributes, ["a", "b", "cfg"]);
 }
 
 /// Each name pulled from a foreign crate or a builtin, by its whole path.

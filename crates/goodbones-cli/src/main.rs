@@ -44,6 +44,8 @@ mod schema_tests;
 #[cfg(test)]
 mod tests;
 mod use_cases;
+#[cfg(test)]
+mod value_tests;
 
 use std::process::ExitCode;
 

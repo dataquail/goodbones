@@ -76,10 +76,12 @@ impl CompiledListing {
         after.is_some_and(|after| !after.contains(['.', '/']))
     }
 
-    /// Whether a site of that file is of the list. A type without a name is none.
+    /// Whether a site of that file is of the list. A type without a name is none, nor is a `value`,
+    /// since a listing states no `kinds`.
     pub fn takes(&self, held: &[Option<String>], site: Said<'_>) -> bool {
         self.subject == site.subject
             && !site.is_nameless()
+            && !site.is_value()
             && (self.in_.is_empty()
                 || site
                     .in_
@@ -168,6 +170,12 @@ impl Said<'_> {
     pub fn is_nameless(&self) -> bool {
         self.subject == MemberSubject::Implementations && self.name == NAMELESS
     }
+
+    /// Whether it is a function that is passed and not called, which is no call to a rule that does not
+    /// list the kind.
+    fn is_value(&self) -> bool {
+        self.kind == Some(SiteKind::Value)
+    }
 }
 
 impl<'f> From<&'f MemberSite> for Said<'f> {
@@ -236,12 +244,10 @@ fn is_about(rule: &CompiledMemberRule, captures: &[Option<String>], site: Said<'
     {
         return false;
     }
-    if let Some(kinds) = &rule.kinds
-        && !site.kind.is_some_and(|kind| kinds.contains(&kind))
-    {
-        return false;
+    match &rule.kinds {
+        Some(kinds) => site.kind.is_some_and(|kind| kinds.contains(&kind)),
+        None => !site.is_value(),
     }
-    true
 }
 
 fn reports_name(rule: &CompiledMemberRule, captures: &[Option<String>], name: &str) -> bool {

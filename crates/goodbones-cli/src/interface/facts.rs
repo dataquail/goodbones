@@ -2,7 +2,7 @@
 //! evaluated against.
 
 use goodbones_core::kernel::facts::{
-    Binding, ExportSite, ItemSite, Limit, MemberSite, MemberSubject, Site,
+    Binding, ExportSite, ItemSite, Limit, MemberSite, MemberSubject, Site, SiteKind,
 };
 use serde::Serialize;
 
@@ -79,6 +79,7 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
         let heading = heading.into_iter().filter(move |_| !is_empty);
         heading.chain(found).collect::<Vec<_>>()
     };
+    let is_value = |one: &&Site| one.kind == Some(SiteKind::Value);
     let word = |one: &Site| {
         let kind = one.kind.map_or("no kind", |kind| kind.as_str());
         format!("    {}  ({kind}{})", one.name, in_test(one.test))
@@ -91,6 +92,7 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
     ] {
         out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
     }
+    out.extend(list("values", &is_value, &word));
     let of_holder = |one: &Site| {
         let holder = one.in_.as_deref().unwrap_or("nothing");
         format!("    {}  (in {holder}{})", one.name, in_test(one.test))
@@ -120,17 +122,21 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
         | MemberSubject::MacroNames
         | MemberSubject::Literals => false,
     };
-    out.extend(list("in test code", &is_name, &|one| {
-        let holder = one
-            .in_
-            .as_ref()
-            .map_or_else(String::new, |holder| format!("{holder}."));
-        let kind = one.kind.map_or_else(
-            || one.subject.as_str().to_owned(),
-            |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
-        );
-        format!("    {holder}{}  ({kind})", one.name)
-    }));
+    out.extend(list(
+        "in test code",
+        &|one| is_name(one) && !is_value(one),
+        &|one| {
+            let holder = one
+                .in_
+                .as_ref()
+                .map_or_else(String::new, |holder| format!("{holder}."));
+            let kind = one.kind.map_or_else(
+                || one.subject.as_str().to_owned(),
+                |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
+            );
+            format!("    {holder}{}  ({kind})", one.name)
+        },
+    ));
     out
 }
 

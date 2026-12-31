@@ -210,7 +210,7 @@ fn handed_refused(
 type Proving<'r> = Vec<(&'static str, NameOf, &'r str)>;
 
 /// The names that the globs of a `members` rule were found to take. One with `kinds` is held to the
-/// names of those where it is lowered.
+/// names of those where it is lowered, and to these too where it lists `value`. The others load as they did.
 pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
     if rule.probe.source.is_some() {
         return Vec::new();
@@ -228,11 +228,12 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
             return Vec::new();
         }
     };
-    let name = (rule.match_.is_some() && rule.kinds.is_none()).then_some((
-        "match",
-        of,
-        rule.probe.name.as_str(),
-    ));
+    let is_held = rule
+        .kinds
+        .as_ref()
+        .is_none_or(|kinds| kinds.contains(&SiteKind::Value));
+    let name =
+        (rule.match_.is_some() && is_held).then_some(("match", of, rule.probe.name.as_str()));
     let holder = rule.probe.in_.as_deref();
     let holder = holder.map(|one| ("in", NameOf::Holder, one));
     name.into_iter().chain(holder).collect()

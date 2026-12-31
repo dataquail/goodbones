@@ -262,6 +262,7 @@ const VOCABULARY: Vocabulary = Vocabulary {
                 SiteKind::Method,
                 SiteKind::Path,
                 SiteKind::Macro,
+                SiteKind::Value,
             ],
         ),
         (MemberSubject::Keywords, KEYWORDS),

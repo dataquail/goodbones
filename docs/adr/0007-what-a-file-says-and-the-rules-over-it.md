@@ -93,7 +93,7 @@ fingerprint moves, and what `facts` printed is still there beside the new key.
 | Subject           | `name`                                                                                 | `in`                                                                         | `kind`                                                                                                                                                                                    | In macro bodies                                                                             |
 | ----------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `members`, as now | as now                                                                                 | as now                                                                       | function, field, type, constant                                                                                                                                                           | no                                                                                          |
-| `calls`, as now   | as now                                                                                 | none                                                                         | function (`f()`), method (`x.f()`), path (`a::f()`), macro                                                                                                                                | where the body parses, as now                                                               |
+| `calls`, as now   | as now; a value by its last segment                                                    | none                                                                         | function (`f()`), method (`x.f()`), path (`a::f()`), macro; and value, a path that is no callee (#405)                                                                                    | where the body parses, as now                                                               |
 | `keywords`        | `unsafe`, `async`                                                                      | none                                                                         | function, block, closure, impl, trait, extern, type, attribute, macro                                                                                                                     | `unsafe`, as tokens, of kind macro. In the arguments of an attribute too, of kind attribute |
 | `attributes`      | the path as written; `doc` for a doc comment; `cfg_attr`, and each it applies          | none                                                                         | inner, outer                                                                                                                                                                              | as tokens, but not in the pattern of a `macro_rules!`                                       |
 | `cfg`             | the name of each predicate, through `not`, `all` and `any`                             | none                                                                         | predicate, macro                                                                                                                                                                          | see below                                                                                   |
@@ -121,6 +121,18 @@ and `kinds: [predicate]` leaves those out.
 **The pattern and the guard of a `matches!`** are read where its arguments are not comma-separated expressions
 (#227). The paths in them are edges, and the calls and macros in them are sites.
 
+**A function that is passed and not called** is a site of `calls`, of kind `value` (#405): the `Option::unwrap` of
+`x.map(Option::unwrap)`. It is a path expression of more than one segment, or with a `<T>::` or a `::` before it, that
+is not the callee of a call. A bare `x` is nearly always a local variable, so it is none. A callee in parentheses,
+`(Option::unwrap)(x)`, was no call and stays none, so it is a value. A path in a pattern is no expression, and so
+none, also where syn reads the pattern as one: the ends of a range, and the second argument of a `matches!`. A
+variant or a constant, `Color::Red`, is a value.
+
+It is a fact that only one who asks is given, so that nothing that reads calls changes. It goes to `sites` and
+never to `memberSites`, a rule without `kinds` passes it over whether it has a `match`, a `matchNot` or an `allow`, and
+a `listedIn`, which has no `kinds`, does not list it. An entry that lists `value` beside an `in` or a
+`declares`, or with a `match` that no identifier meets, could report none and is refused at load.
+
 **The module tree is no fact of a file.** The resolver answers `is_build_target(file)`, and the edges
 hold the rest (section 7). Lines are none either: they are counted from the text, for any language.
 
@@ -146,7 +158,7 @@ TypeScript does not change by a byte:
 ```
 
 `memberSites` holds what it held. A member or a call under `#[cfg(test)]` goes to `sites`, with
-`test: true`, so a campaign's `fn` that counts `memberSites` counts as before.
+`test: true`, and so does every `value`, so a campaign's `fn` that counts `memberSites` counts as before.
 
 **A pack that cannot say** is found at load. `Language::vocabulary()` lists the subjects, site kinds, item
 kinds and visibilities a pack produces, what each kind of declaration can hold, and whether it has paths below a
@@ -157,7 +169,8 @@ them is in section 9.
 **Literals are read only where a rule, a `listedIn` or an end state asks for them,** and by `goodbones facts`.
 
 **Limits.** A trait or a macro taken under another name (`use Message as M`) goes by the name written. A
-derive is no `implementations`. What a foreign glob import brings in is no edge.
+derive is no `implementations`. A function passed by a bare name, as in `x.map(swap)`, is no `value`: its `use` is an
+import, which `imports.deny` can refuse. What a foreign glob import brings in is no edge.
 
 **The language server** pays one pass over macro tokens beside the one parse there is, and holds the
 facts as now: by the text's hash, and for Rust by the workspace index too. Rust's facts are read over that
@@ -265,7 +278,8 @@ not seen. Entries over `symbols` on each use would see more of those, and would 
 `use todos_domain::todo::id::*` in return. platform-infra leaves out `*_live`, which
 `lives-only-at-composition-roots` denies by its name.
 
-`kinds` narrows any subject. On `calls` it tells `x.expect()` from a free `expect()`. Without `tests`, an
+`kinds` narrows any subject. On `calls` it tells `x.expect()` from a free `expect()`, and `value` widens it: left
+out, `kinds` is every kind but that one. Without `tests`, an
 entry sees no gated module, so any `mod x_test;` that the last one sees is the violation.
 
 `surface` gains `items`, `itemsNot` and `visibility`. An entry that states one of them speaks of every

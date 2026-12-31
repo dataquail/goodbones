@@ -68,6 +68,7 @@ impl Form {
             | SiteKind::Constant
             | SiteKind::Method
             | SiteKind::Path
+            | SiteKind::Value
             | SiteKind::Block
             | SiteKind::Closure
             | SiteKind::Impl

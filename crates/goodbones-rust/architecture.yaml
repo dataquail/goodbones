@@ -40,8 +40,8 @@ children:
       "extent.rs":
         message: "How far what an attribute is on goes, among tokens."
         imports:
-          message: "Tokens are all it knows."
-          external: [proc-macro2]
+          message: "The parser says it, over tokens."
+          external: [proc-macro2, syn]
       "items.rs":
         message: "Every top-level item of a file."
         imports:

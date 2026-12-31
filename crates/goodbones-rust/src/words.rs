@@ -6,7 +6,7 @@ use proc_macro2::{Delimiter, LineColumn, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
-use crate::extent::element;
+use crate::extent::value;
 use crate::syntax::{
     Again, Predicate, arguments, holds_without_test, name_of, needs_test, never_holds,
 };
@@ -208,54 +208,87 @@ fn path_at_the_start(tokens: &TokenStream) -> Option<(String, Span)> {
     Some((names.join("::"), start?))
 }
 
+/// What an arm of a macro expands to, and the pattern before it.
+pub(crate) struct Expansion {
+    pub body: TokenStream,
+    pub pattern: TokenStream,
+}
+
 /// The tokens after the name of a macro that is defined there, with what its arms expand to: no
 /// attribute applies in a pattern. `None` where no macro is defined.
 pub(crate) fn definition<'t>(
     token: &TokenTree,
     after: &'t [TokenTree],
-) -> Option<(Vec<TokenStream>, &'t [TokenTree])> {
+) -> Option<(Vec<Expansion>, &'t [TokenTree])> {
     let TokenTree::Ident(word) = token else {
         return None;
     };
-    let named = if word == "macro_rules" {
-        match after.split_first() {
-            Some((TokenTree::Punct(one), named)) if one.as_char() == '!' => named,
-            _ => return None,
-        }
-    } else if word == "macro" {
-        after
-    } else {
-        return None;
-    };
-    match named {
+    if word == "macro" {
+        return match after {
+            [
+                TokenTree::Ident(_),
+                TokenTree::Group(pattern),
+                TokenTree::Group(body),
+                rest @ ..,
+            ] => {
+                let one = Expansion {
+                    body: body.stream(),
+                    pattern: pattern.stream(),
+                };
+                Some((vec![one], rest))
+            }
+            [TokenTree::Ident(_), TokenTree::Group(arms), rest @ ..] => {
+                Some((expansions(&arms.stream()), rest))
+            }
+            _ => None,
+        };
+    }
+    match after {
+        // The name may be a `$name`, or the `[<a b>]` of a `paste!`.
         [
+            bang,
+            TokenTree::Punct(one),
             TokenTree::Ident(_),
-            TokenTree::Group(_),
-            TokenTree::Group(body),
+            TokenTree::Group(arms),
             rest @ ..,
-        ] if word == "macro" => Some((vec![body.stream()], rest)),
-        [TokenTree::Ident(_), TokenTree::Group(arms), rest @ ..] => {
+        ] if one.as_char() == '$' && word == "macro_rules" && is_bang(bang) => {
             Some((expansions(&arms.stream()), rest))
         }
+        [
+            bang,
+            TokenTree::Ident(_) | TokenTree::Group(_),
+            TokenTree::Group(arms),
+            rest @ ..,
+        ] if word == "macro_rules" && is_bang(bang) => Some((expansions(&arms.stream()), rest)),
         _ => None,
     }
 }
 
+fn is_bang(token: &TokenTree) -> bool {
+    matches!(token, TokenTree::Punct(one) if one.as_char() == '!')
+}
+
 /// What the arms of a `macro_rules!` expand to: each group but the pattern before a `=>`.
-pub(crate) fn expansions(arms: &TokenStream) -> Vec<TokenStream> {
+pub(crate) fn expansions(arms: &TokenStream) -> Vec<Expansion> {
     let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
     let mut out = Vec::new();
     let mut rest = arms.as_slice();
+    let mut pattern = TokenStream::new();
     while let Some((token, after)) = rest.split_first() {
         rest = after;
         let is_pattern = matches!(
             after,
             [TokenTree::Punct(one), TokenTree::Punct(two), ..] if one.as_char() == '=' && two.as_char() == '>'
         );
-        if let TokenTree::Group(group) = token
-            && !is_pattern
-        {
-            out.push(group.stream());
+        if let TokenTree::Group(group) = token {
+            if is_pattern {
+                pattern = group.stream();
+            } else {
+                out.push(Expansion {
+                    body: group.stream(),
+                    pattern: std::mem::take(&mut pattern),
+                });
+            }
         }
     }
     out
@@ -269,7 +302,7 @@ pub(crate) fn attributes_among(tokens: &TokenStream, out: &mut Vec<(SiteKind, Ap
         rest = after;
         if let Some((bodies, beyond)) = definition(token, after) {
             for body in bodies {
-                attributes_among(&body, out);
+                attributes_among(&body.body, out);
             }
             rest = beyond;
             continue;
@@ -325,7 +358,7 @@ impl Modules {
             rest = after;
             if let Some((bodies, beyond)) = definition(token, after) {
                 for body in bodies {
-                    self.among(&body, test || gated);
+                    self.among(&body.body, test || gated);
                 }
                 (rest, gated) = (beyond, false);
                 continue;
@@ -418,7 +451,7 @@ pub(crate) fn selected_arms(arms: &[TokenTree], test: bool) -> Vec<(Vec<TokenTre
             let is_parted = beyond.first().is_some_and(is_comma);
             rest = beyond.get(usize::from(is_parted)..).unwrap_or_default();
         } else {
-            let (arm, beyond) = selected.split_at(element(selected));
+            let (arm, beyond) = selected.split_at(value(selected));
             let asked: TokenStream = asked.iter().cloned().collect();
             out.push((arm.to_vec(), after_not_test || needs_test(&asked)));
             after_not_test |= holds_without_test(&asked);

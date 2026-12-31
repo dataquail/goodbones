@@ -252,13 +252,21 @@ These are not read:
 - a path into this crate whose end is not written out, as `crate::$x`, `$crate::$x()` or `crate::y::$x`, where the
   module it stops at has modules in files of their own: `$x` may be one of them. `$crate::y::{$x, S}` is an import of
   `S`;
-- a `::other::a` right after a word that is no keyword of Rust, as in `word ::other::a`, which reads as `word::other::a`.
+- a `mod x;`, which in ordinary code is an import of its file. So an `orphans` rule reports a file that only a `cfg_if!`
+  declares ([#418](https://github.com/dataquail/goodbones/issues/418));
+- a `::other::a` right after a word that is no keyword of Rust, as in `word ::other::a`, which reads as `word::other::a`;
+- a path right after a `#` or a single `.`, as in `#other::a`, and what is in more than 64 `mod`s of the arguments, each
+  in the other.
 
 These are read, and may be no import:
 
 - a path that starts at a generic parameter with the name of a dependency;
 - `x::y` in a syntax of the macro's own, where `x` is the name of a dependency;
 - the tokens of a macro that quotes code under another name than those above.
+
+A `#[cfg(test)]` in the arguments, or in a `macro_rules!`, is on what it would be on in Rust. Where what follows it is no
+Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt it goes on: a path after it may not be read
+though it is no test code.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

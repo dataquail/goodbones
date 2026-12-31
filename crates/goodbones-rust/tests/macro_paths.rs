@@ -497,9 +497,48 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         "fn f() { § base::a(base::T { a: 1 }); log::a() }",
         "fn f() { § base::a! { b } log::a() }",
         "fn f() { § unsafe { base::a() } log::a() }",
+        // What has a `<` in it, or braces that do not end it.
+        "fn f() { match x { § 1 if a < b => 1, 2 if c > d => log::a(), _ => 2 } }",
+        "fn f() { match x { § 1 if a <= b => base::a(), 2 if c >= d => log::a(), _ => 2 } }",
+        "fn f() { match x { § 1 => { base::a() } | 2 => log::a(), _ => 3 } }",
+        "fn f() { match x { § 1 => |a: u8, b: u8| base::a(), _ => log::a() } }",
+        "fn f() { match x { § base::A { a } | base::B(a) if a < b && c > d => base::a::<u8, u8>(), _ => log::a() } }",
+        "fn f() { g(§ a < b, log::a() > d) }",
+        "fn f() { g(§ a < b, c, log::a() > (d)) }",
+        "fn f() { [§ a < b, log::a() > d] }",
+        "struct S(§ A<base::B, C>, log::T);",
+        "fn f() { S { § a: b < c, d: log::a() > e } }",
+        "fn f() { § { base::a() } |x| log::a(); }",
+        "fn f() { § if let Some(x) = unsafe { g() } { base::a(x); } log::a() }",
+        "fn f() { § if g::<u8, u8>() { base::a(); } log::a() }",
+        "fn f() { § match unsafe { g() } { _ => base::a() } log::a() }",
+        "fn f() { § if m! { a } { base::a() } log::a() }",
+        "fn f() { § while x::<{ 1 }>() { base::a() } log::a() }",
+        "fn f() { § while { a } < { b } { base::a() } log::a() }",
+        "fn f() { g(§ |_, b| { base::a() }, log::a()) }",
+        "fn f() { let S { § ref a, § b: ref c, § d: base::A, e: log::A } = f; }",
+        "fn f() { § let a = |b, c| { base::a() }; log::a() }",
+        "fn f() { § let a = (b as base::T) < c; log::a() }",
+        "fn f() { g(§ if a { base::a() } else { b } + 1, log::a()) }",
+        "fn f() { let S { § a: base::A(b) | base::B(b), c: log::A } = d; }",
+        "impl S { § fn f(&self) -> base::T { base::a() } § const A: base::T = 1; fn g() { log::a() } }",
+        "trait S { § fn f(&self) -> base::T; § type A: base::T; fn g() { log::a() } }",
+        // A module of test code after an attribute of something else.
+        "#[base::a] struct S; mod t { #![cfg(test)] log::a!(); }",
+        "#[derive(base::A)] struct S; mod t { #![cfg(test)] }",
+        "#[allow(unused)] use base; mod t { #![cfg(test)] }",
+        // What opens with a `#![cfg(test)]` is test code whole.
+        "#[base::a] pub(crate) mod t { #![cfg(test)] }",
+        "fn f(a: base::T) { #![cfg(test)] base::a() } fn g() { log::a() }",
+        "#[base::a] pub async fn f() { #![cfg(test)] } fn g() { log::a() }",
+        "impl base::T { #![cfg(test)] } impl S { fn g() { log::a() } }",
+        "fn f() -> impl base::T { log::a() }",
+        "mod base { #![cfg(test)] } fn f() { ::base::a(); log::a() }",
         // Expressions.
         "fn f() { if n > ::base::N && m < ::log::N { } }",
         "fn f() { <base::T>::a(); <base::T<u8>>::a(); <T as log::A>::a(); <T as ::log::A<u8>>::a() }",
+        "struct S { a: <T as base::A>::B, b: <base::T>::B } fn f(a: <T as log::A>::B) { S { a: <T as log::A>::a() } }",
+        "fn f() { a::<<T as base::A>::B>(); a = <T as log::A>::a() }",
         "fn f() { Vec::<base::T>::a(); base::T::<log::T>::a::<u8>() }",
         "fn f() { a.base.b(); a..base::N; |a: base::T| -> log::T { b } }",
         "fn f() { return ::base::a(); }",
@@ -514,7 +553,11 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         ] {
             let code = code.replace('§', attribute);
             let ordinary = imports(&code);
-            assert!(ordinary.iter().any(|one| one.starts_with("log")) || !code.contains("log"));
+            assert!(
+                ordinary.iter().any(|one| one.starts_with("log"))
+                    || !code.contains("log::")
+                    || code.contains("mod t")
+            );
             assert_eq!(imports(&format!("m! {{ @ {code} }}")), ordinary, "{code}");
         }
     }
@@ -638,5 +681,53 @@ fn an_arm_of_a_cfg_select_without_braces_is_test_code_where_it_asks_for_test() {
             seen.sort();
             assert_eq!(seen, expected, "{text}");
         }
+    }
+}
+
+/// The tokens of an item or a body that a `$x` stands for are not there, and what follows is another item.
+#[test]
+fn an_attribute_on_a_fragment_ends_with_it() {
+    for rules in [
+        "($i:item) => { #[cfg(test)] $i pub fn f() { $crate::y::S } }",
+        "($i:item) => { #[cfg(test)] $i fn f() { $crate::y::S } }",
+        "($b:block) => { #[cfg(test)] fn a() $b pub fn f() { $crate::y::S } }",
+        "($v:vis) => { #[cfg(test)] $v fn a() { $crate::y::a } fn f() { $crate::y::S } }",
+        "($t:ty, $e:expr) => { S(#[cfg(test)] $t, $crate::y::S) }",
+        "($a:expr, $b:expr) => { g(#[cfg(test)] $a < $b, $crate::y::S > $a) }",
+        "($($a:ident: $t:ty),*) => { #[cfg(test)] fn a($($a: $t),*) {} fn f() { $crate::y::S } }",
+        "($(#[$m:meta])*) => { #[cfg(test)] $(#[$m])* fn a() { $crate::y::a } fn f() { $crate::y::S } }",
+        "($i:item) => { macro_rules! n { ($e:expr) => { #[cfg(test)] $i fn f() { $crate::y::S } } } }",
+    ] {
+        let facts = read(&format!("macro_rules! m {{ {rules} }}"));
+        assert_eq!(pulled(&facts), ["crate::y S"], "{rules}");
+    }
+}
+
+/// The name of one is no plain word where another macro makes it.
+#[test]
+fn a_macro_defined_by_another_is_read_as_a_definition() {
+    for name in ["mx", "[<m x>]", "$n"] {
+        for (arms, expected) in [
+            ("() => { base::a }", &[][..]),
+            ("(base::a) => { 1 }", &[]),
+            ("() => { base::a $crate::y::S }", &["crate::y S"]),
+        ] {
+            holds(&format!("macro_rules! {name} {{ {arms} }}"), expected);
+        }
+    }
+}
+
+#[test]
+fn two_colons_after_two_values_start_a_path() {
+    for (body, expected) in [
+        ("h(a < b, c > ::base::N)", &["base N"][..]),
+        ("h(a, c > ::base::N)", &["base N"]),
+        ("a::<b, c>::base::N", &[]),
+        ("A<B>::base::N", &[]),
+        ("<T as $crate::y::A>::f", &["crate::y A A::f"]),
+        ("<T as crate::y::A>::f", &["crate::y A A::f"]),
+        ("a() as base::T > ::log::N", &["base T", "log N"]),
+    ] {
+        holds(body, expected);
     }
 }

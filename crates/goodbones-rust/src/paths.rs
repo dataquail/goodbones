@@ -4,16 +4,20 @@
 //! Nothing here calls itself on what is nested: a body may nest deeper than a stack goes.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use goodbones_core::kernel::facts::SiteKind;
 use proc_macro2::{Delimiter, Group, Ident, TokenStream, TokenTree};
 
 use crate::extent::{
-    extent, generics, is_one_of, is_punct, is_word, opening, parameter, starts_with,
+    Fragments, after_repetition, extent, fragments, generics, is_one_of, is_punct, is_word,
+    opened_within, opening, parameter, starts_with,
 };
 use crate::kernel::{LineTable, Position};
 use crate::syntax::{arguments, holds_without_test, name_of, needs_test, never_holds};
-use crate::words::{asks_test, attribute, definition, is_dollar, opens_under_test, selected_arms};
+use crate::words::{
+    Expansion, asks_test, attribute, definition, is_dollar, opens_under_test, selected_arms,
+};
 
 /// Macros whose tokens are code of whoever expands what they make.
 const QUOTES: [&str; 4] = [
@@ -41,6 +45,9 @@ const DECLARES: [&str; 6] = ["struct", "enum", "union", "trait", "type", "mod"];
 /// How deep the modules of a body and the segments of a `use` are followed. No code comes near, and
 /// what is written to go further would cost the square of its length.
 const MAX_DEPTH: usize = 64;
+
+/// Of how many `$x` around it an arm in another arm knows what they stand for.
+const MAX_FRAGMENTS: usize = 64;
 
 /// How many tokens are looked at for what stands after the `::<…>` in a path.
 const MAX_GENERICS: usize = 256;
@@ -87,17 +94,46 @@ pub(crate) struct Paths {
 /// Tokens of one level that are still to be read.
 struct Tokens {
     trees: Vec<TokenTree>,
+    place: Place,
+}
+
+/// Where the tokens of a level stand.
+#[derive(Clone, Default)]
+struct Place {
     module: usize,
     /// They are what a macro expands to, where only `$crate` says which crate a path is of.
     expansion: bool,
+    /// What each `$x` in that stands for.
+    fragments: Rc<Fragments>,
+}
+
+impl Place {
+    /// That of what an arm expands to. An arm in another may write the `$x` of both.
+    fn of_arm(&self, pattern: &TokenStream) -> Self {
+        let mut own = fragments(pattern);
+        let fragments = if own.is_empty() {
+            Rc::clone(&self.fragments)
+        } else {
+            if self.fragments.len() <= MAX_FRAGMENTS {
+                for (name, kind) in self.fragments.iter() {
+                    own.entry(name.clone()).or_insert(*kind);
+                }
+            }
+            Rc::new(own)
+        };
+        Self {
+            module: self.module,
+            expansion: true,
+            fragments,
+        }
+    }
 }
 
 /// The place in one level of tokens.
 struct Level<'t> {
     tokens: &'t [TokenTree],
     at: usize,
-    module: usize,
-    expansion: bool,
+    place: Place,
     /// The next braces are of an `else` after an `if #[cfg(not(test))]`.
     otherwise_test: bool,
 }
@@ -207,28 +243,15 @@ struct Branch {
     known: bool,
 }
 
-/// The tokens after the `*` of a `$(…),*`.
-fn after_repetition(tokens: &[TokenTree]) -> &[TokenTree] {
-    let is_operator =
-        |one: &TokenTree| matches!(one, TokenTree::Punct(one) if "*+?".contains(one.as_char()));
-    let end = tokens.iter().take(3).position(is_operator);
-    end.and_then(|at| tokens.get(at + 1..)).unwrap_or(tokens)
-}
-
 fn from_comma(tokens: &[TokenTree]) -> &[TokenTree] {
     let comma = tokens.iter().position(|one| is_punct(Some(one), ','));
     comma.and_then(|at| tokens.get(at..)).unwrap_or_default()
 }
 
-/// Whether an attribute on a module stands before a `#![cfg(test)]` in it.
-fn is_test_module(tokens: &[TokenTree]) -> bool {
-    let word = tokens
-        .iter()
-        .take(4)
-        .position(|one| is_word(Some(one), "mod"));
-    let held = word.and_then(|at| tokens.get(at + 2));
-    matches!(held, Some(TokenTree::Group(body)) if body.delimiter() == Delimiter::Brace
-        && opens_under_test(&body.stream().into_iter().collect::<Vec<_>>()))
+/// How many tokens an item is whose braces open with a `#![cfg(test)]`. That is on all of it.
+fn under_test_within(tokens: &[TokenTree]) -> Option<usize> {
+    let (length, body) = opened_within(tokens)?;
+    opens_under_test(&body).then_some(length)
 }
 
 impl Paths {
@@ -246,42 +269,40 @@ impl Paths {
     /// Those in the arguments of a macro.
     pub(crate) fn of_call(tokens: &TokenStream, lines: &LineTable) -> Self {
         let mut out = Self::new();
-        out.push(tokens, 0, false);
+        out.push(tokens, &Place::default());
         out.read(lines)
     }
 
     /// Those in the arms of a `cfg_select!`.
     pub(crate) fn of_select(arms: &TokenStream, lines: &LineTable) -> Self {
         let mut out = Self::new();
-        out.select(arms, 0, false);
+        out.select(arms, &Place::default());
         out.read(lines)
     }
 
     /// Those that say `$crate`, in what the arms of a macro expand to.
-    pub(crate) fn of_expansions(bodies: &[TokenStream], lines: &LineTable) -> Self {
+    pub(crate) fn of_expansions(arms: &[Expansion], lines: &LineTable) -> Self {
         let mut out = Self::new();
-        for body in bodies {
-            out.push(body, 0, true);
+        for arm in arms {
+            out.push(&arm.body, &Place::default().of_arm(&arm.pattern));
         }
         out.read(lines)
     }
 
-    fn push(&mut self, tokens: &TokenStream, module: usize, expansion: bool) {
+    fn push(&mut self, tokens: &TokenStream, place: &Place) {
         self.open.push(Tokens {
             trees: tokens.clone().into_iter().collect(),
-            module,
-            expansion,
+            place: place.clone(),
         });
     }
 
-    fn select(&mut self, arms: &TokenStream, module: usize, expansion: bool) {
+    fn select(&mut self, arms: &TokenStream, place: &Place) {
         let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
         for (tokens, test) in selected_arms(&arms, false) {
             if !test {
                 self.open.push(Tokens {
                     trees: tokens,
-                    module,
-                    expansion,
+                    place: place.clone(),
                 });
             }
         }
@@ -296,8 +317,7 @@ impl Paths {
             let mut level = Level {
                 tokens: &one.trees,
                 at: 0,
-                module: one.module,
-                expansion: one.expansion,
+                place: one.place,
                 otherwise_test: false,
             };
             while level.at < level.tokens.len() {
@@ -314,9 +334,9 @@ impl Paths {
             return;
         };
         let after = level.from(1);
-        if let Some((bodies, beyond)) = definition(token, after) {
-            for body in bodies {
-                self.push(&body, level.module, true);
+        if let Some((arms, beyond)) = definition(token, after) {
+            for arm in arms {
+                self.push(&arm.body, &level.place.of_arm(&arm.pattern));
             }
             level.at = level.tokens.len() - beyond.len();
             return;
@@ -334,7 +354,7 @@ impl Paths {
             TokenTree::Group(group) => {
                 let is_brace = group.delimiter() == Delimiter::Brace;
                 if !(is_brace && level.otherwise_test) {
-                    self.push(&group.stream(), level.module, level.expansion);
+                    self.push(&group.stream(), &level.place);
                 }
                 if is_brace {
                     level.otherwise_test |= is_unless_test(level);
@@ -381,11 +401,12 @@ impl Paths {
             all.push(written);
             level.at = level.tokens.len() - beyond.len();
         }
-        if is_test || is_test_module(level.from(0)) {
+        if is_test || under_test_within(level.from(0)).is_some() {
             level.at += if is_condition {
                 level.from(0).len().min(1)
             } else {
-                parameter(before, level.from(0)).unwrap_or_else(|| extent(level.from(0)))
+                parameter(before, level.from(0))
+                    .unwrap_or_else(|| extent(level.from(0), &level.place.fragments))
             };
             level.otherwise_test &= is_word(level.before(0), "else");
             return;
@@ -402,7 +423,7 @@ impl Paths {
             let mut tokens: Vec<TokenTree> = written.into_iter().collect();
             if let [TokenTree::Ident(name), TokenTree::Group(held)] = tokens.as_slice() {
                 if name == "derive" {
-                    self.push(&held.stream(), level.module, level.expansion);
+                    self.push(&held.stream(), &level.place);
                     continue;
                 }
                 if name == "cfg_attr" {
@@ -426,8 +447,7 @@ impl Paths {
             tokens.truncate(end.unwrap_or(tokens.len()));
             self.open.push(Tokens {
                 trees: tokens,
-                module: level.module,
-                expansion: level.expansion,
+                place: level.place.clone(),
             });
         }
     }
@@ -435,7 +455,7 @@ impl Paths {
     /// A `::`, which starts a path unless it continues what stands before it.
     fn colons(&mut self, level: &mut Level<'_>, lines: &LineTable) {
         let mut run = run(level.from(0));
-        if continues(level) || level.expansion {
+        if continues(level) || level.place.expansion {
             level.at += run.length.max(2);
             return;
         }
@@ -485,7 +505,7 @@ impl Paths {
             return;
         }
         let length = run.length + usize::from(first.is_some());
-        let beyond = of_the_trait(level.from(length));
+        let beyond = of_the_trait(level, length);
         let mut path: Vec<String> = first.map(name_of).into_iter().collect();
         path.extend(run.segments.iter().cloned());
         if !beyond.is_empty() && path.len() > 1 && is_punct(level.before(1), '<') {
@@ -495,7 +515,7 @@ impl Paths {
                 open: false,
                 is_declared: false,
                 position,
-                module: level.module,
+                module: level.place.module,
                 leaf: None,
             });
         }
@@ -515,7 +535,7 @@ impl Paths {
         let mut path = start.prefix;
         path.extend(run.segments);
         level.at += run.length;
-        let module = level.module;
+        let module = level.place.module;
         let absolute = start.absolute;
         let mut push = |path: Vec<String>, open, position, leaf| {
             if !path.is_empty() {
@@ -595,7 +615,7 @@ impl Paths {
         if is_quote(name) || name == "stringify" {
             level.at += 2;
         } else if name == "cfg_select" && is_of_std {
-            self.select(&arguments.stream(), level.module, level.expansion);
+            self.select(&arguments.stream(), &level.place);
             level.at += 2;
         }
     }
@@ -611,11 +631,17 @@ impl Paths {
             self.extern_crate(level, lines);
             return;
         }
+        if starts_an_item(ident, level)
+            && let Some(length) = under_test_within(level.from(0))
+        {
+            level.at += length;
+            return;
+        }
         if is_one_of(ident, &DECLARES)
             && let Some(TokenTree::Ident(name)) = after.first()
             && !starts_with(level.from(2), ':', ':')
         {
-            if !level.expansion {
+            if !level.place.expansion {
                 self.bound.insert(name_of(name));
             }
             level.at += 2;
@@ -639,7 +665,7 @@ impl Paths {
         let is_field = is_punct(level.before(1), '.') && !is_punct(level.before(2), '.');
         if is_one_of(ident, &KEYWORDS) {
             level.at += 1;
-        } else if is_field || level.expansion {
+        } else if is_field || level.place.expansion {
             let run = run(after);
             level.at += 1 + run.length;
             let mut path = vec![name_of(ident)];
@@ -654,7 +680,11 @@ impl Paths {
 
     fn module(&mut self, name: &str, body: &TokenStream, level: &Level<'_>) {
         let tokens: Vec<TokenTree> = body.clone().into_iter().collect();
-        let mut within = self.modules.get(level.module).cloned().unwrap_or_default();
+        let mut within = self
+            .modules
+            .get(level.place.module)
+            .cloned()
+            .unwrap_or_default();
         if opens_under_test(&tokens) || within.len() >= MAX_DEPTH {
             return;
         }
@@ -662,8 +692,10 @@ impl Paths {
         self.modules.push(within);
         self.open.push(Tokens {
             trees: tokens,
-            module: self.modules.len() - 1,
-            expansion: level.expansion,
+            place: Place {
+                module: self.modules.len() - 1,
+                ..level.place.clone()
+            },
         });
     }
 
@@ -676,7 +708,7 @@ impl Paths {
             trees: level.from(0).get(..length).unwrap_or_default().to_vec(),
             prefix: Vec::new(),
             absolute: false,
-            known: !level.expansion,
+            known: !level.place.expansion,
         };
         if let Some(found) = self.leaves(branch, level, lines) {
             level.at += length;
@@ -726,7 +758,7 @@ impl Paths {
     fn extern_crate(&mut self, level: &mut Level<'_>, lines: &LineTable) {
         let after = level.from(2);
         level.at += 2;
-        let (Some(TokenTree::Ident(name)), false) = (after.first(), level.expansion) else {
+        let (Some(TokenTree::Ident(name)), false) = (after.first(), level.place.expansion) else {
             return;
         };
         let bound = match after {
@@ -743,7 +775,7 @@ impl Paths {
             open: false,
             is_declared: true,
             position: lines.position(name.span().start()),
-            module: level.module,
+            module: level.place.module,
             leaf: Some(Leaf {
                 bound: (bound != "_").then(|| name_of(bound)),
                 glob: false,
@@ -756,7 +788,7 @@ impl Paths {
         // `use a::a;` leaves the crate its name, or gives it to something of that crate.
         if let Some(bound) = one.leaf.as_ref().and_then(|leaf| leaf.bound.as_ref())
             && one.path.first() != Some(bound)
-            && !level.expansion
+            && !level.place.expansion
         {
             self.bound.insert(bound.clone());
         }
@@ -891,31 +923,56 @@ impl Element<'_> {
             open: false,
             is_declared: false,
             position: self.lines.position(at.span().start()),
-            module: self.level.module,
+            module: self.level.place.module,
             leaf: Some(Leaf { bound, glob }),
         }
     }
 }
 
-/// Whether a path at the present token may be the one in a `<T as a::B>::c` or an `<a::T>::c`.
-fn is_qualified(level: &Level<'_>) -> bool {
-    if is_punct(level.before(1), '<') {
-        return match level.before(2) {
-            Some(TokenTree::Ident(word)) => is_one_of(word, &KEYWORDS) && word != "impl",
-            Some(TokenTree::Punct(one)) => one.as_char() != ':',
-            Some(TokenTree::Group(_) | TokenTree::Literal(_)) | None => true,
-        };
-    }
-    is_word(level.before(1), "as")
+/// Whether a word is of an item that may open with a `#![cfg(test)]`, and not the `impl` of a type.
+fn starts_an_item(word: &Ident, level: &Level<'_>) -> bool {
+    let is_of_a_type = matches!(level.before(1), Some(TokenTree::Punct(one)) if ":>&=,+<|".contains(one.as_char()));
+    is_one_of(word, &["fn", "mod", "trait", "extern"]) || word == "impl" && !is_of_a_type
 }
 
-/// The names after the `>` of a `<T as a::B>::c`, from where the path of the trait ends.
-fn of_the_trait(tokens: &[TokenTree]) -> Vec<String> {
+/// Whether a path at the present token may be the one in a `<T as a::B>::c` or an `<a::T>::c`.
+fn is_qualified(level: &Level<'_>) -> bool {
+    // A `$crate` is two tokens.
+    let start = if level.before(1).is_some_and(is_dollar) {
+        2
+    } else {
+        1
+    };
+    if is_punct(level.before(start), '<') {
+        let end = level.at.saturating_sub(start);
+        return opens_a_qualified(level.tokens.get(..end).unwrap_or_default());
+    }
+    is_word(level.before(start), "as")
+}
+
+/// Whether a `<` after these tokens is of a `<T as a::B>`, and not of the arguments of a name or a value.
+fn opens_a_qualified(before: &[TokenTree]) -> bool {
+    match before {
+        [.., TokenTree::Ident(word)] => is_one_of(word, &KEYWORDS) && word != "impl",
+        [.., one, two] => !starts_with(&[one.clone(), two.clone()], ':', ':'),
+        _ => true,
+    }
+}
+
+/// The names after the `>` of a `<T as a::B>::c`, from where the path of the trait ends, `length` tokens on.
+fn of_the_trait(level: &Level<'_>, length: usize) -> Vec<String> {
+    let tokens = level.from(length);
     let arguments = is_punct(tokens.first(), '<').then(|| generics(tokens));
-    let rest = tokens.get(arguments.flatten().unwrap_or(0)..);
-    match rest.and_then(<[TokenTree]>::split_first) {
-        Some((end, rest)) if is_punct(Some(end), '>') => run(rest).segments,
-        _ => Vec::new(),
+    let end = arguments.flatten().unwrap_or(0);
+    let whole = level.tokens.get(..=level.at + length + end);
+    let whole = whole.unwrap_or_default();
+    // Its own `<` is before it: `a as b::C > ::d::E` compares.
+    let is_one =
+        opening(whole).is_some_and(|at| opens_a_qualified(whole.get(..at).unwrap_or_default()));
+    if is_one {
+        run(tokens.get(end + 1..).unwrap_or_default()).segments
+    } else {
+        Vec::new()
     }
 }
 
@@ -935,13 +992,32 @@ fn continues(level: &Level<'_>) -> bool {
             let tokens = level.tokens.get(..level.at).unwrap_or_default();
             opening(tokens).is_some_and(|at| {
                 let word = at.checked_sub(1).and_then(|at| tokens.get(at));
-                !is_word(word, "impl") && !is_word(word, "for")
+                let is_of_an_item = is_word(word, "impl") || is_word(word, "for");
+                // `a < b, c > ::d::E` may be two values. A `::<b, c>` can not.
+                let held = tokens.get(at..).unwrap_or_default();
+                let may_be_two = !is_punct(word, ':') && has_a_comma(held);
+                !is_of_an_item && !may_be_two
             })
         }
         // `$(…)::*` repeats with a `::` between.
         Some(TokenTree::Group(_)) => level.before(2).is_some_and(is_dollar),
         Some(TokenTree::Punct(_) | TokenTree::Literal(_)) | None => false,
     }
+}
+
+/// Whether a `,` is between the first `<` and its `>`, and not in a `<…>` within.
+fn has_a_comma(tokens: &[TokenTree]) -> bool {
+    let mut depth = 0usize;
+    let mut before = None;
+    tokens.iter().any(|token| {
+        if is_punct(Some(token), '<') {
+            depth += 1;
+        } else if is_punct(Some(token), '>') && !is_punct(before, '-') {
+            depth = depth.saturating_sub(1);
+        }
+        before = Some(token);
+        depth == 1 && is_punct(Some(token), ',')
+    })
 }
 
 /// Whether the braces at the present token follow a `#[cfg(not(test))]`, as those of a `cfg_if!` do.
@@ -1017,6 +1093,53 @@ mod tests {
                     Paths::of_call(&tokens, &lines).looked_at / text.len()
                 });
             assert!(read.unwrap().join().unwrap() < 4);
+        }
+    }
+
+    /// The parser recurses on some tokens that are not nested. It is given few enough for the stack of a thread.
+    #[test]
+    fn what_follows_an_attribute_is_not_too_much_for_the_parser() {
+        for one in [
+            "&",
+            "!",
+            "- ",
+            "*",
+            "a::<",
+            "|a| ",
+            "if a {} else ",
+            "return ",
+            "a = ",
+            "a.. ",
+            "() < ",
+            "<a as ",
+            "fn() -> ",
+            "dyn Fn() -> ",
+            "for<'a> ",
+            "'a: ",
+            "break ",
+            "a + ",
+            "box ",
+            "&mut ",
+            "if a => ",
+            "| ",
+            "a @ ",
+            "where a: ",
+            "impl a<",
+            "let a = ",
+            "#[a] ",
+            "async move || ",
+        ] {
+            for start in ["", "a: ", "let a: ", "a => ", "type A = ", "let a = "] {
+                let text = format!("#[cfg(test)] {start}{} a", one.repeat(2_000));
+                let lines = LineTable::new(&text);
+                let read = std::thread::Builder::new()
+                    .stack_size(2 * 1024 * 1024)
+                    .spawn(move || {
+                        let tokens: TokenStream = text.parse().unwrap();
+                        Paths::of_call(&tokens, &lines).found.len()
+                    });
+                assert!(read.unwrap().join().is_ok(), "{start}{one}");
+            }
         }
     }
 }

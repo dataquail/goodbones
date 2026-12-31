@@ -12,6 +12,7 @@
 //! `#[cfg(test)] mod x;` is the exception: the declaration is still an edge, and the file's own
 //! items are read, with the package's dev-dependencies in its extern prelude.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::rc::Rc;
@@ -276,6 +277,8 @@ struct Reader<'c, 'i> {
     /// What is visited is a pattern that is read as an expression: a path in it is no value.
     in_pattern: bool,
     literals: Literals,
+    /// Which modules of the crate hold one with a file of its own, by their nodes, as far as was asked.
+    files_below: RefCell<HashMap<usize, bool>>,
     out: ReadFacts,
 }
 
@@ -300,7 +303,7 @@ fn unread_body(name: &str, in_test: bool) -> String {
         format!("the body of `{name}!` becomes a string, so the paths in it are not read")
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust may leave more unread than it is on"
         )
     }
 }
@@ -1370,25 +1373,29 @@ impl Reader<'_, '_> {
         )
     }
 
-    /// Whether a module of this path declares one that is not in its own file.
+    /// Whether a module of this path, of this crate, declares one that is not in its own file.
     fn has_files_below(&self, of: &Absolute) -> bool {
         let Some(tree) = self.tree_of(&of.krate) else {
             return false;
         };
-        let mut open = vec![tree.walk(&of.path).0];
-        while let Some(at) = open.pop() {
+        let start = tree.walk(&of.path).0;
+        if let Some(known) = self.files_below.borrow().get(&start) {
+            return *known;
+        }
+        let mut open = vec![start];
+        let mut found = false;
+        while let Some(at) = open.pop()
+            && !found
+        {
             let below = tree.node(at).into_iter();
             for id in below.flat_map(|one| one.children.values().flatten()) {
-                if tree
-                    .node(*id)
-                    .is_some_and(|one| one.kind != ModKind::Inline)
-                {
-                    return true;
-                }
+                let node = tree.node(*id);
+                found |= node.is_some_and(|one| one.kind != ModKind::Inline);
                 open.push(*id);
             }
         }
-        false
+        self.files_below.borrow_mut().insert(start, found);
+        found
     }
 
     /// Limits for the attributes whose expansion is a procedural macro's output. An unknown
@@ -1952,7 +1959,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
             let bodies = expansions(&item.mac.tokens);
             for body in &bodies {
-                self.written_tokens(body);
+                self.written_tokens(&body.body);
             }
             self.read_tokens(&Paths::of_expansions(&bodies, &self.lines));
             self.predicates(cfgs::in_rules(&item.mac.tokens));
@@ -1962,7 +1969,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             let read = if self.in_test {
                 "what its arms name is not read"
             } else {
-                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out"
+                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out. A `#[cfg(test)]` in them before what is no Rust may leave more unread than it is on"
             };
             self.limit(
                 format!("`macro_rules! {name}` is a pattern: {read}"),
@@ -2671,6 +2678,7 @@ pub fn read_file_facts_use_case(
         in_macro: false,
         in_pattern: false,
         literals,
+        files_below: RefCell::default(),
         out,
         lines,
     };

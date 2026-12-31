@@ -913,7 +913,18 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   of theirs that parses as expressions is read as before (#415).
 - **What is under `#[cfg(test)]` in the body is not read,** and neither is the arm of a `cfg_select!` or a
   `cfg_if!` that asks for a test. The attribute is on what it would be on in code: an item, a statement, or one
-  element of a list, with the other attributes of that. Tokens have no grammar, so the end of it is told by its shape.
+  element of a list, with the other attributes of that. An item whose braces open with a `#![cfg(test)]` is test code
+  whole.
+- **The parser says where that ends.** It is given the next tokens, 256 at most, with every group emptied, since what
+  is in a group says nothing about where the code around it ends. So it costs the same for each attribute, and
+  no depth of nesting reaches the parser. In a `macro_rules!` something of the same kind stands for each `$x`.
+- **Where the parser can read none of it,** as in a syntax of the macro's own, the end is told by the shape of the
+  tokens: a `;`, a `,` outside a `<…>`, or closing braces. Where that leaves two ends, the later one is taken. Too
+  late leaves a path unread that is no test code, and too early refuses code that is, and what is in doubt is no edge.
+  The limit says so.
+- **`f(a < b, c > ::d::E)` is read as two values,** so `::d::E` is an import. `A<B, C>::d::E` as a type has the same
+  tokens, but there `d` would have to be an associated type with the name of a crate. After a `#[cfg(test)]` the same
+  tokens are one type, `A<B, C>::D`, since that is what a field may be of.
 - **A body is read as the same code would be.** A test holds the reader of tokens to the parser's, over items,
   statements and lists with and without a `#[cfg(test)]`.
 - **The calls in such a body stay unread** (#407), and so the sites of `members` are the same.
@@ -923,8 +934,11 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 
 **What it cannot tell:** a path through a name that a `use` of the file binds is not read, which is a way
 round a rule over `symbols` (#414). Nor is a `$crate::$x` where `$x` may be a module with a file, or a `::other::a`
-right after a word that is no keyword, which reads as one path with it. A generic parameter with a crate's name, `x::y` in a syntax of the macro's
-own where `x` is a dependency, and a macro that quotes under another name are read as imports.
+right after a word that is no keyword, which reads as one path with it. Nor is a path right after a `#` or a single
+`.`, nor what is in more than 64 `mod`s of one body, each in the other. A `mod x;` in a body is no import of its file
+(#418). A generic parameter with a crate's name,
+`x::y` in a syntax of the macro's own where `x` is a dependency, and a macro that quotes under another name are read
+as imports.
 
 **What can fail by it** is each thing listed for #377 above: a finding of any rule over imports, an unresolved
 import, a stale entry of a baseline or of a campaign's ledger, a new holdout, a campaign refused for its probe, as

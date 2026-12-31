@@ -1,12 +1,278 @@
 //! How far what begins at a token goes: a `<…>`, and the item, the statement or the element of a list that an
-//! attribute is on. Tokens have no grammar, so this is as near as their shapes tell.
+//! attribute is on. The parser says it where it can read them, and their shapes where it cannot.
 //!
-//! Nothing here calls itself on what is nested.
+//! Nothing here calls itself on what is nested, and the parser is given no more than [`MAX_PARSED`] tokens, of
+//! which each group is empty: what is in a group says nothing about where the code around it ends.
 
-use proc_macro2::{Delimiter, Ident, Spacing, TokenTree};
+use std::collections::HashMap;
+
+use proc_macro2::{Delimiter, Group, Ident, Punct, Spacing, Span, TokenStream, TokenTree};
+use syn::parse::{Parse, ParseStream, Parser};
+use syn::{Arm, Expr, Field, FieldValue, FnArg, ImplItem, Item, Pat, Stmt, Token};
 
 /// How many tokens are looked at for the end of a `<…>`.
 const MAX_GENERICS: usize = 256;
+
+/// How many tokens the parser is given to find an end in.
+const MAX_PARSED: usize = 256;
+
+/// How many it is given first, since most of what an attribute is on is shorter.
+const FIRST_PARSED: usize = 32;
+
+/// What a `$x` of a `macro_rules!` stands for, as far as it changes where something ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fragment {
+    Item,
+    /// Or a statement, which ends by itself too.
+    Block,
+    Visibility,
+    Lifetime,
+    Other,
+}
+
+pub(crate) type Fragments = HashMap<String, Fragment>;
+
+/// Each `$x:kind` in the pattern of an arm.
+pub(crate) fn fragments(pattern: &TokenStream) -> Fragments {
+    let mut out = Fragments::new();
+    let mut open = vec![pattern.clone()];
+    while let Some(tokens) = open.pop() {
+        let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+        for token in &tokens {
+            if let TokenTree::Group(group) = token {
+                open.push(group.stream());
+            }
+        }
+        for four in tokens.windows(4) {
+            if let [
+                dollar,
+                TokenTree::Ident(name),
+                colon,
+                TokenTree::Ident(kind),
+            ] = four
+                && is_punct(Some(dollar), '$')
+                && is_punct(Some(colon), ':')
+            {
+                let kind = match kind.to_string().as_str() {
+                    "item" => Fragment::Item,
+                    "block" | "stmt" => Fragment::Block,
+                    "vis" => Fragment::Visibility,
+                    "lifetime" => Fragment::Lifetime,
+                    _ => Fragment::Other,
+                };
+                out.insert(name.to_string(), kind);
+            }
+        }
+    }
+    out
+}
+
+/// Tokens for the parser, with every group empty and something of its kind for each `$x`.
+struct Skeleton {
+    tokens: Vec<TokenTree>,
+    /// Where each token ends among those it was made from.
+    ends: Vec<usize>,
+    /// More follow that are not in it.
+    is_cut: bool,
+}
+
+impl Skeleton {
+    fn of(tokens: &[TokenTree], fragments: &Fragments, most: usize) -> Self {
+        let mut out = Self {
+            tokens: Vec::new(),
+            ends: Vec::new(),
+            is_cut: false,
+        };
+        let mut at = 0;
+        while let Some(token) = tokens.get(at) {
+            if out.tokens.len() >= most {
+                out.is_cut = true;
+                break;
+            }
+            let after = tokens.get(at + 1..).unwrap_or_default();
+            at = match (token, after.first()) {
+                (TokenTree::Punct(one), Some(TokenTree::Ident(name))) if one.as_char() == '$' => {
+                    let kind = fragments.get(&name.to_string());
+                    out.stand_in(name, kind.copied().unwrap_or(Fragment::Other), at + 2);
+                    at + 2
+                }
+                // It may repeat not at all.
+                (TokenTree::Punct(one), Some(TokenTree::Group(_))) if one.as_char() == '$' => {
+                    tokens.len() - after_repetition(after.get(1..).unwrap_or_default()).len()
+                }
+                (TokenTree::Group(group), _) => {
+                    let is_restricted = is_word(out.tokens.last(), "pub") && restricts(group);
+                    out.push(TokenTree::Group(emptied(group, is_restricted)), at + 1);
+                    at + 1
+                }
+                (TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_), _) => {
+                    out.push(token.clone(), at + 1);
+                    at + 1
+                }
+            };
+        }
+        out
+    }
+
+    fn push(&mut self, token: TokenTree, end: usize) {
+        self.tokens.push(token);
+        self.ends.push(end);
+    }
+
+    fn stand_in(&mut self, name: &Ident, kind: Fragment, end: usize) {
+        let span = Span::call_site();
+        let word = |text: &str| TokenTree::Ident(Ident::new(text, span));
+        match kind {
+            Fragment::Item => {
+                self.push(word("mod"), end);
+                self.push(word("x"), end);
+                self.push(TokenTree::Punct(Punct::new(';', Spacing::Alone)), end);
+            }
+            Fragment::Block => {
+                let empty = Group::new(Delimiter::Brace, TokenStream::new());
+                self.push(TokenTree::Group(empty), end);
+            }
+            Fragment::Visibility => self.push(word("pub"), end),
+            Fragment::Lifetime => {
+                self.push(TokenTree::Punct(Punct::new('\'', Spacing::Joint)), end);
+                self.push(word("x"), end);
+            }
+            Fragment::Other if name == "crate" => self.push(word("crate"), end),
+            Fragment::Other => self.push(word("x"), end),
+        }
+    }
+
+    /// How many tokens it was made from a parser takes. None where that is not sure, since more follow.
+    fn taken(&self, parse: impl FnOnce(ParseStream<'_>) -> syn::Result<()>) -> Option<usize> {
+        let tokens: TokenStream = self.tokens.iter().cloned().collect();
+        let counted = |input: ParseStream<'_>| {
+            parse(input)?;
+            let rest: TokenStream = input.parse()?;
+            Ok(rest.into_iter().count())
+        };
+        let rest = counted.parse2(tokens).ok()?;
+        if rest == 0 && self.is_cut {
+            return None;
+        }
+        let last = self.tokens.len().checked_sub(rest)?.checked_sub(1)?;
+        self.ends.get(last).copied()
+    }
+}
+
+/// The tokens after the `*` of a `$(…),*`.
+pub(crate) fn after_repetition(tokens: &[TokenTree]) -> &[TokenTree] {
+    let is_operator =
+        |one: &TokenTree| matches!(one, TokenTree::Punct(one) if "*+?".contains(one.as_char()));
+    let end = tokens.iter().take(3).position(is_operator);
+    end.and_then(|at| tokens.get(at + 1..)).unwrap_or(tokens)
+}
+
+/// Whether the parentheses after a `pub` are of it, and not of a type.
+fn restricts(group: &Group) -> bool {
+    group.delimiter() == Delimiter::Parenthesis
+        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(one))
+            if is_one_of(&one, &["crate", "self", "super", "in"]))
+}
+
+/// A group of the kind that parses wherever one with something in it does.
+fn emptied(group: &Group, is_restricted: bool) -> Group {
+    let word = match group.delimiter() {
+        Delimiter::Bracket => Some("x"),
+        Delimiter::Parenthesis if is_restricted => Some("crate"),
+        Delimiter::Parenthesis | Delimiter::Brace | Delimiter::None => None,
+    };
+    let held = word.map(|word| TokenTree::Ident(Ident::new(word, Span::call_site())));
+    Group::new(group.delimiter(), held.into_iter().collect())
+}
+
+/// Takes a `T` that is an element of a list: a `,` follows it, or nothing.
+fn listed<T>(
+    input: ParseStream<'_>,
+    parse: impl FnOnce(ParseStream<'_>) -> syn::Result<T>,
+) -> syn::Result<()> {
+    parse(input)?;
+    if input.is_empty() {
+        return Ok(());
+    }
+    input.parse::<Token![,]>().map(|_| ())
+}
+
+/// A value or a type in a list. As a type first: `A<B, C>` is one, and as a value it would end at the `,`.
+/// Where `a < b, c > d` are two values, no `,` follows the `>`.
+fn value_of(skeleton: &Skeleton) -> Option<usize> {
+    skeleton
+        .taken(|input| listed(input, Field::parse_unnamed))
+        .or_else(|| skeleton.taken(|input| listed(input, Expr::parse)))
+}
+
+/// A field or a parameter, by the `:` in it.
+fn field_of(skeleton: &Skeleton) -> Option<usize> {
+    skeleton
+        .taken(|input| listed(input, Field::parse_named))
+        .or_else(|| skeleton.taken(|input| listed(input, FnArg::parse)))
+        .or_else(|| skeleton.taken(|input| listed(input, FieldValue::parse)))
+}
+
+/// A statement, with the `,` after one that is a value in a list, as `if a { b } else { c }` can be.
+fn statement_of(skeleton: &Skeleton) -> Option<usize> {
+    let own = skeleton.taken(|input| {
+        input.parse::<Stmt>()?;
+        input.parse::<Option<Token![,]>>().map(|_| ())
+    })?;
+    // `if a { b } else { c } + d,` is a value. No statement has a `,` after it.
+    let whole = skeleton.taken(|input| {
+        input.parse::<Expr>()?;
+        input.parse::<Token![,]>().map(|_| ())
+    });
+    Some(whole.map_or(own, |whole| whole.max(own)))
+}
+
+/// What the parser takes for one item, statement, arm or element. What has a `=>` is an arm, and what only a
+/// `;` or its braces end is no element of a list, so the order says which of two it is.
+fn parsed(skeleton: &Skeleton) -> Option<usize> {
+    // A call of a macro may be the start of an expression, so that is left to the statement.
+    let is_item = |input: ParseStream<'_>| {
+        let one = input.parse::<Item>()?;
+        if matches!(&one, Item::Macro(call) if call.ident.is_none()) {
+            return Err(input.error("a statement"));
+        }
+        Ok(())
+    };
+    let is_member = |input: ParseStream<'_>| {
+        let one = input.parse::<ImplItem>()?;
+        if matches!(one, ImplItem::Macro(_)) {
+            return Err(input.error("a statement"));
+        }
+        Ok(())
+    };
+    skeleton
+        .taken(|input| input.parse::<Arm>().map(|_| ()))
+        .or_else(|| skeleton.taken(is_item))
+        .or_else(|| skeleton.taken(is_member))
+        .or_else(|| statement_of(skeleton))
+        .or_else(|| field_of(skeleton))
+        .or_else(|| value_of(skeleton))
+        // After the values: `|_, a| b` is a closure, and `| _` a pattern.
+        .or_else(|| skeleton.taken(|input| listed(input, Pat::parse_multi_with_leading_vert)))
+}
+
+fn by_the_parser(
+    tokens: &[TokenTree],
+    fragments: &Fragments,
+    parse: impl Fn(&Skeleton) -> Option<usize>,
+) -> Option<usize> {
+    [FIRST_PARSED, MAX_PARSED].into_iter().find_map(|most| {
+        if most > FIRST_PARSED && tokens.len() <= FIRST_PARSED {
+            return None;
+        }
+        parse(&Skeleton::of(tokens, fragments, most))
+    })
+}
+
+/// How many tokens the value at the start of a list is, with the `,` after it.
+pub(crate) fn value(tokens: &[TokenTree]) -> usize {
+    by_the_parser(tokens, &Fragments::new(), value_of).unwrap_or_else(|| element(tokens))
+}
 
 pub(crate) fn is_punct(token: Option<&TokenTree>, of: char) -> bool {
     matches!(token, Some(TokenTree::Punct(one)) if one.as_char() == of)
@@ -39,6 +305,7 @@ pub(crate) fn generics(tokens: &[TokenTree]) -> Option<usize> {
         if is_punct(Some(token), ';')
             || starts_with(rest, '&', '&')
             || starts_with(rest, '|', '|')
+            || starts_with(rest, '=', '>')
             || is_brace(Some(token)) && !['<', ',', '='].iter().any(|one| is_punct(before, *one))
         {
             return None;
@@ -146,7 +413,23 @@ enum Ends {
 }
 
 /// How many tokens the item, the statement or the element at the start is, with the `;` or the `,` after it.
-pub(crate) fn extent(tokens: &[TokenTree]) -> usize {
+pub(crate) fn extent(tokens: &[TokenTree], fragments: &Fragments) -> usize {
+    if let [one, TokenTree::Group(held), beyond @ ..] = tokens
+        && is_punct(Some(one), '$')
+        && !held
+            .stream()
+            .into_iter()
+            .next()
+            .is_some_and(|one| is_punct(Some(&one), '#') || is_word(Some(&one), "pub"))
+    {
+        return tokens.len() - after_repetition(beyond).len();
+    }
+    by_the_parser(tokens, fragments, parsed).unwrap_or_else(|| by_shape(tokens))
+}
+
+/// The same for tokens that do not parse. Of the ends that their shapes allow it is the last, since what is
+/// in doubt is not read.
+fn by_shape(tokens: &[TokenTree]) -> usize {
     let start = qualifiers(tokens);
     let rest = tokens.get(start..).unwrap_or_default();
     start
@@ -179,10 +462,8 @@ fn qualifiers(tokens: &[TokenTree]) -> usize {
         };
         match tokens.get(at) {
             Some(TokenTree::Ident(word)) if word == "pub" => {
-                let is_restricted = matches!(next, Some(TokenTree::Group(group))
-                    if group.delimiter() == Delimiter::Parenthesis
-                        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(one))
-                            if is_one_of(&one, &["crate", "self", "super", "in"])));
+                let is_restricted =
+                    matches!(next, Some(TokenTree::Group(group)) if restricts(group));
                 at += if is_restricted { 2 } else { 1 };
             }
             Some(TokenTree::Ident(word)) if is_one_of(word, &QUALIFIERS) && is_item(next) => {
@@ -259,6 +540,33 @@ fn kind(tokens: &[TokenTree]) -> Ends {
     }
 }
 
+/// How many tokens an item at the start is that opens with a `#![…]` in its braces, and those braces.
+pub(crate) fn opened_within(tokens: &[TokenTree]) -> Option<(usize, Vec<TokenTree>)> {
+    let start = qualifiers(tokens);
+    let rest = tokens.get(start..).unwrap_or_default();
+    let rest = rest.get(..rest.len().min(MAX_GENERICS)).unwrap_or_default();
+    let is_held = match rest {
+        [
+            TokenTree::Ident(word),
+            TokenTree::Ident(_) | TokenTree::Punct(_),
+            ..,
+        ] => is_one_of(word, &["fn", "impl", "mod", "trait"]),
+        [
+            TokenTree::Ident(word),
+            TokenTree::Literal(_) | TokenTree::Group(_),
+            ..,
+        ] => word == "extern",
+        _ => false,
+    };
+    let length = is_held.then(|| item(rest))?;
+    let Some(TokenTree::Group(body)) = rest.get(length.checked_sub(1)?) else {
+        return None;
+    };
+    let body: Vec<TokenTree> = body.stream().into_iter().collect();
+    let is_opened = is_punct(body.first(), '#') && is_punct(body.get(1), '!');
+    is_opened.then_some((start + length, body))
+}
+
 fn item(tokens: &[TokenTree]) -> usize {
     let mut at = 0;
     while let Some(token) = tokens.get(at) {
@@ -277,6 +585,14 @@ fn item(tokens: &[TokenTree]) -> usize {
 fn block(tokens: &[TokenTree]) -> usize {
     let mut at = 0;
     while let Some(token) = tokens.get(at) {
+        let before = at.checked_sub(1).and_then(|at| tokens.get(at));
+        let arguments = is_punct(Some(token), '<')
+            .then(|| type_arguments(before, tokens.get(at..).unwrap_or_default()))
+            .flatten();
+        if let Some(length) = arguments {
+            at += length;
+            continue;
+        }
         at += 1;
         if matches!(token, TokenTree::Punct(one) if matches!(one.as_char(), ';' | ',')) {
             return at;
@@ -287,6 +603,8 @@ fn block(tokens: &[TokenTree]) -> usize {
         let rest = tokens.get(at..).unwrap_or_default();
         match rest.first() {
             Some(TokenTree::Ident(word)) if word == "else" || word == "in" => {}
+            // They were in the head, as in `if m! { a } { b }`.
+            Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {}
             Some(TokenTree::Punct(one)) => match one.as_char() {
                 // The braces were of a pattern.
                 '|' => {}
@@ -304,7 +622,7 @@ fn block(tokens: &[TokenTree]) -> usize {
 }
 
 /// Up to the `,` or the `;` after it, or to braces that nothing goes on after.
-pub(crate) fn element(tokens: &[TokenTree]) -> usize {
+fn element(tokens: &[TokenTree]) -> usize {
     let mut at = 0;
     while let Some(token) = tokens.get(at) {
         let rest = tokens.get(at..).unwrap_or_default();
@@ -385,6 +703,27 @@ fn ends_after(rest: &[TokenTree], is_of_a_macro: bool) -> bool {
 mod tests {
     use super::*;
 
+    /// No Rust, so that the shape is all there is.
+    #[test]
+    fn of_two_ends_the_last_is_taken() {
+        for text in [
+            "@ a < b, c > d, § e",
+            "if @ { a } { b } § c",
+            "if @ a::<b, c>() { d } § e",
+            "@ a; § b",
+            "@ a, § b",
+            "@ 1 if a < b => c, § 2 if d > e => f",
+            "fn @ a() { b } § c",
+        ] {
+            let (own, rest) = text.split_once('§').unwrap();
+            let of = |text: &str| -> Vec<TokenTree> {
+                text.parse::<TokenStream>().unwrap().into_iter().collect()
+            };
+            let whole = of(&format!("{own}{rest}"));
+            assert_eq!(extent(&whole, &Fragments::new()), of(own).len(), "{text}");
+        }
+    }
+
     /// Each is written up to a `§`, and what follows is of something else.
     #[test]
     fn an_attribute_is_on_what_it_would_be_on_as_code() {
@@ -452,15 +791,13 @@ mod tests {
         ] {
             let (own, rest) = text.split_once('§').unwrap();
             let of = |text: &str| -> Vec<TokenTree> {
-                let tokens: proc_macro2::TokenStream = text.parse().unwrap();
+                let tokens: TokenStream = text.parse().unwrap();
                 tokens.into_iter().collect()
             };
-            assert_eq!(
-                extent(&of(&format!("{own}{rest}"))),
-                of(own).len(),
-                "{text}"
-            );
-            assert_eq!(extent(&of(own)), of(own).len(), "{text}");
+            let none = Fragments::new();
+            let whole = of(&format!("{own}{rest}"));
+            assert_eq!(extent(&whole, &none), of(own).len(), "{text}");
+            assert_eq!(extent(&of(own), &none), of(own).len(), "{text}");
         }
     }
 }

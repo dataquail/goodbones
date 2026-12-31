@@ -37,6 +37,11 @@ children:
           message: "A predicate is read off the syntax."
           allow: ["@core/kernel/**", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
+      "extent.rs":
+        message: "How far what an attribute is on goes, among tokens."
+        imports:
+          message: "Tokens are all it knows."
+          external: [proc-macro2]
       "items.rs":
         message: "Every top-level item of a file."
         imports:
@@ -53,8 +58,15 @@ children:
         message: "The paths among the tokens of a macro."
         imports:
           message: "A path is read off the tokens."
-          allow: ["@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs", "@rust/words.rs"]
-          external: [proc-macro2, syn]
+          allow:
+            [
+              "@core/kernel/**",
+              "@rust/extent.rs",
+              "@rust/kernel.rs",
+              "@rust/syntax.rs",
+              "@rust/words.rs",
+            ]
+          external: [proc-macro2]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
         imports:
@@ -64,7 +76,7 @@ children:
         message: "What a file says in words: keywords among tokens, and attributes."
         imports:
           message: "A word is read off the syntax."
-          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          allow: ["@core/kernel/**", "@rust/extent.rs", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
       "modules/":
         message: "The workspace, the facts read against it, and the resolution of a path in it."

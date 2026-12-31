@@ -6,6 +6,7 @@ use proc_macro2::{Delimiter, LineColumn, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
+use crate::extent::element;
 use crate::syntax::{
     Again, Predicate, arguments, holds_without_test, name_of, needs_test, never_holds,
 };
@@ -417,10 +418,11 @@ pub(crate) fn selected_arms(arms: &[TokenTree], test: bool) -> Vec<(Vec<TokenTre
             let is_parted = beyond.first().is_some_and(is_comma);
             rest = beyond.get(usize::from(is_parted)..).unwrap_or_default();
         } else {
-            let end = selected.iter().position(is_comma);
-            let (arm, beyond) = selected.split_at(end.unwrap_or(selected.len()));
-            out.push((arm.to_vec(), test));
-            rest = beyond.get(1..).unwrap_or_default();
+            let (arm, beyond) = selected.split_at(element(selected));
+            let asked: TokenStream = asked.iter().cloned().collect();
+            out.push((arm.to_vec(), after_not_test || needs_test(&asked)));
+            after_not_test |= holds_without_test(&asked);
+            rest = beyond;
         }
     }
     out

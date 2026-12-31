@@ -847,10 +847,10 @@ held, as ADR 6 has it for a file that the scopes leave out.
 
 ### What can fail a repository that passes on 0.5.0
 
-| Change                                                                                                                                                                                                                                                                              | On 0.5.0                                                                       | What to do                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other`                                                                       | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule is below              |
-| #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths        | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, are below |
+| Change                                                                                                                                                                                                                                                                              | On 0.5.0                                                                       | What to do                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other`                                                                       | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule, as a campaign whose probe holds one and no longer loads, is below             |
+| #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths        | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, as a campaign whose probe holds one and no longer loads, are below |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -867,6 +867,11 @@ weaker than it reads. No key asks for the old reading, since nobody would write 
   or carried.
 - **A campaign with an `imports` term can gain a holdout, and under a `not` lose one.** `check` fails on the stale
   entry of the ledger, which `goodbones objectives clear` takes out.
+- **A campaign can be refused at load, with `ConfigInvalid`,** since its `probes` are judged each time from their
+  `source`. Under an `imports` term, a probe of `ignores` that holds such a path, as `#[serde::a] use std::fmt;` with
+  `edges` that resolve it to what the term asks for, now fires. Under a `not`, one of `fires` no longer does. Move the
+  probe to the other list, in the change that takes the new version, since 0.5.0 refuses it there. Or take the path
+  out of its `source`, which loads in both. `fires` needs one probe at least.
 - **An expectation of `architecture.test.yaml` can fail.** An `allowed` does on the new import, or on a path that names no crate,
   since such an import reaches no rule. `check` lists the second as a limit and does not fail on it. A `refused` does
   where the attribute imports the planted file that `orphans` was to report.
@@ -892,7 +897,12 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 - **A path counts by its start:** `crate`, `self`, `super`, or a crate that the target can name, and two
   segments or more. A `use` and an `extern crate` count whole, by the same start. A crate's name that the body
   binds itself does not count anywhere in the body, nor one that a glob beside it may bring in, or that stands
-  beside more than 32 globs.
+  beside more than 32 globs. A `use other::other;` does not take the name from the crate, and neither does what only
+  a test declares.
+- **A path counts as far as it is written out.** `other::{a, b}`, `other::a::$x` and `use other::{a, b}` without its
+  `;` are of `other` whatever follows, and so is each whole leaf of a `use` beside a `$x`. In this crate the end may
+  matter: `crate::$x` is read only where no module below the part that is written has a file of its own, since `$x`
+  may name that module.
 - **What is in doubt is no edge and no lost import.** A path that names nothing the pack knows is left to the
   limit of the body, so an `allowed` does not fail on it.
 - **A path is read whether or not it names something.** `crate::gone` is one of the crate's root, as in
@@ -902,18 +912,23 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 - **The `quote!` family and `stringify!` are not read,** whose tokens are code for elsewhere, or text. A body
   of theirs that parses as expressions is read as before (#415).
 - **What is under `#[cfg(test)]` in the body is not read,** and neither is the arm of a `cfg_select!` or a
-  `cfg_if!` that asks for a test.
+  `cfg_if!` that asks for a test. The attribute is on what it would be on in code: an item, a statement, or one
+  element of a list, with the other attributes of that. Tokens have no grammar, so the end of it is told by its shape.
+- **A body is read as the same code would be.** A test holds the reader of tokens to the parser's, over items,
+  statements and lists with and without a `#[cfg(test)]`.
 - **The calls in such a body stay unread** (#407), and so the sites of `members` are the same.
-- **The reader does not recurse,** and what it does grows with the number of tokens: a body nested 20,000
-  deep, or one of many globs, takes neither the stack nor the time.
+- **The reader does not recurse,** and what it does grows with the number of tokens, however deep they nest and
+  however many globs there are. The parser before it does recurse: a file nested 20,000 deep overflows the stack of
+  the bin there, as on 0.5.0, and one nested 8,000 deep is read.
 
 **What it cannot tell:** a path through a name that a `use` of the file binds is not read, which is a way
-round a rule over `symbols` (#414). A generic parameter with a crate's name, `x::y` in a syntax of the macro's
+round a rule over `symbols` (#414). Nor is a `$crate::$x` where `$x` may be a module with a file, or a `::other::a`
+right after a word that is no keyword, which reads as one path with it. A generic parameter with a crate's name, `x::y` in a syntax of the macro's
 own where `x` is a dependency, and a macro that quotes under another name are read as imports.
 
 **What can fail by it** is each thing listed for #377 above: a finding of any rule over imports, an unresolved
-import, a stale entry of a baseline or of a campaign's ledger, a new holdout, an `allowed` or a `refused`, and
-the slack. Two differ:
+import, a stale entry of a baseline or of a campaign's ledger, a new holdout, a campaign refused for its probe, as
+one with `m! { x => serde::a }` in `ignores`, an `allowed` or a `refused`, and the slack. Two differ:
 
 - **A `$crate::helper!` can close a cycle with `lib.rs`.** A macro under `#[macro_export]` is at the root of
   its crate, so the path is an import of `lib.rs`, which declares the module that says it. A

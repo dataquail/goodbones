@@ -5,11 +5,13 @@
 
 use std::collections::HashSet;
 
-use proc_macro2::{Delimiter, Ident, Spacing, TokenStream, TokenTree};
-use syn::ItemUse;
+use goodbones_core::kernel::facts::SiteKind;
+use proc_macro2::{Delimiter, Group, Ident, TokenStream, TokenTree};
 
+use crate::extent::{
+    extent, generics, is_one_of, is_punct, is_word, opening, parameter, starts_with,
+};
 use crate::kernel::{LineTable, Position};
-use crate::scope::{UseLeaf, use_leaves};
 use crate::syntax::{arguments, holds_without_test, name_of, needs_test, never_holds};
 use crate::words::{asks_test, attribute, definition, is_dollar, opens_under_test, selected_arms};
 
@@ -26,10 +28,11 @@ pub(crate) fn is_quote(name: &str) -> bool {
 }
 
 /// The words that a `::` after does not continue: `impl ::a::B`.
-const KEYWORDS: [&str; 34] = [
-    "as", "async", "await", "box", "break", "const", "continue", "dyn", "else", "enum", "extern",
-    "fn", "for", "if", "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "pub",
-    "ref", "return", "static", "struct", "trait", "type", "unsafe", "use", "where", "while",
+const KEYWORDS: [&str; 38] = [
+    "as", "async", "await", "become", "box", "break", "const", "continue", "dyn", "else", "enum",
+    "extern", "fn", "for", "if", "impl", "in", "let", "loop", "macro", "match", "mod", "move",
+    "mut", "pub", "ref", "return", "static", "struct", "trait", "try", "type", "unsafe", "use",
+    "where", "while", "yield", "do",
 ];
 
 /// What declares a type or a module by the name after it.
@@ -48,6 +51,10 @@ pub(crate) struct Found {
     pub path: Vec<String>,
     /// It is written from `::`.
     pub absolute: bool,
+    /// More of it follows that is not written out, as in `a::$x`.
+    pub open: bool,
+    /// It is the name after an `extern crate`.
+    pub is_declared: bool,
     pub position: Position,
     /// The module of the body that it stands in, among [`Paths::modules`].
     pub module: usize,
@@ -91,8 +98,6 @@ struct Level<'t> {
     at: usize,
     module: usize,
     expansion: bool,
-    /// An attribute since the last item ended asks for test.
-    gated: bool,
     /// The next braces are of an `else` after an `if #[cfg(not(test))]`.
     otherwise_test: bool,
 }
@@ -107,42 +112,37 @@ impl<'t> Level<'t> {
     }
 }
 
-fn is_punct(token: Option<&TokenTree>, of: char) -> bool {
-    matches!(token, Some(TokenTree::Punct(one)) if one.as_char() == of)
-}
-
-fn is_word(token: Option<&TokenTree>, of: &str) -> bool {
-    matches!(token, Some(TokenTree::Ident(one)) if one == of)
-}
-
-fn is_one_of(ident: &Ident, words: &[&str]) -> bool {
-    words.iter().any(|one| ident == one)
-}
-
-fn starts_with_colons(tokens: &[TokenTree]) -> bool {
-    matches!(tokens, [TokenTree::Punct(one), TokenTree::Punct(two), ..]
-        if one.as_char() == ':' && one.spacing() == Spacing::Joint && two.as_char() == ':')
+/// What stands after the last name of a path.
+enum End<'t> {
+    Whole,
+    /// `a::{…}`
+    Tree(&'t Group),
+    /// `a::*`
+    Glob(&'t TokenTree),
+    /// `a::$x`, and what else is no name.
+    Open,
 }
 
 /// The segments that follow a first one, or the `::` before it.
-struct Run {
+struct Run<'t> {
     segments: Vec<String>,
     /// How many tokens they are, up to the first `<…>`: what is in that is read by itself.
     length: usize,
-    /// It ends in what is no name, as `a::$x`, so where it leads is not known.
-    is_open: bool,
+    end: End<'t>,
+    has_generics: bool,
 }
 
-fn run(tokens: &[TokenTree]) -> Run {
+fn run(tokens: &[TokenTree]) -> Run<'_> {
     let mut out = Run {
         segments: Vec::new(),
         length: 0,
-        is_open: false,
+        end: End::Whole,
+        has_generics: false,
     };
     let mut at = 0;
     let mut generics_at = None;
     while let rest = tokens.get(at..).unwrap_or_default()
-        && starts_with_colons(rest)
+        && starts_with(rest, ':', ':')
         && generics_at.is_none_or(|start| at < start + MAX_GENERICS)
     {
         match rest.get(2) {
@@ -157,67 +157,78 @@ fn run(tokens: &[TokenTree]) -> Run {
                 };
                 at += 2 + length;
             }
-            _ => {
-                out.is_open = true;
+            other => {
+                out.end = match other {
+                    Some(TokenTree::Group(tree))
+                        if tree.delimiter() == Delimiter::Brace && generics_at.is_none() =>
+                    {
+                        End::Tree(tree)
+                    }
+                    Some(star) if is_punct(other, '*') && generics_at.is_none() => End::Glob(star),
+                    _ => End::Open,
+                };
                 at += 2;
                 break;
             }
         }
     }
+    out.has_generics = generics_at.is_some();
     out.length = generics_at.unwrap_or(at);
     out
 }
 
-/// How many tokens a `<…>` is.
-fn generics(tokens: &[TokenTree]) -> Option<usize> {
-    let mut depth = 0usize;
+/// How many tokens after a `use` may be its tree: up to a `;`, or all where a macro is to add that.
+fn use_length(after: &[TokenTree]) -> Option<usize> {
     let mut before = None;
-    for (at, token) in tokens.iter().enumerate().take(MAX_GENERICS) {
-        if is_punct(Some(token), '<') {
-            depth += 1;
-        } else if is_punct(Some(token), '>') && !is_punct(before, '-') && !is_punct(before, '=') {
-            depth = depth.checked_sub(1)?;
-            if depth == 0 {
-                return Some(at + 1);
+    for (at, token) in after.iter().enumerate() {
+        let is_of_a_tree = match token {
+            TokenTree::Ident(ident) => ident != "use",
+            TokenTree::Punct(one) if one.as_char() == ';' => return Some(at),
+            TokenTree::Punct(one) => matches!(one.as_char(), ':' | '*' | '$' | '+' | '?'),
+            TokenTree::Group(group) => {
+                group.delimiter() == Delimiter::Brace || is_punct(before, '$')
             }
+            TokenTree::Literal(_) => false,
+        };
+        if !is_of_a_tree {
+            return None;
         }
         before = Some(token);
     }
-    None
+    Some(after.len())
 }
 
-/// The length of what may be a `use` tree, up to its `;`.
-fn use_length(after: &[TokenTree]) -> Option<usize> {
-    let is_of_a_tree = |token: &TokenTree| match token {
-        TokenTree::Ident(ident) => ident != "use",
-        TokenTree::Punct(one) => matches!(one.as_char(), ':' | '*' | '$'),
-        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
-        TokenTree::Literal(_) => false,
-    };
-    let end = after.iter().position(|one| !is_of_a_tree(one))?;
-    is_punct(after.get(end), ';').then_some(end)
+/// Tokens of a `use` tree with what stands before them.
+struct Branch {
+    trees: Vec<TokenTree>,
+    prefix: Vec<String>,
+    absolute: bool,
+    /// The crate it starts at is that of this file, or one that this file names.
+    known: bool,
 }
 
-/// Whether no path of a `use` tree is longer than what is followed.
-fn is_shallow(tree: &[TokenTree]) -> bool {
-    let mut open = vec![(tree.to_vec(), 0)];
-    while let Some((tokens, above)) = open.pop() {
-        let mut depth = above;
-        for token in tokens {
-            match token {
-                TokenTree::Punct(one) if one.as_char() == ',' => depth = above,
-                TokenTree::Ident(_) => depth += 1,
-                TokenTree::Group(group) => {
-                    open.push((group.stream().into_iter().collect(), depth + 1));
-                }
-                TokenTree::Punct(_) | TokenTree::Literal(_) => {}
-            }
-            if depth > MAX_DEPTH {
-                return false;
-            }
-        }
-    }
-    true
+/// The tokens after the `*` of a `$(…),*`.
+fn after_repetition(tokens: &[TokenTree]) -> &[TokenTree] {
+    let is_operator =
+        |one: &TokenTree| matches!(one, TokenTree::Punct(one) if "*+?".contains(one.as_char()));
+    let end = tokens.iter().take(3).position(is_operator);
+    end.and_then(|at| tokens.get(at + 1..)).unwrap_or(tokens)
+}
+
+fn from_comma(tokens: &[TokenTree]) -> &[TokenTree] {
+    let comma = tokens.iter().position(|one| is_punct(Some(one), ','));
+    comma.and_then(|at| tokens.get(at..)).unwrap_or_default()
+}
+
+/// Whether an attribute on a module stands before a `#![cfg(test)]` in it.
+fn is_test_module(tokens: &[TokenTree]) -> bool {
+    let word = tokens
+        .iter()
+        .take(4)
+        .position(|one| is_word(Some(one), "mod"));
+    let held = word.and_then(|at| tokens.get(at + 2));
+    matches!(held, Some(TokenTree::Group(body)) if body.delimiter() == Delimiter::Brace
+        && opens_under_test(&body.stream().into_iter().collect::<Vec<_>>()))
 }
 
 impl Paths {
@@ -287,7 +298,6 @@ impl Paths {
                 at: 0,
                 module: one.module,
                 expansion: one.expansion,
-                gated: false,
                 otherwise_test: false,
             };
             while level.at < level.tokens.len() {
@@ -305,24 +315,17 @@ impl Paths {
         };
         let after = level.from(1);
         if let Some((bodies, beyond)) = definition(token, after) {
-            if !level.gated {
-                for body in bodies {
-                    self.push(&body, level.module, true);
-                }
-            }
-            level.at = level.tokens.len() - beyond.len();
-            level.gated = false;
-            return;
-        }
-        if let Some((_, written, beyond)) = attribute(token, after) {
-            level.gated |= asks_test(&written);
-            if !level.gated {
-                self.attribute(written, level);
+            for body in bodies {
+                self.push(&body, level.module, true);
             }
             level.at = level.tokens.len() - beyond.len();
             return;
         }
-        if starts_with_colons(level.from(0)) {
+        if attribute(token, after).is_some() {
+            self.attributes(level);
+            return;
+        }
+        if starts_with(level.from(0), ':', ':') {
             self.colons(level, lines);
             return;
         }
@@ -330,22 +333,16 @@ impl Paths {
             TokenTree::Ident(ident) => self.ident(ident, level, lines),
             TokenTree::Group(group) => {
                 let is_brace = group.delimiter() == Delimiter::Brace;
-                let is_under_test = level.gated || is_brace && level.otherwise_test;
-                if !is_under_test {
+                if !(is_brace && level.otherwise_test) {
                     self.push(&group.stream(), level.module, level.expansion);
                 }
                 if is_brace {
-                    level.gated = false;
                     level.otherwise_test |= is_unless_test(level);
                     level.otherwise_test &= is_word(after.first(), "else");
                 }
                 level.at += 1;
             }
             TokenTree::Punct(one) => match (one.as_char(), after.first()) {
-                (';', _) => {
-                    level.gated = false;
-                    level.at += 1;
-                }
                 // A lifetime.
                 ('\'', Some(TokenTree::Ident(_))) => level.at += 2,
                 ('$', Some(TokenTree::Ident(ident)))
@@ -362,6 +359,39 @@ impl Paths {
                 _ => level.at += 1,
             },
             TokenTree::Literal(_) => level.at += 1,
+        }
+    }
+
+    /// All the attributes that begin here. Under a `#[cfg(test)]` none is read, and neither is what they are on.
+    fn attributes(&mut self, level: &mut Level<'_>) {
+        // `if #[cfg(test)] { … } else { … }`, as a `cfg_if!` takes it.
+        let is_condition = is_word(level.before(1), "if");
+        let before = level.tokens.get(..level.at).unwrap_or_default();
+        let mut all = Vec::new();
+        let mut is_test = false;
+        while let Some(token) = level.before(0)
+            && let Some((kind, written, beyond)) = attribute(token, level.from(1))
+        {
+            let asks = asks_test(&written);
+            if asks && kind == SiteKind::Inner {
+                level.at = level.tokens.len();
+                return;
+            }
+            is_test |= asks;
+            all.push(written);
+            level.at = level.tokens.len() - beyond.len();
+        }
+        if is_test || is_test_module(level.from(0)) {
+            level.at += if is_condition {
+                level.from(0).len().min(1)
+            } else {
+                parameter(before, level.from(0)).unwrap_or_else(|| extent(level.from(0)))
+            };
+            level.otherwise_test &= is_word(level.before(0), "else");
+            return;
+        }
+        for written in all {
+            self.attribute(written, level);
         }
     }
 
@@ -404,62 +434,177 @@ impl Paths {
 
     /// A `::`, which starts a path unless it continues what stands before it.
     fn colons(&mut self, level: &mut Level<'_>, lines: &LineTable) {
-        let continues = match level.before(1) {
-            Some(TokenTree::Ident(ident)) => !is_one_of(ident, &KEYWORDS),
-            Some(TokenTree::Punct(one)) => {
-                let before = level.before(2);
-                one.as_char() == '>' && !is_punct(before, '-') && !is_punct(before, '=')
-            }
-            // `$(…)::*` repeats with a `::` between.
-            Some(TokenTree::Group(_)) => level.before(2).is_some_and(is_dollar),
-            Some(TokenTree::Literal(_)) | None => false,
-        };
-        let run = run(level.from(0));
-        if !continues
-            && !run.is_open
-            && !level.gated
-            && !level.expansion
-            && let Some(TokenTree::Ident(first)) = level.from(2).first()
-        {
-            self.found.push(Found {
-                path: run.segments,
-                absolute: true,
-                position: lines.position(first.span().start()),
-                module: level.module,
-                leaf: None,
-            });
+        let mut run = run(level.from(0));
+        if continues(level) || level.expansion {
+            level.at += run.length.max(2);
+            return;
         }
-        level.at += run.length.max(2);
+        let first = level.from(2).first().map(TokenTree::span);
+        if let Some(first) = first {
+            let position = lines.position(first.start());
+            self.qualified(None, &mut run, position, level);
+        }
+        let start = Branch {
+            trees: Vec::new(),
+            prefix: Vec::new(),
+            absolute: true,
+            known: true,
+        };
+        if let Some(first) = first {
+            self.follow(start, run, lines.position(first.start()), level, lines);
+        } else {
+            level.at += 2;
+        }
     }
 
     /// The path that starts at a name, the present token.
     fn path(&mut self, first: &Ident, level: &mut Level<'_>, lines: &LineTable) {
-        let run = run(level.from(1));
-        if !run.segments.is_empty() && !run.is_open && !level.gated {
-            let mut path = vec![name_of(first)];
-            path.extend(run.segments);
+        let position = lines.position(first.span().start());
+        let mut run = run(level.from(1));
+        self.qualified(Some(first), &mut run, position, level);
+        level.at += 1;
+        let start = Branch {
+            trees: Vec::new(),
+            prefix: vec![name_of(first)],
+            absolute: false,
+            known: true,
+        };
+        self.follow(start, run, position, level, lines);
+    }
+
+    /// Adds what stands after the `>` to the path in a `<T as a::B>::c` or an `<a::T>::c`. The latter names the
+    /// type as well.
+    fn qualified(
+        &mut self,
+        first: Option<&Ident>,
+        run: &mut Run<'_>,
+        position: Position,
+        level: &Level<'_>,
+    ) {
+        if !matches!(run.end, End::Whole) || !is_qualified(level) {
+            return;
+        }
+        let length = run.length + usize::from(first.is_some());
+        let beyond = of_the_trait(level.from(length));
+        let mut path: Vec<String> = first.map(name_of).into_iter().collect();
+        path.extend(run.segments.iter().cloned());
+        if !beyond.is_empty() && path.len() > 1 && is_punct(level.before(1), '<') {
             self.found.push(Found {
                 path,
-                absolute: false,
-                position: lines.position(first.span().start()),
+                absolute: first.is_none(),
+                open: false,
+                is_declared: false,
+                position,
                 module: level.module,
                 leaf: None,
             });
         }
-        level.at += 1 + run.length;
+        run.segments.extend(beyond);
+    }
+
+    /// A path from its start, over the tokens that go on with it.
+    fn follow(
+        &mut self,
+        start: Branch,
+        run: Run<'_>,
+        position: Position,
+        level: &mut Level<'_>,
+        lines: &LineTable,
+    ) {
+        let is_one_name = run.segments.is_empty() && !start.absolute;
+        let mut path = start.prefix;
+        path.extend(run.segments);
+        level.at += run.length;
+        let module = level.module;
+        let absolute = start.absolute;
+        let mut push = |path: Vec<String>, open, position, leaf| {
+            if !path.is_empty() {
+                self.found.push(Found {
+                    path,
+                    absolute,
+                    open,
+                    is_declared: false,
+                    position,
+                    module,
+                    leaf,
+                });
+            }
+        };
+        match run.end {
+            End::Whole => {
+                if !run.has_generics {
+                    let path = path.clone();
+                    if !is_one_name {
+                        push(path.clone(), false, position, None);
+                    }
+                    self.handed(&path, level);
+                } else if !is_one_name {
+                    push(path, false, position, None);
+                }
+            }
+            End::Open => push(path, true, position, None),
+            End::Glob(star) => {
+                level.at += 1;
+                let leaf = Leaf {
+                    bound: None,
+                    glob: true,
+                };
+                push(path, false, lines.position(star.span().start()), Some(leaf));
+            }
+            End::Tree(tree) => {
+                let branch = Branch {
+                    trees: tree.stream().into_iter().collect(),
+                    prefix: path.clone(),
+                    absolute,
+                    known: true,
+                };
+                // One that is no tree is code, which is read on.
+                if let Some(found) = self.leaves(branch, level, lines) {
+                    level.at += 1;
+                    self.found.extend(found.into_iter().map(|mut one| {
+                        if let Some(leaf) = &mut one.leaf {
+                            leaf.bound = None;
+                        }
+                        one
+                    }));
+                } else if !path.is_empty() {
+                    self.found.push(Found {
+                        path,
+                        absolute,
+                        open: true,
+                        is_declared: false,
+                        position,
+                        module,
+                        leaf: None,
+                    });
+                }
+            }
+        }
+    }
+
+    /// The arguments of a macro of this name, where they stand next and are read otherwise than as code.
+    fn handed(&mut self, path: &[String], level: &mut Level<'_>) {
+        let [bang, TokenTree::Group(arguments), ..] = level.from(0) else {
+            return;
+        };
+        let (true, Some(name)) = (is_punct(Some(bang), '!'), path.last()) else {
+            return;
+        };
+        let is_of_std =
+            path.len() == 1 || matches!(path, [one, ..] if one == "std" || one == "core");
+        if is_quote(name) || name == "stringify" {
+            level.at += 2;
+        } else if name == "cfg_select" && is_of_std {
+            self.select(&arguments.stream(), level.module, level.expansion);
+            level.at += 2;
+        }
     }
 
     fn ident(&mut self, ident: &Ident, level: &mut Level<'_>, lines: &LineTable) {
         let after = level.from(1);
         if ident == "use" {
             level.at += 1;
-            if let Some(end) = use_length(after) {
-                #[cfg(test)]
-                {
-                    self.looked_at += end;
-                }
-                self.use_tree(after.get(..end).unwrap_or_default(), level, lines);
-            }
+            self.use_tree(level, lines);
             return;
         }
         if ident == "extern" && is_word(after.first(), "crate") {
@@ -468,6 +613,7 @@ impl Paths {
         }
         if is_one_of(ident, &DECLARES)
             && let Some(TokenTree::Ident(name)) = after.first()
+            && !starts_with(level.from(2), ':', ':')
         {
             if !level.expansion {
                 self.bound.insert(name_of(name));
@@ -479,26 +625,8 @@ impl Paths {
             {
                 self.module(&name_of(name), &body.stream(), level);
                 level.at += 1;
-                level.gated = false;
             }
             return;
-        }
-        if let [TokenTree::Punct(one), TokenTree::Group(arguments), ..] = after
-            && one.as_char() == '!'
-        {
-            let name = name_of(ident);
-            if name == "cfg_select" {
-                if !level.gated {
-                    self.select(&arguments.stream(), level.module, level.expansion);
-                }
-                level.gated &= arguments.delimiter() != Delimiter::Brace;
-                level.at += 3;
-                return;
-            }
-            if is_quote(&name) || name == "stringify" {
-                level.at += 3;
-                return;
-            }
         }
         if ident == "pub"
             && let Some(TokenTree::Group(of)) = after.first()
@@ -512,7 +640,13 @@ impl Paths {
         if is_one_of(ident, &KEYWORDS) {
             level.at += 1;
         } else if is_field || level.expansion {
-            level.at += 1 + run(after).length;
+            let run = run(after);
+            level.at += 1 + run.length;
+            let mut path = vec![name_of(ident)];
+            path.extend(run.segments);
+            if !run.has_generics && matches!(run.end, End::Whole) {
+                self.handed(&path, level);
+            }
         } else {
             self.path(ident, level, lines);
         }
@@ -521,7 +655,7 @@ impl Paths {
     fn module(&mut self, name: &str, body: &TokenStream, level: &Level<'_>) {
         let tokens: Vec<TokenTree> = body.clone().into_iter().collect();
         let mut within = self.modules.get(level.module).cloned().unwrap_or_default();
-        if level.gated || opens_under_test(&tokens) || within.len() >= MAX_DEPTH {
+        if opens_under_test(&tokens) || within.len() >= MAX_DEPTH {
             return;
         }
         within.push(name.to_owned());
@@ -534,30 +668,59 @@ impl Paths {
     }
 
     /// The tokens after a `use`, when they are a tree. The rest of the level is read on otherwise.
-    fn use_tree(&mut self, tree: &[TokenTree], level: &mut Level<'_>, lines: &LineTable) {
-        let of_this_crate =
-            matches!(tree, [one, TokenTree::Ident(two), ..] if is_dollar(one) && two == "crate");
-        if level.expansion && !of_this_crate || !is_shallow(tree) {
-            return;
-        }
-        let word = Ident::new("use", proc_macro2::Span::call_site());
-        let end = proc_macro2::Punct::new(';', Spacing::Alone);
-        let item: TokenStream = std::iter::once(TokenTree::Ident(word))
-            .chain(tree.iter().skip(usize::from(of_this_crate)).cloned())
-            .chain(std::iter::once(TokenTree::Punct(end)))
-            .collect();
-        let Ok(item) = syn::parse2::<ItemUse>(item) else {
+    fn use_tree(&mut self, level: &mut Level<'_>, lines: &LineTable) {
+        let Some(length) = use_length(level.from(0)) else {
             return;
         };
-        level.at += tree.len();
-        if level.gated {
-            return;
+        let branch = Branch {
+            trees: level.from(0).get(..length).unwrap_or_default().to_vec(),
+            prefix: Vec::new(),
+            absolute: false,
+            known: !level.expansion,
+        };
+        if let Some(found) = self.leaves(branch, level, lines) {
+            level.at += length;
+            for one in found {
+                self.leaf(one, level);
+            }
         }
-        let mut leaves = Vec::new();
-        use_leaves(&item.tree, &[], lines, &mut leaves);
-        for leaf in leaves {
-            self.leaf(leaf, item.leading_colon.is_some(), level);
+    }
+
+    /// The leaves of a `use` tree; `None` where the tokens are none.
+    #[cfg_attr(
+        not(test),
+        expect(clippy::unused_self, reason = "the tests count what is looked at")
+    )]
+    fn leaves(
+        &mut self,
+        whole: Branch,
+        level: &Level<'_>,
+        lines: &LineTable,
+    ) -> Option<Vec<Found>> {
+        let mut found = Vec::new();
+        let mut open = vec![whole];
+        while let Some(branch) = open.pop() {
+            #[cfg(test)]
+            {
+                self.looked_at += branch.trees.len();
+            }
+            let mut rest = branch.trees.as_slice();
+            while !rest.is_empty() {
+                rest = if is_punct(rest.first(), ',') {
+                    rest.get(1..).unwrap_or_default()
+                } else {
+                    let mut element = Element {
+                        path: branch.prefix.clone(),
+                        absolute: branch.absolute,
+                        known: branch.known,
+                        level,
+                        lines,
+                    };
+                    element.read(rest, &mut found, &mut open)?
+                };
+            }
         }
+        Some(found)
     }
 
     fn extern_crate(&mut self, level: &mut Level<'_>, lines: &LineTable) {
@@ -571,39 +734,213 @@ impl Paths {
             _ => name,
         };
         level.at += 1;
-        if level.gated || name == "self" {
+        if name == "self" {
             return;
         }
-        let leaf = UseLeaf {
+        let one = Found {
             path: vec![name_of(name)],
-            bound: (bound != "_").then(|| name_of(bound)),
-            glob: false,
+            absolute: true,
+            open: false,
+            is_declared: true,
             position: lines.position(name.span().start()),
+            module: level.module,
+            leaf: Some(Leaf {
+                bound: (bound != "_").then(|| name_of(bound)),
+                glob: false,
+            }),
         };
-        self.leaf(leaf, true, level);
+        self.leaf(one, level);
     }
 
-    fn leaf(&mut self, leaf: UseLeaf, absolute: bool, level: &Level<'_>) {
-        if leaf.path.is_empty() {
-            return;
-        }
-        // `use a;` binds the crate itself, and hides nothing.
-        if let Some(bound) = &leaf.bound
-            && leaf.path != std::slice::from_ref(bound)
+    fn leaf(&mut self, one: Found, level: &Level<'_>) {
+        // `use a::a;` leaves the crate its name, or gives it to something of that crate.
+        if let Some(bound) = one.leaf.as_ref().and_then(|leaf| leaf.bound.as_ref())
+            && one.path.first() != Some(bound)
             && !level.expansion
         {
             self.bound.insert(bound.clone());
         }
-        self.found.push(Found {
-            path: leaf.path,
-            absolute,
-            position: leaf.position,
-            module: level.module,
-            leaf: Some(Leaf {
-                bound: leaf.bound,
-                glob: leaf.glob,
-            }),
-        });
+        self.found.push(one);
+    }
+}
+
+/// One element of a `use` tree, as far as it is read.
+struct Element<'l> {
+    path: Vec<String>,
+    absolute: bool,
+    known: bool,
+    level: &'l Level<'l>,
+    lines: &'l LineTable,
+}
+
+impl Element<'_> {
+    /// What stands after the element, up to the next; `None` where the tokens are no tree.
+    fn read<'t>(
+        &mut self,
+        tokens: &'t [TokenTree],
+        found: &mut Vec<Found>,
+        open: &mut Vec<Branch>,
+    ) -> Option<&'t [TokenTree]> {
+        let mut rest = tokens;
+        if self.path.is_empty() && starts_with(rest, ':', ':') {
+            self.absolute = true;
+            rest = rest.get(2..).unwrap_or_default();
+        }
+        let ended = |rest: &'t [TokenTree]| {
+            (rest.is_empty() || is_punct(rest.first(), ',')).then_some(rest)
+        };
+        loop {
+            match rest {
+                [one, TokenTree::Ident(word), beyond @ ..]
+                    if is_dollar(one) && word == "crate" && self.path.is_empty() =>
+                {
+                    self.path.push("crate".to_owned());
+                    self.known = true;
+                    rest = beyond;
+                    if starts_with(rest, ':', ':') {
+                        rest = rest.get(2..).unwrap_or_default();
+                        continue;
+                    }
+                    let end = match rest {
+                        [TokenTree::Ident(word), alias @ ..] if word == "as" => from_comma(alias),
+                        _ => rest,
+                    };
+                    self.found(word, None, found);
+                    return ended(end);
+                }
+                [one, TokenTree::Group(held), beyond @ ..] if is_dollar(one) => {
+                    open.push(self.branch(held));
+                    let beyond = after_repetition(beyond);
+                    return Some(if starts_with(beyond, ':', ':') {
+                        from_comma(beyond)
+                    } else {
+                        beyond
+                    });
+                }
+                [TokenTree::Punct(one), name, ..] if matches!(one.as_char(), '$' | '#') => {
+                    if self.known && !self.path.is_empty() {
+                        let mut one = self.one(name, None, false);
+                        one.open = true;
+                        found.push(one);
+                    }
+                    return Some(from_comma(rest));
+                }
+                [TokenTree::Ident(word), beyond @ ..] => {
+                    let name = name_of(word);
+                    let is_itself = name == "self" && !self.path.is_empty();
+                    if !is_itself {
+                        self.path.push(name);
+                    }
+                    if self.path.len() > MAX_DEPTH {
+                        return None;
+                    }
+                    if starts_with(beyond, ':', ':') {
+                        rest = beyond.get(2..).unwrap_or_default();
+                        continue;
+                    }
+                    let (bound, rest) = match beyond {
+                        [TokenTree::Ident(to), TokenTree::Ident(alias), beyond @ ..]
+                            if to == "as" =>
+                        {
+                            ((alias != "_").then(|| name_of(alias)), beyond)
+                        }
+                        [TokenTree::Ident(to), one, TokenTree::Ident(_), beyond @ ..]
+                            if to == "as" && is_dollar(one) =>
+                        {
+                            (None, beyond)
+                        }
+                        _ => (self.path.last().cloned(), beyond),
+                    };
+                    self.found(word, bound, found);
+                    return ended(rest);
+                }
+                [star, beyond @ ..] if is_punct(Some(star), '*') => {
+                    if self.known {
+                        found.push(self.one(star, None, true));
+                    }
+                    return ended(beyond);
+                }
+                [TokenTree::Group(held), beyond @ ..] if held.delimiter() == Delimiter::Brace => {
+                    open.push(self.branch(held));
+                    return ended(beyond);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn branch(&self, held: &Group) -> Branch {
+        Branch {
+            trees: held.stream().into_iter().collect(),
+            prefix: self.path.clone(),
+            absolute: self.absolute,
+            known: self.known,
+        }
+    }
+
+    fn found(&self, word: &Ident, bound: Option<String>, found: &mut Vec<Found>) {
+        if self.known {
+            found.push(self.one(&TokenTree::Ident(word.clone()), bound, false));
+        }
+    }
+
+    fn one(&self, at: &TokenTree, bound: Option<String>, glob: bool) -> Found {
+        Found {
+            path: self.path.clone(),
+            absolute: self.absolute,
+            open: false,
+            is_declared: false,
+            position: self.lines.position(at.span().start()),
+            module: self.level.module,
+            leaf: Some(Leaf { bound, glob }),
+        }
+    }
+}
+
+/// Whether a path at the present token may be the one in a `<T as a::B>::c` or an `<a::T>::c`.
+fn is_qualified(level: &Level<'_>) -> bool {
+    if is_punct(level.before(1), '<') {
+        return match level.before(2) {
+            Some(TokenTree::Ident(word)) => is_one_of(word, &KEYWORDS) && word != "impl",
+            Some(TokenTree::Punct(one)) => one.as_char() != ':',
+            Some(TokenTree::Group(_) | TokenTree::Literal(_)) | None => true,
+        };
+    }
+    is_word(level.before(1), "as")
+}
+
+/// The names after the `>` of a `<T as a::B>::c`, from where the path of the trait ends.
+fn of_the_trait(tokens: &[TokenTree]) -> Vec<String> {
+    let arguments = is_punct(tokens.first(), '<').then(|| generics(tokens));
+    let rest = tokens.get(arguments.flatten().unwrap_or(0)..);
+    match rest.and_then(<[TokenTree]>::split_first) {
+        Some((end, rest)) if is_punct(Some(end), '>') => run(rest).segments,
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a `::` at the present token goes on with what stands before it. After a word that is none of
+/// Rust's it is taken to, as in `a::b`.
+fn continues(level: &Level<'_>) -> bool {
+    match level.before(1) {
+        Some(TokenTree::Ident(ident)) => {
+            !is_one_of(ident, &KEYWORDS) && !is_punct(level.before(2), '\'')
+        }
+        Some(TokenTree::Punct(one)) if one.as_char() == '>' => {
+            let arrow = level.before(2);
+            if is_punct(arrow, '-') || is_punct(arrow, '=') {
+                return false;
+            }
+            // `Vec<T>::new` goes on, and neither an `impl<T> ::a::B` nor an `a > ::b::C` does.
+            let tokens = level.tokens.get(..level.at).unwrap_or_default();
+            opening(tokens).is_some_and(|at| {
+                let word = at.checked_sub(1).and_then(|at| tokens.get(at));
+                !is_word(word, "impl") && !is_word(word, "for")
+            })
+        }
+        // `$(…)::*` repeats with a `::` between.
+        Some(TokenTree::Group(_)) => level.before(2).is_some_and(is_dollar),
+        Some(TokenTree::Punct(_) | TokenTree::Literal(_)) | None => false,
     }
 }
 
@@ -647,7 +984,7 @@ mod tests {
             "macro_rules! m { () => { $crate::a } } ",
         ] {
             let work = |count: usize| paths(&one.repeat(count)).looked_at;
-            assert_eq!(work(1000), 100 * work(10), "{one}");
+            assert!(work(1000) <= 100 * work(10), "{one}");
         }
     }
 

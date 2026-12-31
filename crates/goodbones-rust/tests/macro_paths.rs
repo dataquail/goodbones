@@ -131,7 +131,7 @@ fn a_path_is_read_where_it_starts_and_nowhere_else() {
             &["base T T::new", "serde A"],
         ),
         ("Vec<base::T>", &["base T"]),
-        ("<base::T as serde::A>::f", &["base T", "serde A"]),
+        ("<base::T as serde::A>::f", &["base T", "serde A A::f"]),
         ("base::m!(serde::a)", &["base m", "serde a"]),
         ("(base::a; [serde::a; 2])", &["base a", "serde a"]),
         // What continues something is no path of its own.
@@ -139,8 +139,15 @@ fn a_path_is_read_where_it_starts_and_nowhere_else() {
         ("$x::base::a #x::base::a", &[]),
         ("'base 'a: 'crate", &[]),
         ("$(base)::* $(a)::base::a", &[]),
-        // Where it leads is not known.
-        ("crate::$x base::b::$x base::{a}", &[]),
+        // As far as it is written out: `crate::$x` may be in any file of the crate.
+        (
+            "crate::$x crate::y::$x crate::y::log::$x",
+            &["crate::y::log *"],
+        ),
+        (
+            "base::b::$x() base::{a, T} base::{ a() }",
+            &["base::b *", "base a", "base T", "base *"],
+        ),
         ("base: :a base : : a", &[]),
         // Who sees a name is no import.
         ("pub(in crate::y) fn f() {} pub(super) struct S;", &[]),
@@ -167,7 +174,7 @@ fn a_use_in_a_body_is_a_use() {
         ("extern crate self as me;", &[]),
         // No tree of a `use`.
         ("impl A + use<'a, T> { base::a }", &["base a"]),
-        ("use base::a", &["base a"]),
+        ("use base::a", &["base a as a"]),
         ("use x of base::a;", &["base a"]),
     ] {
         holds(body, expected);
@@ -435,4 +442,201 @@ fn a_body_of_very_many_globs_is_read_as_far_as_it_is_sure() {
     };
     assert_eq!(symbols(32), ["crate::y S", "base a"]);
     assert_eq!(symbols(33), ["crate::y S"]);
+}
+
+/// The parser reads code, and the reader of tokens the same code in a macro. Both give the same imports,
+/// with an attribute at the `§` or none, and with a `#[cfg(test)]` there.
+#[test]
+fn what_is_read_in_a_macro_is_what_is_read_as_code() {
+    let imports = |code: &str| -> Vec<String> {
+        let mut all = pulled(&read(code));
+        all.sort();
+        all.dedup();
+        all
+    };
+    for code in [
+        // Items.
+        "§ use base::a; use log::c;",
+        "§ use base::{self, b::{c, d as e}, T as _, *}; use log::c;",
+        "§ use base::base; fn f() { log::log() }",
+        "§ use ::base::{a, b}; type A = ::log::B;",
+        "§ extern crate base; extern crate log as other;",
+        "§ fn f<T: base::A>(a: &'static base::B) -> base::C where T: log::D { base::a() } fn g() { log::a() }",
+        "§ pub(crate) const A: [base::T; 2] = [base::T { a: 1 }, base::a()]; const B: log::T = log::a();",
+        "§ static A: base::T = base::T { a: 1 }; static B: log::T = 1;",
+        "§ type A<T> = base::B<T, log::C<T>>; type B = <A as log::C>::D;",
+        "§ impl<T> ::base::A for S<T> { type B = base::T; } impl ::log::A for S {}",
+        "§ impl base::A<{ 1 }> for S {} impl<'a> log::A<'a> for &'a ::log::T {}",
+        "§ #[base::a(b)] struct S; #[log::a] struct T;",
+        "#[base::a] § struct S; #[log::a] struct T;",
+        "#[derive(base::A)] § #[derive(base::B)] struct S(base::T); struct T(log::T);",
+        "§ mod m { use base::a; } mod n { fn f() { ::log::a() } }",
+        "§ macro_rules! m { () => { $crate::y::S } } use log::c;",
+        "§ base::a! { base::b } log::a!(log::b);",
+        "§ trait A: base::A { fn f() -> base::T; } trait B: for<'a> log::A<'a> {}",
+        "§ union U { a: base::T } enum E { A(log::T) }",
+        // Elements of a list.
+        "struct S { § a: base::T, b: log::T }",
+        "struct S(§ base::T, log::T);",
+        "enum E { § A(base::T), § B { a: base::T }, § C = base::N, D(log::T) }",
+        "fn f(§ a: base::T, b: log::T) {}",
+        "impl<§ A: base::A, B: log::A> S<A, B> { }",
+        "impl<A, § B: base::A> log::A<B> for S<A> { }",
+        "fn f<§ 'a, § T: base::A>(a: log::T) {}",
+        "fn f() { let a = S { § a: base::a(), b: log::a() }; }",
+        "fn f() { let a = [§ base::a(), log::a()]; }",
+        "fn f() { match a { § base::A => base::a(), § base::B { .. } => { base::b() } _ => log::a() } }",
+        "fn f() { match a { § A if base::a() => if b { base::a() } else { base::b() } _ => log::a() } }",
+        // Statements.
+        "fn f() { § let a = if b { 1 } else { base::a() }; log::a() }",
+        "fn f() { § let base::T { a } = base::a() else { return base::b() }; log::a() }",
+        "fn f() { § if a < b { base::a() } else if c { base::b() } else { base::d() } log::a() }",
+        "fn f() { § for a in base::a() { base::b() } log::a() }",
+        "fn f() { § 'a: while let base::T { a } = b { base::a() } log::a() }",
+        "fn f() { § match a { _ => base::a() } log::a() }",
+        "fn f() { § base::a(base::T { a: 1 }); log::a() }",
+        "fn f() { § base::a! { b } log::a() }",
+        "fn f() { § unsafe { base::a() } log::a() }",
+        // Expressions.
+        "fn f() { if n > ::base::N && m < ::log::N { } }",
+        "fn f() { <base::T>::a(); <base::T<u8>>::a(); <T as log::A>::a(); <T as ::log::A<u8>>::a() }",
+        "fn f() { Vec::<base::T>::a(); base::T::<log::T>::a::<u8>() }",
+        "fn f() { a.base.b(); a..base::N; |a: base::T| -> log::T { b } }",
+        "fn f() { return ::base::a(); }",
+        "fn f() -> impl Fn(base::T) -> ::log::T { &mut ::log::a }",
+    ] {
+        for attribute in [
+            "",
+            "#[inline]",
+            "#[cfg(unix)]",
+            "#[cfg(test)]",
+            "#[cfg(test)] #[inline]",
+        ] {
+            let code = code.replace('§', attribute);
+            let ordinary = imports(&code);
+            assert!(ordinary.iter().any(|one| one.starts_with("log")) || !code.contains("log"));
+            assert_eq!(imports(&format!("m! {{ @ {code} }}")), ordinary, "{code}");
+        }
+    }
+}
+
+/// `use a::a;` leaves the crate its name, and so does what only a test declares or what only names a type.
+#[test]
+fn a_crate_is_hidden_by_what_binds_its_name_and_by_nothing_else() {
+    for (body, expected) in [
+        ("use base::base;", &["base base as base"][..]),
+        (
+            "use base::{base, a}; base::T",
+            &["base base as base", "base a as a", "base T"],
+        ),
+        (
+            "use base::b as base; base::T",
+            &["base::b * as base", "base T"],
+        ),
+        ("struct base::T { a: u8 } base::a()", &["base T", "base a"]),
+        (
+            "trait base::T; enum crate::y::S {} mod base::b {}",
+            &["base T", "crate::y S", "base::b *"],
+        ),
+        ("#[cfg(test)] mod base {} base::a", &["base a"]),
+        ("#[cfg(test)] struct base; base::a", &["base a"]),
+        ("#[cfg(test)] use crate::y as base; base::a", &["base a"]),
+        ("mod base {} base::a", &[]),
+        ("use crate::y as base; base::S", &["crate::y * as base"]),
+    ] {
+        holds(body, expected);
+    }
+}
+
+#[test]
+fn a_path_from_two_colons_is_read_where_one_starts() {
+    for (body, expected) in [
+        ("impl<T> ::base::T for S<T> {}", &["base T"][..]),
+        ("struct R<'a>(&'a ::base::T);", &["base T"]),
+        ("dyn for<'a> ::base::T<'a>", &["base T"]),
+        ("if n > ::base::N {}", &["base N"]),
+        ("a && b > ::base::N", &["base N"]),
+        ("yield ::base::a;", &["base a"]),
+        ("|a| -> ::base::T { a => ::base::a }", &["base T", "base a"]),
+        // It goes on.
+        ("Vec<T>::base::a a::<T>::base::a", &[]),
+        // A word that is none of Rust's is taken for the start of the path.
+        ("word ::base::a", &[]),
+    ] {
+        holds(body, expected);
+    }
+}
+
+#[test]
+fn an_import_whose_end_is_not_written_out_is_one_of_what_is() {
+    for (text, expected) in [
+        (
+            "m! { @ use base::{a, T} }",
+            &["base a as a", "base T as T"][..],
+        ),
+        (
+            "m! { @ use base::{a, $x, b::$y, $(c),*}; }",
+            &["base a as a", "base *", "base::b *", "base c as c"],
+        ),
+        (
+            "macro_rules! m { ($x:ident) => { use $crate::y::log::{$x, Mine}; } }",
+            &["crate::y::log *", "crate::y::log Mine as Mine"],
+        ),
+        (
+            "macro_rules! m { ($x:ident) => { $crate::y::log::$x() } }",
+            &["crate::y::log *"],
+        ),
+        // `y` holds a module in a file of its own, and `$x` may be that.
+        ("macro_rules! m { ($x:ident) => { $crate::y::$x() } }", &[]),
+        (
+            "macro_rules! m { ($x:ident) => { use $crate::y::{$x, S}; } }",
+            &["crate::y S as S"],
+        ),
+    ] {
+        let mut seen = pulled(&read(text));
+        let mut expected = expected.to_vec();
+        seen.sort();
+        expected.sort_unstable();
+        assert_eq!(seen, expected, "{text}");
+    }
+}
+
+#[test]
+fn a_macro_called_by_its_path_reads_its_arguments_as_by_its_name() {
+    for (body, expected) in [
+        ("quote::quote! { use base::a; } serde::A", &["serde A"][..]),
+        ("std::stringify!(base::a 3)", &["std stringify"]),
+        (
+            "std::cfg_select! { test => { base::a() } _ => { base::T } }",
+            &["base T", "std cfg_select"],
+        ),
+    ] {
+        let mut seen = pulled(&read(&format!("m! {{ @ {body} }}")));
+        seen.sort();
+        assert_eq!(seen, expected, "{body}");
+    }
+    let rules = "macro_rules! m { () => { quote::quote! { $crate::y::S } } }";
+    assert_eq!(pulled(&read(rules)), Vec::<String>::new());
+}
+
+#[test]
+fn an_arm_of_a_cfg_select_without_braces_is_test_code_where_it_asks_for_test() {
+    for (select, expected) in [
+        ("test => base::a(), _ => log::a()", &["log a"][..]),
+        ("not(test) => log::a(), _ => base::a()", &["log a"]),
+        (
+            "test => base::a(b, |c, d| e), unix => log::a(), _ => log::b()",
+            &["log a", "log b"],
+        ),
+        ("unix => base::a(), _ => log::a()", &["base a", "log a"]),
+    ] {
+        for text in [
+            format!("fn f() {{ let x = cfg_select! {{ {select} }}; }}"),
+            format!("m! {{ @ cfg_select! {{ {select} }} }}"),
+        ] {
+            let mut seen = pulled(&read(&text));
+            seen.sort();
+            assert_eq!(seen, expected, "{text}");
+        }
+    }
 }

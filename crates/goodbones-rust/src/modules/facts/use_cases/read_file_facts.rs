@@ -300,7 +300,7 @@ fn unread_body(name: &str, in_test: bool) -> String {
         format!("the body of `{name}!` becomes a string, so the paths in it are not read")
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, and its calls are not"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not"
         )
     }
 }
@@ -1327,16 +1327,68 @@ impl Reader<'_, '_> {
             Some(leaf) if leaf.glob => Globs::Off,
             Some(_) => Globs::Last,
         };
-        let classes = self.classify(&one.path, one.absolute, here, &excluded, globs);
+        let mut classes = match one.path.as_slice() {
+            [name] if one.is_declared => vec![self.declared(name)],
+            path => self.classify(path, one.absolute, here, &excluded, globs),
+        };
+        // It comes beside the edge into the crate, which ordinary code has too.
+        classes.retain(|class| !matches!(class, Class::Doubt { .. }));
         let classes = self.followed(classes, &mut Trail::default());
         let is_sure = classes.iter().all(|class| match class {
             Class::Internal => true,
-            Class::Edge(of) => !matches!(self.split(of), Some(Split::Missing(_))),
+            Class::Edge(of) => match self.split(of) {
+                Some(Split::Missing(_)) => false,
+                // What is not written out may be in the file of a module below.
+                Some(Split::At { rest, .. }) if one.open && rest.is_empty() => {
+                    of.krate != CrateRef::Own || !self.has_files_below(of)
+                }
+                Some(Split::At { .. } | Split::Inside) | None => true,
+            },
             Class::Doubt { .. } | Class::Limit(_) => false,
         });
         if is_sure {
             self.record(classes, &one.path, bound, glob, one.position);
         }
+    }
+
+    /// The crate that `extern crate` finds by a name, whatever another one renames to it.
+    fn declared(&self, name: &str) -> Class {
+        let cx = self.cx;
+        let declared = cx.index.declared_crate(cx.krate, cx.kind, cx.test(), name);
+        declared.map_or_else(
+            || {
+                Class::Limit(format!(
+                    "`extern crate {name}` names no crate this target depends on"
+                ))
+            },
+            |krate| {
+                Class::Edge(Absolute {
+                    krate,
+                    path: Vec::new(),
+                })
+            },
+        )
+    }
+
+    /// Whether a module of this path declares one that is not in its own file.
+    fn has_files_below(&self, of: &Absolute) -> bool {
+        let Some(tree) = self.tree_of(&of.krate) else {
+            return false;
+        };
+        let mut open = vec![tree.walk(&of.path).0];
+        while let Some(at) = open.pop() {
+            let below = tree.node(at).into_iter();
+            for id in below.flat_map(|one| one.children.values().flatten()) {
+                if tree
+                    .node(*id)
+                    .is_some_and(|one| one.kind != ModKind::Inline)
+                {
+                    return true;
+                }
+                open.push(*id);
+            }
+        }
+        false
     }
 
     /// Limits for the attributes whose expansion is a procedural macro's output. An unknown
@@ -1858,20 +1910,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             .rename
             .as_ref()
             .map_or_else(|| name.clone(), |(_, rename)| name_of(rename));
-        // The crate declared by that name, whatever another `extern crate` renames to it.
-        let declared =
-            self.cx
-                .index
-                .declared_crate(self.cx.krate, self.cx.kind, self.cx.test(), &name);
-        let class = match declared {
-            Some(krate) => Class::Edge(Absolute {
-                krate,
-                path: Vec::new(),
-            }),
-            None => Class::Limit(format!(
-                "`extern crate {name}` names no crate this target depends on"
-            )),
-        };
+        let class = self.declared(&name);
         self.record(
             vec![class],
             std::slice::from_ref(&name),
@@ -1923,7 +1962,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             let read = if self.in_test {
                 "what its arms name is not read"
             } else {
-                "of the paths in its arms only those that start with `$crate` are read"
+                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out"
             };
             self.limit(
                 format!("`macro_rules! {name}` is a pattern: {read}"),

@@ -2,7 +2,8 @@
 //! imports (#372), and what that makes of a repository that passed on 0.5.0.
 
 use crate::attribute_path_tests::{
-    APP, OPEN, RESOLVE, WITHOUT, over_app, reported, repository, said,
+    APP, EDGES, OPEN, RESOLVE, USES_SERDE, WITHOUT, a_probe_changes_sides, campaign, over_app,
+    reported, repository, said,
 };
 use crate::tests::write;
 
@@ -148,24 +149,15 @@ fn an_unused_allowance_becomes_a_used_one() {
 /// It is an import of a campaign, which can so gain a holdout, and lose one under a `not`.
 #[test]
 fn a_campaign_counts_it_as_an_import() {
-    let edges = "edges: { serde: { external: serde } }";
-    let used = "{ imports: { resolves: { external: serde } } }";
-    let manifest = |detects: &str, fires: &str, ignores: &str| {
-        format!(
-            "{OPEN}campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"crates/app/**\"]\n    perimeter: {{ glob: \"crates/*/\" }}\n\
-             \x20   objectives:\n      o:\n        intent: i\n        holdout: file\n\
-             \x20       match: {{ all: [{{ path: {{ file: \"x\\\\.rs$\" }} }}, {detects}] }}\n\
-             \x20       probes: {{ fires: [{fires}], ignores: [{ignores}] }}\n"
-        )
-    };
-    let with = format!("{{ path: {APP}, source: \"use serde::a;\", {edges} }}");
+    let used = USES_SERDE;
+    let with = format!("{{ path: {APP}, source: \"use serde::a;\", {EDGES} }}");
     let none = format!("{{ path: {APP}, source: \"\" }}");
     let uses = "m! { x => serde::a }\n";
-    let gains = repository(&manifest(used, &with, &none), uses);
+    let gains = repository(&campaign(used, &with, &none), uses);
     let status = said(&gains, &["campaigns", "status", "crates"]).1;
     assert!(status.contains("1 left"), "{status}");
     let loses = repository(
-        &manifest(&format!("{{ not: {used} }}"), &none, &with),
+        &campaign(&format!("{{ not: {used} }}"), &none, &with),
         WITHOUT,
     );
     assert_eq!(said(&loses, &["objectives", "clear", "crates"]).0, 0);
@@ -174,6 +166,12 @@ fn a_campaign_counts_it_as_an_import() {
     let (code, text) = said(&loses, &["check", "crates"]);
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("stale ledger entries"), "{text}");
+}
+
+/// A campaign's probe is read by the pack at each load.
+#[test]
+fn a_probe_of_a_campaign_that_holds_one_changes_sides() {
+    a_probe_changes_sides("m! { x => serde::a }");
 }
 
 /// A body still has more than is read, its calls among it, so what holds says so.

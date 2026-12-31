@@ -279,6 +279,26 @@ plants:
       - write: crates/goodbones-core/src/kernel/paths.rs
         text: "#![expect(dead_code, reason = \"x\")]\n/// No #![allow].\nfn planted() {}\n"
     allowed: [expect-never-allow]
+  - name: a kernel that names the policy in the arguments of a macro that are no expressions
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { x => crate::modules::policy::a }\n"
+    refused: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that names itself and `std` there
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { x => crate::kernel::glob::Glob, std::fmt::Error }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel whose macro names the policy by `$crate`
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "macro_rules! m { () => { $crate::modules::policy::a } }\n"
+    refused: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel whose macro says `crate`, which is that of its caller
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "macro_rules! m { () => { crate::modules::policy::a } }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
   - name: a use-case file with a second use-case
     plant:
       - append: crates/goodbones-cli/src/use_cases/check.rs

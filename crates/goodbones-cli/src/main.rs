@@ -29,6 +29,8 @@ mod listed_in_tests;
 #[cfg(test)]
 mod literal_tests;
 #[cfg(test)]
+mod macro_path_tests;
+#[cfg(test)]
 mod omni_parts_tests;
 #[cfg(test)]
 mod omni_tests;

@@ -8,14 +8,15 @@ use serde_json::Value;
 use crate::browse_tests::run_in;
 use crate::tests::write;
 
-const RESOLVE: &str = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: error }\n";
-const OPEN: &str = "tree: { crates/: { layout: open } }\n";
-const WITHOUT: &str = "use std::fmt;\n";
+pub(crate) const RESOLVE: &str =
+    "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: error }\n";
+pub(crate) const OPEN: &str = "tree: { crates/: { layout: open } }\n";
+pub(crate) const WITHOUT: &str = "use std::fmt;\n";
 const WITH: &str = "#[other::a]\nuse std::fmt;\n";
-const APP: &str = "crates/app/src/x.rs";
+pub(crate) const APP: &str = "crates/app/src/x.rs";
 
 /// Two crates, `app` over `other`, with `x` as the text of the module that has the attribute.
-fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
+pub(crate) fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let package = |name: &str, more: &str| {
         format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{more}")
@@ -42,13 +43,13 @@ fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
     dir
 }
 
-fn said(dir: &tempfile::TempDir, argv: &[&str]) -> (u8, String) {
+pub(crate) fn said(dir: &tempfile::TempDir, argv: &[&str]) -> (u8, String) {
     let said = run_in(dir.path(), argv, &Collation::root(), None);
     (said.code, said.stdout + &said.stderr)
 }
 
 /// The rules that report the file with the attribute.
-fn reported(manifest: &str, x: &str) -> Vec<String> {
+pub(crate) fn reported(manifest: &str, x: &str) -> Vec<String> {
     let dir = repository(manifest, x);
     let argv = ["check", "crates", "--json"];
     let out = run_in(dir.path(), &argv, &Collation::root(), None);
@@ -60,7 +61,7 @@ fn reported(manifest: &str, x: &str) -> Vec<String> {
         .collect()
 }
 
-fn over_app(body: &str) -> String {
+pub(crate) fn over_app(body: &str) -> String {
     format!("tree: {{ crates/app/src/: {{ layout: open, {body} }} }}\n")
 }
 

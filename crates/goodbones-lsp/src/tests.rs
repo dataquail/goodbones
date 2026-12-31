@@ -1506,6 +1506,36 @@ fn the_path_of_an_attribute_on_a_use_is_shown_where_it_is_written() {
     });
 }
 
+/// At each path in the arguments of a macro that are no expressions, and at the `crate` of a `$crate`.
+#[test]
+fn a_path_in_the_body_of_a_macro_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree: { src/: { layout: open, imports: { message: No., allow: [std] } } }\n",
+    );
+    let manifest = "[package]\nname = \"a\"\n[dependencies]\nother = \"1\"\nlog = \"1\"\n";
+    write(&root, "Cargo.toml", manifest);
+    write(&root, "src/lib.rs", "");
+    let text = "m! { x => std::fmt }\nm! {\n    \"\u{1f600}\" => other::a::<log::B>()\n}\nmacro_rules! n { () => { $crate::z } }\n";
+    write(&root, "src/a.rs", text);
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 3, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/a.rs");
+        let mut starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [(2, 12), (2, 23), (4, 26)]);
+    });
+}
+
 #[test]
 fn a_denied_name_is_shown_where_it_is_written() {
     let dir = tempfile::tempdir().unwrap();

@@ -148,9 +148,9 @@ An `allowed` rule fails, too, where it proves nothing:
   with a note.
 
 An entry that holds an `allowed` can still leave something unproved: a planted file that `check` would not
-walk, an import that `ignoreUnresolved` names, or a Rust macro body whose paths are not read
-([#372](https://github.com/dataquail/goodbones/issues/372)). It passes and says so, in the text and as
-`planted.note` in `--json`.
+walk, an import that `ignoreUnresolved` names, or a Rust macro body that is not read whole, as [what the Rust
+pack cannot see](/goodbones/architecture-rules/languages/rust/#what-it-cannot-see) has it. It passes and says
+so, in the text and as `planted.note` in `--json`.
 
 A planted file that does not parse fails its entry, and so does a tree that cannot be judged; the other
 entries are judged all the same. A `.gitignore` cannot be planted, nor can a path that leads through a

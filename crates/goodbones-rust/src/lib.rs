@@ -22,6 +22,7 @@ mod items;
 mod kernel;
 mod literals;
 pub mod modules;
+mod paths;
 pub mod scope;
 mod syntax;
 mod words;

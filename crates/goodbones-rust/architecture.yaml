@@ -49,6 +49,12 @@ children:
           message: "A string is read off the syntax."
           allow: ["@core/kernel/**", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
+      "paths.rs":
+        message: "The paths among the tokens of a macro."
+        imports:
+          message: "A path is read off the tokens."
+          allow: ["@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs", "@rust/words.rs"]
+          external: [proc-macro2, syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
         imports:
@@ -91,6 +97,7 @@ children:
                     - "@rust/items.rs"
                     - "@rust/kernel.rs"
                     - "@rust/literals.rs"
+                    - "@rust/paths.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"
                     - "@rust/words.rs"

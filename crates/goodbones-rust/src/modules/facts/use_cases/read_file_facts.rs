@@ -1694,7 +1694,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
         for attr in &item.attrs {
-            self.attribute(attr);
+            self.visit_attribute(attr);
         }
         if self.in_test {
             return;
@@ -1731,7 +1731,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
         for attr in &item.attrs {
-            self.attribute(attr);
+            self.visit_attribute(attr);
         }
         if self.in_test {
             return;
@@ -1795,7 +1795,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         // read at no call, so an import or a call written in it reaches no rule.
         if let Some(name) = &item.ident {
             for attr in &item.attrs {
-                self.attribute(attr);
+                self.visit_attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
             for body in expansions(&item.mac.tokens) {

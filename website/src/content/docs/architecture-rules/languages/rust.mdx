@@ -65,6 +65,10 @@ Its `architecture.test.yaml` plants what each rule refuses, and what is near it 
 - **Every leaf of a `use`,** and every path in an expression, a type or a macro's arguments that leads
   to another module or crate: `std::fs::read(…)` counts without a `use`. Names of the prelude, such as
   `Vec::new`, don't.
+- **The path of an attribute,** on any item, a `use` and a `macro_rules!` included: `#[tokio::main]` is an import of
+  `tokio`. So is each path that a `derive` lists or a `cfg_attr` applies. The attributes of the compiler and of
+  tools, as `#[allow(…)]` and `#[rustfmt::skip]`, are none, and neither is a bare name such as `#[instrument]`, whose
+  `use` is one.
 - **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
   cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
   that in mind.
@@ -215,6 +219,11 @@ rule judges it:
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
+
+An attribute whose path begins with the name that its own item declares, as in `#[other::wipe] mod other {}`, is read
+as a path into that item and not into the crate `other`, and no limit says so
+([#411](https://github.com/dataquail/goodbones/issues/411)). Such code compiles only where the macro deletes or
+renames the item.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

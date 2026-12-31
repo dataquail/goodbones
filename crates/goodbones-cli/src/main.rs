@@ -3,6 +3,8 @@
 //! composition root: it reads the process (the working directory, argv, the environment), builds
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
+#[cfg(test)]
+mod attribute_path_tests;
 mod browse;
 #[cfg(test)]
 mod browse_corpus_tests;

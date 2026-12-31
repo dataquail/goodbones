@@ -1478,6 +1478,34 @@ fn a_value_and_a_call_of_one_name_are_each_shown_where_they_are_written() {
     });
 }
 
+/// At the path of the attribute, and not at the `use` beneath it, which is legal.
+#[test]
+fn the_path_of_an_attribute_on_a_use_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree: { src/: { layout: open, imports: { message: No., allow: [std] } } }\n",
+    );
+    let manifest = "[package]\nname = \"a\"\n[dependencies]\nother = \"1\"\n";
+    write(&root, "Cargo.toml", manifest);
+    let text = "#[rustfmt::skip]\nuse std::io;\n#[cfg_attr(unix, other::a)]\nuse std::fmt;\n";
+    write(&root, "src/a.rs", text);
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/a.rs");
+        let starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        assert_eq!(starts, [(2, 17)]);
+    });
+}
+
 #[test]
 fn a_denied_name_is_shown_where_it_is_written() {
     let dir = tempfile::tempdir().unwrap();

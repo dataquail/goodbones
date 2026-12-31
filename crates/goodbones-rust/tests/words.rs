@@ -394,10 +394,99 @@ fn the_path_that_a_cfg_attr_applies_is_an_edge_whatever_it_asks() {
     }
 }
 
-/// An attribute on a `use` is a name, and its path no edge, as before (ADR 7).
+/// `specifier symbol` of each edge.
+fn pulled(facts: &SourceFacts) -> Vec<String> {
+    let of = |one: &String| {
+        let bound = facts.bindings.get(one).into_iter().flatten();
+        let named = bound.map(|bound| format!("{one} {}", bound.symbol));
+        named.collect::<Vec<_>>()
+    };
+    facts.specifiers.iter().flat_map(of).collect()
+}
+
+/// The attributes of a `use`, an `extern crate` and a `macro_rules!` are read as those of a `fn` (#377).
 #[test]
-fn an_attribute_on_a_use_makes_no_edge() {
-    assert_eq!(read("#[other::a] use std::fmt;").specifiers, ["std"]);
+fn an_attribute_is_the_same_import_on_every_item() {
+    let attributes: &[(&str, &[&str])] = &[
+        ("#[other::a]", &["other a"]),
+        ("#[::other::a]", &["other a"]),
+        ("#[derive(Debug, other::A)]", &["other A"]),
+        (
+            "#[cfg_attr(unix, other::a, derive(other::B))]",
+            &["other a", "other B"],
+        ),
+        ("#[cfg(unix)] #[other::a]", &["other a"]),
+        // What only a test applies is not read.
+        ("#[cfg_attr(test, other::a)]", &[]),
+        ("#[cfg_attr(false, other::a)]", &[]),
+        ("#[cfg(test)] #[other::a]", &[]),
+        // No path that leads to a crate.
+        ("#[allow(unused_imports)]", &[]),
+        ("#[expect(clippy::all)]", &[]),
+        ("#[rustfmt::skip]", &[]),
+        ("#[diagnostic::do_not_recommend]", &[]),
+        ("#[unsafe(no_mangle)]", &[]),
+        ("#[doc(hidden)]", &[]),
+        ("#[macro_use] #[macro_export]", &[]),
+        ("#[instrument]", &[]),
+        ("#[kani::proof]", &[]),
+    ];
+    for (attribute, expected) in attributes {
+        let on_a_fn = read(&format!("{attribute} fn f() {{}}"));
+        assert_eq!(pulled(&on_a_fn), *expected, "{attribute}");
+        for (item, its_own) in [
+            ("use std::fmt;", 0),
+            ("use std::{};", 0),
+            ("extern crate self as me;", 0),
+            ("macro_rules! m { () => {} }", 1),
+        ] {
+            for around in ["{}", "mod n { {} }", "fn g() { {} }"] {
+                let text = around.replace("{}", &format!("{attribute} {item}"));
+                let facts = read(&text);
+                let mut edges = pulled(&facts);
+                edges.retain(|one| one != "std fmt");
+                assert_eq!(edges, *expected, "{text}");
+                // The same limits as well, but the one that a `macro_rules!` has of its own.
+                assert_eq!(facts.limits.len(), on_a_fn.limits.len() + its_own, "{text}");
+                let names = |facts: &SourceFacts| {
+                    let sites = facts.sites.iter();
+                    let sites = sites.filter(|one| one.subject == MemberSubject::Attributes);
+                    sites.map(|one| one.name.clone()).collect::<Vec<_>>()
+                };
+                assert_eq!(names(&facts), names(&on_a_fn), "each once: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_attribute_on_a_use_is_looked_up_in_its_scope() {
+    for (text, expected) in [
+        (
+            "use other as o; #[o::a] use std::fmt;",
+            &["other *", "other a", "std fmt"][..],
+        ),
+        (
+            "#[o::a] use std::fmt; use other as o;",
+            &["other a", "other *", "std fmt"],
+        ),
+        // By the `use` that it stands on.
+        ("#[other::a] use other::a;", &["other a", "other a"]),
+        ("#[other::a] use other;", &["other a", "other *"]),
+        (
+            "fn f() { use other as o; #[o::a] extern crate std; }",
+            &["other *", "other a", "std *"],
+        ),
+    ] {
+        assert_eq!(pulled(&read(text)), expected, "{text}");
+    }
+}
+
+#[test]
+fn an_attribute_in_the_body_of_a_macro_rules_is_no_import() {
+    let facts = read("macro_rules! m { () => { #[other::a] use std::fmt; } }");
+    assert_eq!(pulled(&facts), Vec::<String>::new());
+    assert_eq!(facts.limits.len(), 1);
 }
 
 fn symbols(text: &str) -> Vec<String> {

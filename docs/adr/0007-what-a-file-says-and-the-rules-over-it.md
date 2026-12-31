@@ -845,6 +845,32 @@ where CI passes.
 `goodbones baseline` refuses to write, since what was not read is not known to be fixed. Campaigns are not
 held, as ADR 6 has it for a file that the scopes leave out.
 
+### What can fail a repository that passes on 0.5.0
+
+| Change                                                                                                                                                                                                        | On 0.5.0                                                                       | What to do                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other` | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it |
+
+**Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
+attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
+attribute was refused on a `fn` and passed on the `use` beside it, and nothing said so: a rule that was silently
+weaker than it reads. No key asks for the old reading, since nobody would write it.
+
+- **Every rule over imports can report it:** `imports` with its `deny`, `importedBy`, `exports`, and `cycles` and
+  `reach` of `graph`. So can the `imports` term of a campaign.
+- **A finding of `orphans` can stop,** where the attribute is the one import of a file. `check` then fails on the
+  stale entry of its baseline, until `goodbones baseline` writes it again.
+- **An `allowed` of `architecture.test.yaml` can fail:** on the new import, or on a path that names no crate, since
+  such an import reaches no rule. `check` lists the second as a limit and does not fail on it.
+- **An unused allowance can become a used one.** That lowers `limits.conformance.slack`. Where several nodes share
+  the allowance by `use`, it can raise `concentration`.
+- **Nothing changes** for an attribute of the compiler or of a tool, as `#[allow(..)]` and `#[rustfmt::skip]`, for one
+  without a `::`, and for what is under `#[cfg(test)]` or in a `cfg_attr(test, ..)`. The sites of `members` are the same.
+
+An attribute whose path begins with the name that its own item declares is looked up with that name in scope, and
+rustc looks it up without ([#411](https://github.com/dataquail/goodbones/issues/411)). It matters only where the
+macro deletes or renames the item, since rustc refuses the rest as ambiguous.
+
 ### 13. Where this differs from the xtask
 
 **A difference that is in none of these lists goes back to the epic for a decision.**

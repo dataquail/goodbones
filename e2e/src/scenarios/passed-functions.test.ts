@@ -89,7 +89,7 @@ describe("a function passed by its path", () => {
 
 describe("an entry that could report none", () => {
   it.each([
-    [{ kinds: ["value"], match: "a-b" }, rust.scope, "no call has such a name"],
+    [{ kinds: ["value"], match: "a-b" }, rust.scope, "could never report"],
     [{ kinds: ["value"], in: "Option" }, rust.scope, "states `in`"],
     [{ kinds: ["value"] }, typescript.scope, 'kinds "value", typescript'],
   ])("is refused: %j", (more, scope, why) => {

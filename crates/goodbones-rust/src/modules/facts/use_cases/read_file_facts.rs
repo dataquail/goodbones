@@ -2282,10 +2282,15 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         }
         let around = std::mem::replace(&mut self.in_macro, true);
         if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
-            // `matches!(x, a::B)` parses as two expressions, and the second is a pattern.
-            let is_matches = name == "matches" && is_of_std;
+            // `matches!(x, a::B)` parses as two expressions, and the second is a pattern. What an assertion
+            // has after it is its message.
+            let has_pattern = is_of_std
+                && matches!(
+                    name.as_str(),
+                    "matches" | "assert_matches" | "debug_assert_matches"
+                );
             for (at, expr) in exprs.iter().enumerate() {
-                if is_matches && at > 0 {
+                if has_pattern && at == 1 {
                     self.within_pattern(|me| me.visit_expr(expr));
                 } else {
                     self.visit_expr(expr);

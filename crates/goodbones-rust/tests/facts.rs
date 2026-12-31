@@ -666,6 +666,7 @@ fn a_qualified_path_that_is_no_callee_is_a_value() {
         ("Option::unwrap(x); <A>::f(); ::k(); m::n!();", &[]),
         ("(Option::unwrap)(x);", &["unwrap"]),
         ("a::b(c::d)(e::f);", &["d", "f"]),
+        ("x.map(drop::<u8>); (drop)(x);", &[]),
         // A bare name is nearly always a variable.
         ("f(x); x.map(swap); let y = x; <u8>::MAX.pow(x);", &["MAX"]),
         // So is a variant or a constant.
@@ -687,6 +688,13 @@ fn a_qualified_path_that_is_no_callee_is_a_value() {
         ("matches!(A::a, Color::Red if x.map(B::b));", &["a", "b"]),
         ("matches!(x, Color::Red); f(A::a);", &["a"]),
         ("mine::matches!(x, Color::Red);", &["Red"]),
+        ("assert_matches!(A::a, Color::Red);", &["a"]),
+        (
+            "std::debug_assert_matches!(x, Color::Red | Color::Blue);",
+            &[],
+        ),
+        // The message of one is code.
+        ("assert_matches!(x, Color::Red, \"{}\", B::b);", &["b"]),
         // Test code is told apart.
         ("#[cfg(test)] f(A::a); g(B::b);", &["a test", "b"]),
     ] {

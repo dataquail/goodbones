@@ -64,6 +64,9 @@ fn a_value_is_reported_to_an_entry_that_lists_it_and_to_no_other() {
             &["unwrap"][..],
         ),
         ("kinds: [value], match: \"unw*\"", &["unwrap"]),
+        // A class is tried with a character that a name may have.
+        ("kinds: [value], match: \"[-u]*\"", &["unwrap"]),
+        ("kinds: [value], match: [\"a-*\", \"unw*\"]", &["unwrap"]),
         ("kinds: [value]", &["unwrap"]),
         ("kinds: [value], matchNot: map", &["unwrap"]),
         ("kinds: [value], allow: map", &["unwrap"]),
@@ -134,9 +137,21 @@ fn an_entry_that_could_report_no_value_is_refused() {
             "kinds: [value], match: \"Option::unwrap\"",
             "Write `unwrap`.",
         ),
-        ("kinds: [value], match: \"a-b\"", "no call has such a name"),
+        ("kinds: [value], match: \"a-b\"", "could never report"),
+        ("kinds: [value], match: \"a-*\"", "could never report"),
+        ("kinds: [value], match: \"un wrap*\"", "could never report"),
+        ("kinds: [value], match: \"9*\"", "could never report"),
         (
-            "kinds: [method, value], match: \"a-b\"",
+            "kinds: [method, value], match: \"a-*\"",
+            "could never report",
+        ),
+        (
+            "kinds: [macro, value], match: \"a-*\"",
+            "no call has such a name",
+        ),
+        ("kinds: [value], match: self", "no call has such a name"),
+        (
+            "kinds: [method, value], match: crate",
             "no call has such a name",
         ),
         ("kinds: [value], in: Option", "states `in`"),
@@ -166,7 +181,9 @@ fn an_entry_that_could_report_no_value_is_refused() {
     for entry in [
         "in: Option",
         "declares: [class]",
-        "kinds: [method], match: \"a-b\"",
+        "kinds: [method], match: \"a-*\"",
+        "match: \"a-*\"",
+        "match: self",
     ] {
         assert!(reported(&format!("subject: calls, {entry}"), PASSED).is_empty());
     }

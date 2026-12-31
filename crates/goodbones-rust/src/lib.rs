@@ -356,7 +356,11 @@ impl Language for RustLanguage<'_> {
 
     fn may_name(&self, of: NameOf, name: &str) -> bool {
         let name = match of {
-            NameOf::Call => name.strip_suffix('!').unwrap_or(name),
+            // The keywords that no `r#` makes a name of.
+            NameOf::CallOrValue if matches!(name, "self" | "Self" | "super" | "crate") => {
+                return false;
+            }
+            NameOf::Call | NameOf::CallOrValue => name.strip_suffix('!').unwrap_or(name),
             // `pub const _`, and the `*` of a glob.
             NameOf::Export if matches!(name, "_" | "*") => return true,
             NameOf::Export | NameOf::Member | NameOf::Holder => name,

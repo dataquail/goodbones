@@ -215,8 +215,13 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
     if rule.probe.source.is_some() {
         return Vec::new();
     }
+    let lists_value = rule
+        .kinds
+        .as_ref()
+        .is_some_and(|kinds| kinds.contains(&SiteKind::Value));
     let of = match rule.subject {
         MemberSubject::Members => NameOf::Member,
+        MemberSubject::Calls if lists_value => NameOf::CallOrValue,
         MemberSubject::Calls => NameOf::Call,
         MemberSubject::Keywords
         | MemberSubject::Attributes
@@ -228,10 +233,7 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
             return Vec::new();
         }
     };
-    let is_held = rule
-        .kinds
-        .as_ref()
-        .is_none_or(|kinds| kinds.contains(&SiteKind::Value));
+    let is_held = rule.kinds.is_none() || lists_value;
     let name =
         (rule.match_.is_some() && is_held).then_some(("match", of, rule.probe.name.as_str()));
     let holder = rule.probe.in_.as_deref();
@@ -263,7 +265,7 @@ pub(crate) fn names_refused(
     dead.map(|(field, of, name)| {
         let what = match of {
             NameOf::Member => "member",
-            NameOf::Call => "call",
+            NameOf::Call | NameOf::CallOrValue => "call",
             NameOf::Export => "export",
             NameOf::Holder => "declaration",
         };

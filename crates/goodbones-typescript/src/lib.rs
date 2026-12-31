@@ -119,7 +119,7 @@ impl Language for TypescriptLanguage {
         let is_first = |one: char| matches!(one, '_' | '$') || one.is_alphabetic();
         match of {
             NameOf::Member | NameOf::Export => true,
-            NameOf::Call | NameOf::Holder => {
+            NameOf::Call | NameOf::CallOrValue | NameOf::Holder => {
                 name.starts_with(is_first)
                     && name
                         .chars()

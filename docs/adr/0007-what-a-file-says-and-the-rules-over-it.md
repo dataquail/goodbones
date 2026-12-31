@@ -122,11 +122,13 @@ and `kinds: [predicate]` leaves those out.
 (#227). The paths in them are edges, and the calls and macros in them are sites.
 
 **A function that is passed and not called** is a site of `calls`, of kind `value` (#405): the `Option::unwrap` of
-`x.map(Option::unwrap)`. It is a path expression of more than one segment, or with a `<T>::` or a `::` before it, that
-is not the callee of a call. A bare `x` is nearly always a local variable, so it is none. A callee in parentheses,
-`(Option::unwrap)(x)`, was no call and stays none, so it is a value. A path in a pattern is no expression, and so
-none, also where syn reads the pattern as one: the ends of a range, and the second argument of a `matches!`. A
-variant or a constant, `Color::Red`, is a value.
+`x.map(Option::unwrap)`. It is a path expression of more than one segment, or with a `<T>::` or a `::` before it,
+that is not the callee of a call. A bare `x` is nearly always a local variable, so it is none. A callee in
+parentheses, `(Option::unwrap)(x)`, was no call and stays none, so it is a value. A path in a pattern is no
+expression, and so none, also where syn reads the pattern as one: the ends of a range, and the pattern of a
+`matches!`, an `assert_matches!` or a `debug_assert_matches!`. What another macro takes for a pattern or a type, as
+`offset_of!(a::Pair, b)`, is a value where it parses as an expression. A variant or a constant, `Color::Red`, is a
+value.
 
 It is a fact that only one who asks is given, so that nothing that reads calls changes. It goes to `sites` and
 never to `memberSites`, a rule without `kinds` passes it over whether it has a `match`, a `matchNot` or an `allow`, and
@@ -168,9 +170,11 @@ them is in section 9.
 
 **Literals are read only where a rule, a `listedIn` or an end state asks for them,** and by `goodbones facts`.
 
-**Limits.** A trait or a macro taken under another name (`use Message as M`) goes by the name written. A
-derive is no `implementations`. A function passed by a bare name, as in `x.map(swap)`, is no `value`: its `use` is an
-import, which `imports.deny` can refuse. What a foreign glob import brings in is no edge.
+**Limits.** A trait or a macro taken under another name (`use Message as M`) goes by the name written. A derive is
+no `implementations`. A function passed by a bare name is no `value`, whether as `x.map(swap)`, as `swap::<u8>` or
+called as `(swap)(x)`. Where a `use` brings it in, `imports.deny` can refuse that. One of the prelude, as `drop`,
+or of the same module has none, and no rule sees it. What is called or passed in the arguments of an attribute is
+no site either. What a foreign glob import brings in is no edge.
 
 **The language server** pays one pass over macro tokens beside the one parse there is, and holds the
 facts as now: by the text's hash, and for Rust by the workspace index too. Rust's facts are read over that

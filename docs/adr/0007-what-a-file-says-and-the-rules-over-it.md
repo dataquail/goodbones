@@ -922,6 +922,10 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   tokens: a `;`, a `,` outside a `<…>`, or closing braces. Where that leaves two ends, the later one is taken. Too
   late leaves a path unread that is no test code, and too early refuses code that is, and what is in doubt is no edge.
   The limit says so.
+- **A `,` in the `<…>` of a type is no end,** also where the parser takes the type for two comparisons, since the type
+  is cut or a syntax of the macro's own follows it: `a: Map<K, V> = x(),`. They are two values where a value follows
+  the `>`, and where a field or an arm is before the `,`, another one is after it. So `a = Map<K, V> b,` ends at its first `,`, since
+  its tokens are those of two values in Rust. A `<…>` of more than 1,024 tokens is not looked through.
 - **`f(a < b, c > ::d::E)` is read as two values,** so `::d::E` is an import. `A<B, C>::d::E` as a type has the same
   tokens, but there `d` would have to be an associated type with the name of a crate. After a `#[cfg(test)]` the same
   tokens are one type, `A<B, C>::D`, since that is what a field may be of.

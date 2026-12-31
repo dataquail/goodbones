@@ -506,6 +506,10 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         "fn f() { g(§ a < b, log::a() > d) }",
         "fn f() { g(§ a < b, c, log::a() > (d)) }",
         "fn f() { [§ a < b, log::a() > d] }",
+        "fn f() { g(§ a < b, log::a() > -d); g(§ a < b, log::a() >= d); g(§ a << b, log::a() >> d) }",
+        "fn f() { match x { § 1 => a < b, 2 if c > log::N => 1, _ => 2 } }",
+        "fn f() { S { § a: b < c, d: log::a() > -e } }",
+        "struct S { § a: A<<base::T as B>::C, base::D>, § b: A<-1, base::N>, c: log::T }",
         "struct S(§ A<base::B, C>, log::T);",
         "fn f() { S { § a: b < c, d: log::a() > e } }",
         "fn f() { § { base::a() } |x| log::a(); }",
@@ -729,5 +733,65 @@ fn two_colons_after_two_values_start_a_path() {
         ("a() as base::T > ::log::N", &["base T", "log N"]),
     ] {
         holds(body, expected);
+    }
+}
+
+/// A type of more than `most` tokens, with `path` within its innermost `<…>`.
+fn type_of(most: usize, path: &str) -> String {
+    let mut out = format!("HashMap<String, {path}>");
+    for _ in 0..most / 5 {
+        out = format!("Pad<u8, {out}>");
+    }
+    out
+}
+
+/// The type is one with a comma in its `<…>`, which the parser can take for two comparisons where the type is
+/// cut, or where a syntax of the macro's own follows it.
+#[test]
+fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
+    let callback = |path: &str| {
+        format!(
+            "HashMap<String, Box<dyn Fn(&str) -> Result<{path}, Box<dyn std::error::Error + Send + Sync>> \
+             + Send + Sync>>"
+        )
+    };
+    let shifted = |path: &str| format!("HashMap<<T as A<{path}>>::B, {path}>");
+    let types: [&dyn Fn(&str) -> String; 6] = [
+        &|path| type_of(0, path),
+        &|path| type_of(32, path),
+        &|path| type_of(256, path),
+        &|path| format!("HashMap<&&{path}, {path}>"),
+        &callback,
+        &shifted,
+    ];
+    for body in [
+        // As code would have it.
+        "pub struct R { § fakes: TYPE, #[pin] live: NEXT }",
+        "if #[cfg(unix)] { pub struct R { § fakes: TYPE, live: NEXT } }",
+        "if #[cfg(unix)] { fn f(§ fakes: TYPE, live: NEXT) {} }",
+        "@ pub struct R(§ TYPE, NEXT);",
+        // In a syntax of the macro's own.
+        "§ a: TYPE = x(), b: NEXT = 1",
+        "struct C { § a: TYPE = HashMap::new(), b: NEXT = 1, }",
+        "§ A => TYPE, B => NEXT",
+        "§ A: TYPE; B: NEXT;",
+        "§ a: TYPE => y, b: NEXT => z",
+        "§ a: TYPE name, b: NEXT name",
+        "§ A => TYPE name, B => NEXT name",
+        "§ a = TYPE, b = NEXT",
+    ] {
+        for of in types {
+            let one = |attribute: &str| {
+                let body = body
+                    .replace('§', attribute)
+                    .replace("TYPE", &of("base::T"))
+                    .replace("NEXT", "log::T");
+                (pulled(&read(&format!("m! {{ {body} }}"))), body)
+            };
+            let (gated, text) = one("#[cfg(test)]");
+            assert_eq!(gated, ["log T"], "{text}");
+            let (all, text) = one("");
+            assert!(all.iter().any(|one| one == "base T"), "{text}");
+        }
     }
 }

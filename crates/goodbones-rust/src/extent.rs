@@ -13,6 +13,9 @@ use syn::{Arm, Expr, Field, FieldValue, FnArg, ImplItem, Item, Pat, Stmt, Token}
 /// How many tokens are looked at for the end of a `<…>`.
 const MAX_GENERICS: usize = 256;
 
+/// The same where a `#[cfg(test)]` is on a type, or on what may be one. No type comes near.
+const MAX_TYPE: usize = 1024;
+
 /// How many tokens the parser is given to find an end in.
 const MAX_PARSED: usize = 256;
 
@@ -68,7 +71,8 @@ pub(crate) fn fragments(pattern: &TokenStream) -> Fragments {
 }
 
 /// Tokens for the parser, with every group empty and something of its kind for each `$x`.
-struct Skeleton {
+struct Skeleton<'t> {
+    from: &'t [TokenTree],
     tokens: Vec<TokenTree>,
     /// Where each token ends among those it was made from.
     ends: Vec<usize>,
@@ -76,9 +80,10 @@ struct Skeleton {
     is_cut: bool,
 }
 
-impl Skeleton {
-    fn of(tokens: &[TokenTree], fragments: &Fragments, most: usize) -> Self {
+impl<'t> Skeleton<'t> {
+    fn of(tokens: &'t [TokenTree], fragments: &Fragments, most: usize) -> Self {
         let mut out = Self {
+            from: tokens,
             tokens: Vec::new(),
             ends: Vec::new(),
             is_cut: false,
@@ -155,7 +160,64 @@ impl Skeleton {
             return None;
         }
         let last = self.tokens.len().checked_sub(rest)?.checked_sub(1)?;
-        self.ends.get(last).copied()
+        let end = self.ends.get(last).copied()?;
+        (!ends_in_a_type(self.from, end)).then_some(end)
+    }
+}
+
+/// Whether the `,` that something ends with is in the `<…>` of a type, which was read as a comparison since
+/// the type is cut, or since what follows it is no Rust. All tokens are looked at, and not those of the parser.
+fn ends_in_a_type(tokens: &[TokenTree], end: usize) -> bool {
+    let Some(comma) = end.checked_sub(1) else {
+        return false;
+    };
+    if !is_punct(tokens.get(comma), ',') {
+        return false;
+    }
+    let mut at = 0;
+    while at < comma {
+        let rest = tokens.get(at..).unwrap_or_default();
+        let before = at.checked_sub(1).and_then(|at| tokens.get(at));
+        let arguments = is_punct(rest.first(), '<')
+            .then(|| type_arguments(before, rest))
+            .flatten();
+        at += arguments.unwrap_or(1);
+        if at > comma {
+            let next = tokens.get(comma + 1..at).unwrap_or_default();
+            return !starts_another(tokens.get(..comma).unwrap_or_default(), next)
+                || !is_compared(tokens.get(at - 1..).unwrap_or_default());
+        }
+    }
+    false
+}
+
+/// Whether what follows a `,` can be one more of what is before it: after a field `a: b` only a field, and
+/// after an arm only one with a guard, since the tokens have a `>` in them.
+fn starts_another(one: &[TokenTree], next: &[TokenTree]) -> bool {
+    let is_field = |tokens: &[TokenTree]| {
+        matches!(tokens, [TokenTree::Ident(_), rest @ ..]
+            if is_punct(rest.first(), ':') && !starts_with(rest, ':', ':'))
+    };
+    if is_field(one.get(qualifiers(one)..).unwrap_or_default()) {
+        return is_field(next.get(qualifiers(next)..).unwrap_or_default());
+    }
+    let is_arm = (0..one.len()).any(|at| starts_with(one.get(at..).unwrap_or_default(), '=', '>'));
+    !is_arm || next.iter().any(|token| is_word(Some(token), "if"))
+}
+
+/// Whether a `>`, the first of the tokens, compares: what is right after it can be a value, and nothing else.
+/// A `::`, a `|` and braces may follow a type too, so they are in doubt.
+fn is_compared(tokens: &[TokenTree]) -> bool {
+    match tokens.get(1) {
+        Some(TokenTree::Literal(_)) => true,
+        Some(TokenTree::Group(group)) => group.delimiter() != Delimiter::Brace,
+        Some(TokenTree::Ident(word)) => !is_one_of(word, &["as", "where", "in", "else", "for"]),
+        Some(TokenTree::Punct(one)) => match one.as_char() {
+            // `>=` and `>>`, which a space parts from a type.
+            '=' | '>' => starts_with(tokens, '>', one.as_char()),
+            of => "-!*&$".contains(of),
+        },
+        None => false,
     }
 }
 
@@ -199,14 +261,14 @@ fn listed<T>(
 
 /// A value or a type in a list. As a type first: `A<B, C>` is one, and as a value it would end at the `,`.
 /// Where `a < b, c > d` are two values, no `,` follows the `>`.
-fn value_of(skeleton: &Skeleton) -> Option<usize> {
+fn value_of(skeleton: &Skeleton<'_>) -> Option<usize> {
     skeleton
         .taken(|input| listed(input, Field::parse_unnamed))
         .or_else(|| skeleton.taken(|input| listed(input, Expr::parse)))
 }
 
 /// A field or a parameter, by the `:` in it.
-fn field_of(skeleton: &Skeleton) -> Option<usize> {
+fn field_of(skeleton: &Skeleton<'_>) -> Option<usize> {
     skeleton
         .taken(|input| listed(input, Field::parse_named))
         .or_else(|| skeleton.taken(|input| listed(input, FnArg::parse)))
@@ -214,7 +276,7 @@ fn field_of(skeleton: &Skeleton) -> Option<usize> {
 }
 
 /// A statement, with the `,` after one that is a value in a list, as `if a { b } else { c }` can be.
-fn statement_of(skeleton: &Skeleton) -> Option<usize> {
+fn statement_of(skeleton: &Skeleton<'_>) -> Option<usize> {
     let own = skeleton.taken(|input| {
         input.parse::<Stmt>()?;
         input.parse::<Option<Token![,]>>().map(|_| ())
@@ -229,7 +291,7 @@ fn statement_of(skeleton: &Skeleton) -> Option<usize> {
 
 /// What the parser takes for one item, statement, arm or element. What has a `=>` is an arm, and what only a
 /// `;` or its braces end is no element of a list, so the order says which of two it is.
-fn parsed(skeleton: &Skeleton) -> Option<usize> {
+fn parsed(skeleton: &Skeleton<'_>) -> Option<usize> {
     // A call of a macro may be the start of an expression, so that is left to the statement.
     let is_item = |input: ParseStream<'_>| {
         let one = input.parse::<Item>()?;
@@ -259,7 +321,7 @@ fn parsed(skeleton: &Skeleton) -> Option<usize> {
 fn by_the_parser(
     tokens: &[TokenTree],
     fragments: &Fragments,
-    parse: impl Fn(&Skeleton) -> Option<usize>,
+    parse: impl Fn(&Skeleton<'_>) -> Option<usize>,
 ) -> Option<usize> {
     [FIRST_PARSED, MAX_PARSED].into_iter().find_map(|most| {
         if most > FIRST_PARSED && tokens.len() <= FIRST_PARSED {
@@ -298,12 +360,17 @@ fn is_brace(token: Option<&TokenTree>) -> bool {
 
 /// How many tokens a `<…>` is; `None` where the `<` opens none.
 pub(crate) fn generics(tokens: &[TokenTree]) -> Option<usize> {
+    closed(tokens, MAX_GENERICS)
+}
+
+fn closed(tokens: &[TokenTree], most: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut before = None;
-    for (at, token) in tokens.iter().enumerate().take(MAX_GENERICS) {
+    for (at, token) in tokens.iter().enumerate().take(most) {
         let rest = tokens.get(at..).unwrap_or_default();
         if is_punct(Some(token), ';')
-            || starts_with(rest, '&', '&')
+            // After a `<` or a `,` it is the `&&` of a type.
+            || starts_with(rest, '&', '&') && !is_punct(before, '<') && !is_punct(before, ',')
             || starts_with(rest, '|', '|')
             || starts_with(rest, '=', '>')
             || is_brace(Some(token)) && !['<', ',', '='].iter().any(|one| is_punct(before, *one))
@@ -359,7 +426,7 @@ pub(crate) fn parameter(before: &[TokenTree], tokens: &[TokenTree]) -> Option<us
             return Some(at);
         }
         let nested = is_punct(Some(token), '<')
-            .then(|| generics(tokens.get(at..).unwrap_or_default()))
+            .then(|| closed(tokens.get(at..).unwrap_or_default(), MAX_TYPE))
             .flatten();
         at += nested.unwrap_or(1);
     }
@@ -630,7 +697,15 @@ fn element(tokens: &[TokenTree]) -> usize {
         at += match token {
             TokenTree::Punct(one) => match one.as_char() {
                 ',' | ';' => return at + 1,
-                '<' if starts_with(rest, '<', '<') && before.is_some() && !is_operand(before) => 2,
+                '<' if starts_with(rest, '<', '<') && before.is_some() && !is_operand(before) => {
+                    // `A<<T as B>::C, D>` is a type, and `a << b, c >> d` two values.
+                    let inner = rest.get(1..).unwrap_or_default();
+                    let is_type = closed(inner, MAX_TYPE).is_some_and(|length| {
+                        starts_with(inner.get(length..).unwrap_or_default(), ':', ':')
+                    });
+                    let length = is_type.then(|| type_arguments(before, rest)).flatten();
+                    length.unwrap_or(2)
+                }
                 '<' => type_arguments(before, rest).unwrap_or(1),
                 '|' if starts_with(rest, '|', '|') => 2,
                 '|' if is_operand(before) => {
@@ -666,11 +741,14 @@ fn element(tokens: &[TokenTree]) -> usize {
 /// The length of the `<…>` at the start, where the `<` is no operator.
 fn type_arguments(before: Option<&TokenTree>, rest: &[TokenTree]) -> Option<usize> {
     let is_value = matches!(before, Some(TokenTree::Literal(_) | TokenTree::Group(_)));
-    let is_other = starts_with(rest, '<', '=') || starts_with(rest, '<', '-');
+    // `A<-1, 1>` has a number and an end after the `-`.
+    let is_negative = matches!(rest.get(2..), Some([TokenTree::Literal(_), end, ..])
+        if is_punct(Some(end), ',') || is_punct(Some(end), '>'));
+    let is_other = starts_with(rest, '<', '=') || starts_with(rest, '<', '-') && !is_negative;
     if is_value || is_other {
         return None;
     }
-    generics(rest)
+    closed(rest, MAX_TYPE)
 }
 
 /// Whether an operand is due after a token, so that a `|` there opens the parameters of a closure.

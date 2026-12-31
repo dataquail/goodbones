@@ -394,6 +394,25 @@ fn add_cfgs(
             message: Some(entry.message.clone()),
             path: at.clone(),
         }));
+        let refused = |keys: &[Segment], detail: &str| Refusal {
+            path: under(&at, keys),
+            detail: detail.to_owned(),
+        };
+        match &entry.forbid {
+            None if !entry.triples => {
+                return Err(refused(
+                    &[],
+                    "this forbids nothing. Write `forbid`, with the names of predicates, or `triples: true`",
+                ));
+            }
+            Some(names) if names.is_empty() && entry.triples => {
+                return Err(refused(
+                    &["forbid".into()],
+                    "this names no predicate. Leave it out: `triples: true` stands without it",
+                ));
+            }
+            None | Some(_) => {}
+        }
         let excepted = entry.except.as_ref().map_or_default(Globs::list);
         let except = excepted
             .iter()
@@ -421,9 +440,11 @@ fn add_cfgs(
             message: entry.message.clone(),
             selector: selector_of(placed, Vec::new())?,
             except,
+            triples: entry.triples,
             forbid: entry
                 .forbid
                 .iter()
+                .flatten()
                 .enumerate()
                 .map(|(index, one)| {
                     let path = under(&at, &["forbid".into(), index.into()]);

@@ -10,7 +10,7 @@
 use indexmap::IndexMap;
 use toml::{Table, Value};
 
-use crate::modules::workspace::domain::platform::predicates_of;
+use crate::modules::workspace::domain::platform::{Platform, platform_of};
 
 /// The tables a dependency is declared in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -142,6 +142,8 @@ pub struct PackageSection {
     pub dependencies: Vec<DependencySpec>,
     /// Each predicate that a `[target.'cfg(…)']` key names, once, an empty table's too.
     pub target_predicates: Vec<String>,
+    /// Each `[target.….*]` key that is the name of a target and no `cfg(…)`, an empty table's too.
+    pub target_triples: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     /// `[lints] workspace = true`.
@@ -331,6 +333,7 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         benches: targets_of(root, "bench"),
         dependencies,
         target_predicates: Vec::new(),
+        target_triples: Vec::new(),
         features: root
             .get("features")
             .and_then(Value::as_table)
@@ -422,25 +425,31 @@ fn patches_of(root: &Table, limits: &mut Vec<String>) -> Vec<PatchSpec> {
     patches
 }
 
-/// The predicates that the `[target.….*]` keys name.
-fn target_predicates_of(root: &Table) -> Result<Vec<String>, String> {
+/// The predicates that the `[target.….*]` keys name, and the keys that are triples.
+fn target_keys_of(root: &Table) -> Result<(Vec<String>, Vec<String>), String> {
     let targets = root.get("target").and_then(Value::as_table);
-    let mut out: Vec<String> = Vec::new();
+    let mut predicates: Vec<String> = Vec::new();
+    let mut triples = Vec::new();
     for key in targets.into_iter().flat_map(Table::keys) {
-        for name in predicates_of(key)? {
-            if !out.contains(&name) {
-                out.push(name);
+        match platform_of(key)? {
+            Platform::Triple(name) => triples.push(name),
+            Platform::Cfg(names) => {
+                for name in names {
+                    if !predicates.contains(&name) {
+                        predicates.push(name);
+                    }
+                }
             }
         }
     }
-    Ok(out)
+    Ok((predicates, triples))
 }
 
 /// Reads one manifest's text, or says why it does not parse: as TOML, or by the key of a `target` table,
 /// which Cargo refuses the whole manifest for.
 pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
     let root: Table = toml::from_str(text).map_err(|error| error.message().to_owned())?;
-    let target_predicates = target_predicates_of(&root)?;
+    let (target_predicates, target_triples) = target_keys_of(&root)?;
     let mut limits = Vec::new();
     let workspace = root
         .get("workspace")
@@ -453,6 +462,7 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
         .and_then(|package| package_of(&root, package, &mut limits))
         .map(|package| PackageSection {
             target_predicates,
+            target_triples,
             ..package
         });
     let patches = patches_of(&root, &mut limits);
@@ -584,5 +594,39 @@ cc = "1"
             named("[target.'cfg(unix windows)'.dependencies]").unwrap_err(),
             "`[target.'cfg(unix windows)']` is no `cfg` that Cargo reads"
         );
+    }
+
+    #[test]
+    fn it_names_the_triple_of_every_target_table_once() {
+        let named = |tables: &str| {
+            // Before `[package]`, where a dotted key of the root can be written too.
+            let text = format!("{tables}\n[package]\nname = \"a\"\n");
+            read_cargo_manifest(&text).map(|one| one.package.unwrap().target_triples)
+        };
+        for (tables, triples) in [
+            ("[target.a-b-c.dependencies]", vec!["a-b-c"]),
+            ("[target.a-b-c.dev-dependencies]", vec!["a-b-c"]),
+            ("[target.a-b-c.build-dependencies]", vec!["a-b-c"]),
+            ("[target.a-b-c.dependencies.libc]", vec!["a-b-c"]),
+            ("[target.a-b-c]", vec!["a-b-c"]),
+            ("[target.\"a-b-c\".dependencies]", vec!["a-b-c"]),
+            ("target.a-b-c.dependencies.x = \"1\"", vec!["a-b-c"]),
+            ("[target]\na-b-c.dependencies = {}", vec!["a-b-c"]),
+            ("target = { a-b-c = { dependencies = {} } }", vec!["a-b-c"]),
+            ("[target.'mine.json'.dependencies]", vec!["mine.json"]),
+            // As TOML has it, the target `mine` and an unknown key of its table.
+            ("[target.mine.json.dependencies]", vec!["mine"]),
+            (
+                "[target.a-b-c.dependencies]\n[target.x.dependencies]\n[target.'a-b-c'.dev-dependencies]",
+                vec!["a-b-c", "x"],
+            ),
+            ("[target.'cfg(unix)'.dependencies]", vec![]),
+            ("[target.'cfg(all())'.dependencies]", vec![]),
+            ("[target]", vec![]),
+            ("# [target.a-b-c.dependencies]", vec![]),
+        ] {
+            assert_eq!(named(tables).unwrap(), triples, "{tables}");
+        }
+        assert!(named("[target.'targets/mine.json'.dependencies]").is_err());
     }
 }

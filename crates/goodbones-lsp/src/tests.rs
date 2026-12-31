@@ -1524,7 +1524,7 @@ fn a_denied_name_is_shown_where_it_is_written() {
 }
 
 #[test]
-fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
+fn a_predicate_and_a_triple_are_shown_where_they_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);
     write(
@@ -1533,13 +1533,14 @@ fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
         "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
          tree:\n  \"app/\":\n    layout: open\n\
          \x20   members: [{ id: one-host, message: No., subject: cfg, match: target_os }]\n\
-         \x20   cargo: { cfg: [{ id: one-host, message: No., forbid: [target_os] }] }\n",
+         \x20   cargo: { cfg: [{ id: one-host, message: No., forbid: [target_os], triples: true }] }\n",
     );
     write(&root, "Cargo.toml", "[workspace]\nmembers = [\"app\"]\n");
     write(
         &root,
         "app/Cargo.toml",
-        "[package]\nname = \"a\"\n\n[target.'cfg(target_os = \"x\")'.dependencies]\n",
+        "[package]\nname = \"a\"\n\n[target.'cfg(target_os = \"x\")'.dependencies]\n\
+         [target.\"wasm32-unknown-unknown\".dependencies]\n",
     );
     write(
         &root,
@@ -1547,16 +1548,19 @@ fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
         "#[cfg(not(target_os = \"x\"))]\nfn f() {}\n",
     );
     let expected = expected(&root, &owned(&["app"]));
-    assert_eq!(expected.len(), 2, "{expected:?}");
+    assert_eq!(expected.len(), 3, "{expected:?}");
     serve(&root, &["app"], |client| {
         assert_eq!(client.published(), expected);
-        for (file, start) in [("app/src/lib.rs", (0, 10)), ("app/Cargo.toml", (3, 0))] {
+        for (file, places) in [
+            ("app/src/lib.rs", vec![(0, 10)]),
+            ("app/Cargo.toml", vec![(3, 0), (4, 0)]),
+        ] {
             let shown = client.at(&root, file);
             let starts: Vec<(u32, u32)> = shown
                 .iter()
                 .map(|one| (one.range.start.line, one.range.start.character))
                 .collect();
-            assert_eq!(starts, [start], "{file}");
+            assert_eq!(starts, places, "{file}");
         }
     });
 }

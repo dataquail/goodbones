@@ -4693,7 +4693,7 @@
                       ]
                     },
                     "cfg": {
-                      "description": "The predicates that no `[target.'cfg(…)']` table of these crates may name, whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.",
+                      "description": "What no `[target.….*]` table of these crates may be for, whatever the table holds: the predicates of a `cfg(…)`, or a triple. An entry states `forbid`, `triples: true` or both. It makes no allowlist, and is about every crate beneath the folder.",
                       "anyOf": [
                         {
                           "$ref": "#/$defs/Include"
@@ -4730,6 +4730,10 @@
                                       }
                                     ]
                                   },
+                                  "triples": {
+                                    "description": "`true`: no table is for a target by its name either, as `[target.wasm32-unknown-unknown.dependencies]` is, whichever target that is. `false` is the same as leaving it out.",
+                                    "type": "boolean"
+                                  },
                                   "except": {
                                     "description": "The crates the rule is not about, by folder, as globs from the repository's root: `crates/worker` is the crate there and any beneath it.",
                                     "anyOf": [
@@ -4756,7 +4760,6 @@
                                   }
                                 },
                                 "required": [
-                                  "forbid",
                                   "message"
                                 ],
                                 "additionalProperties": false

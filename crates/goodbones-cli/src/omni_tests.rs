@@ -8,7 +8,7 @@ use std::path::Path;
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use serde_json::Value;
 
-use crate::tests::invoke;
+use crate::tests::{invoke, invoke_by, write};
 
 pub(crate) const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -68,6 +68,45 @@ fn goodbones_differs_from_the_xtask_as_the_epic_says() {
 #[test]
 fn the_edges_of_the_rules_hold() {
     assert_eq!(held("engine.test.yaml").len(), ENGINE);
+}
+
+/// The edit that omni-template can make since #406. The policy here is without it, so engine.test.yaml
+/// has the same plant as allowed.
+#[test]
+fn a_table_for_a_triple_is_refused_once_the_policy_says_so() {
+    let forbid = "forbid: [target_arch, target_family, target_os, target_env]\n";
+    assert_eq!(POLICY.matches(forbid).count(), 1);
+    let stated = POLICY.replace(forbid, &format!("{forbid}          triples: true\n"));
+    let plant = |file: &str, word: &str| {
+        serde_json::json!({
+            "name": file,
+            "plant": [{ "append": file, "text": "\n[target.wasm32-unknown-unknown.dependencies]\n" }],
+            word: ["target-cfg-only-in-runtime"],
+        })
+    };
+    let plants = serde_json::json!({
+        "roots": ["crates", "xtask"],
+        "plants": [
+            plant("crates/database/Cargo.toml", "refused"),
+            plant("crates/platform-worker/Cargo.toml", "allowed"),
+        ],
+    });
+    let folder = tempfile::tempdir().unwrap();
+    write(folder.path(), "architecture.yaml", &stated);
+    write(folder.path(), "one.test.json", &plants.to_string());
+    let config = folder.path().join("architecture.yaml");
+    let one = folder.path().join("one.test.json");
+    let asked = |argv: &[&str]| -> Value {
+        let (result, terminal, _) = invoke_by(Path::new(FIXTURE), config.to_str(), argv, &[], true);
+        let printed = terminal.stdout.take();
+        assert!(result.is_ok(), "{result:?}\n{printed}");
+        serde_json::from_str(&printed).unwrap()
+    };
+    // The tree as it stands has no such table.
+    let report = asked(&["check", "crates", "xtask", "--json"]);
+    assert_eq!(report["violations"], serde_json::json!([]));
+    let judged = asked(&["test", one.to_str().unwrap(), "--json"]);
+    assert_eq!(judged["expectations"].as_array().unwrap().len(), 2);
 }
 
 /// Whether a rule here says in what it reports which of omni's it is: by its name, or by what its

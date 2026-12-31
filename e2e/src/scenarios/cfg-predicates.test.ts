@@ -21,7 +21,10 @@ const names = ["target_os", "windows"];
 
 const members = [{ ...rule, subject: "cfg", match: names, tests: true, except: "crates/host/**" }];
 
-const repoOf = (tree: Readonly<Record<string, unknown>>) =>
+const repoOf = (
+  tree: Readonly<Record<string, unknown>>,
+  top: Readonly<Record<string, unknown>> = {},
+) =>
   createRepo({
     profile: rust,
     files: {
@@ -31,7 +34,7 @@ const repoOf = (tree: Readonly<Record<string, unknown>>) =>
       [HOST_MANIFEST]: packageOf("host"),
       [HOST]: "",
     },
-    manifest: { resolve: { scopes: [rust.scope], unresolved: "off" }, tree },
+    manifest: { resolve: { scopes: [rust.scope], unresolved: "off" }, tree, ...top },
   });
 
 describe("what a cfg asks", () => {
@@ -109,6 +112,92 @@ describe("what a cfg asks", () => {
     });
     repo.write(LIB, "");
   });
+});
+
+describe("a target table for a triple", () => {
+  const TRIPLE = "wasm32-unknown-unknown";
+
+  const under = (entry: Readonly<Record<string, unknown>>) =>
+    repoOf({
+      "crates/": { layout: "open", cargo: { cfg: [{ ...rule, ...entry, except: "crates/host" }] } },
+    });
+
+  const entries: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>, boolean]> = [
+    ["forbid alone", { forbid: ["target_*"] }, false],
+    ["triples: false", { forbid: ["target_*"], triples: false }, false],
+    ["triples alone", { triples: true }, true],
+    ["both", { forbid: ["target_*"], triples: true }, true],
+  ];
+
+  it.each(entries)("is judged under %s", (_, entry, refuses) => {
+    const repo = under(entry);
+
+    for (const file of [MANIFEST, HOST_MANIFEST]) {
+      const before = packageOf(file.split("/")[1] ?? "");
+      repo.write(
+        file,
+        `${before}[target.${TRIPLE}.dependencies]\n[target."${TRIPLE}".dev-dependencies]\n`,
+      );
+    }
+
+    const { code, stdout } = cli(repo, ["check", "crates", "--json"]);
+    repo.dispose();
+    const found = (JSON.parse(stdout) as CheckJson).violations;
+    expect(found.map((one) => [one.ruleName, one.file, one.subject])).toEqual(
+      refuses ? [[rule.id, MANIFEST, `target.${TRIPLE}`]] : [],
+    );
+    expect(code === 0).toBe(!refuses);
+  });
+
+  it("is judged in test, and explained", () => {
+    const repo = under({ triples: true });
+    const table = `[target.${TRIPLE}.dependencies]\n`;
+
+    const plant = (file: string, text: string) => ({
+      name: file + text,
+      plant: [{ append: file, text }],
+    });
+
+    const plants = [
+      { ...plant(MANIFEST, table), refused: [rule.id] },
+      { ...plant(HOST_MANIFEST, table), allowed: [rule.id] },
+      { ...plant(MANIFEST, "[target.'cfg(windows)'.dependencies]\n"), allowed: [rule.id] },
+      { ...plant(MANIFEST, "[target.'cfg(all())'.dependencies]\n"), allowed: [rule.id] },
+    ];
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
+    const judged = cli(repo, ["test", "--json"]);
+    const explained = cli(repo, ["explain", MANIFEST, "crates"]);
+    repo.dispose();
+    expect(judged.code, judged.stdout + judged.stderr).toBe(0);
+    expect(explained.stdout).toContain("no `[target.<triple>]` table");
+  });
+
+  it("is kept in a baseline by its triple", () => {
+    const repo = repoOf(
+      { "crates/": { layout: "open", cargo: { cfg: [{ ...rule, triples: true }] } } },
+      { baseline: "baseline.json" },
+    );
+
+    repo.write(MANIFEST, `${packageOf("app")}[target.${TRIPLE}.dependencies]\n`);
+    expect(cli(repo, ["baseline", "crates"]).code).toBe(0);
+    expect(cli(repo, ["check", "crates"]).code).toBe(0);
+    repo.write(MANIFEST, `${packageOf("app")}[target.other.dependencies]\n`);
+    const { code } = cli(repo, ["check", "crates"]);
+    repo.dispose();
+    expect(code).not.toBe(0);
+  });
+
+  it.each([{}, { triples: false }])(
+    "is refused at load where nothing is forbidden: %j",
+    (entry) => {
+      const repo = under(entry);
+      const { code, stderr } = cli(repo, ["check", "crates"]);
+      repo.dispose();
+      expect(code).not.toBe(0);
+      expect(stderr).toContain("this forbids nothing");
+    },
+  );
 });
 
 describe("a target table that Cargo refuses", () => {

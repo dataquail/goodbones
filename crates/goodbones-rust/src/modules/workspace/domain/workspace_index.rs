@@ -258,6 +258,8 @@ pub struct Crate {
     pub dependencies: Vec<Dependency>,
     /// Each predicate that a `[target.'cfg(…)']` key names, once.
     pub target_predicates: Vec<String>,
+    /// Each `target` key that is the name of a target and no `cfg(…)`.
+    pub target_triples: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     /// `[lints] workspace = true`.

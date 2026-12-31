@@ -245,7 +245,7 @@ pub struct FeatureRule {
     pub forbid: Vec<NamePattern>,
 }
 
-/// Predicates a node's crates may not ask for in the key of a `target` table.
+/// What a node's crates may not ask for in the key of a `target` table: predicates, and triples.
 #[derive(Debug, Clone)]
 pub struct CfgRule {
     pub name: String,
@@ -256,6 +256,8 @@ pub struct CfgRule {
     /// The folders of crates it is not about.
     pub except: Vec<Pattern>,
     pub forbid: Vec<NamePattern>,
+    /// Whether it refuses a table for a triple, whichever that is.
+    pub triples: bool,
 }
 
 impl CfgRule {

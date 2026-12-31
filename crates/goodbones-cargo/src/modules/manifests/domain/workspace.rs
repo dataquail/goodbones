@@ -23,6 +23,8 @@ pub struct CargoCrate {
     pub lints_workspace: bool,
     /// Each predicate that a `[target.'cfg(…)']` key names, once.
     pub target_predicates: Vec<String>,
+    /// Each `target` key that is the name of a target and no `cfg(…)`, once.
+    pub target_triples: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     pub roots: Vec<CrateRoot>,

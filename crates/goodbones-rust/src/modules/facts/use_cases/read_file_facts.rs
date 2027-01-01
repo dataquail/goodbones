@@ -2413,7 +2413,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             let read = if self.in_test {
                 "what its arms name is not read"
             } else {
-                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out. A `#[cfg(test)]` in them before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out, and no call in them is. A `#[cfg(test)]` in them before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
             };
             self.limit(
                 format!("`macro_rules! {name}` is a pattern: {read}"),

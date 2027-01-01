@@ -216,3 +216,11 @@ fn facts_lists_it_and_says_what_is_left() {
         assert!(text.contains(one), "{one}\n{text}");
     }
 }
+
+#[test]
+fn facts_says_that_no_call_in_a_macro_rules_is_read() {
+    let text = "macro_rules! m { ($x:expr) => { $x.a().unwrap() } }\n";
+    let said = said(&repository(OPEN, text), &["facts", APP]).1;
+    assert!(said.contains("no call in them is"), "{said}");
+    assert!(!said.contains("unwrap"), "{said}");
+}

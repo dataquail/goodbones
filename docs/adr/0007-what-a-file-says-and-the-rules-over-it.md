@@ -916,6 +916,10 @@ there, so the name that the item binds does not stand for the crate's. goodbones
   be what is meant, and a pack that looked past it lost imports that it had right. So some are still missed, with no
   limit ([#434](https://github.com/dataquail/goodbones/issues/434)): one item of the name is enough, as
   `#[cfg(any())] mod other {}` beside `#[other::a] struct S;`.
+- **One form is read as the crate and is not of it,** in #434 too. `other` is a dependency of a `[target.…]` table that is
+  not in the build, a macro writes a `mod other` that leads to another crate, and the attribute deletes an item of that
+  name: `k!(); #[other::wipe] use plain as other;`. rustc runs `plain::wipe`. The index does not keep which
+  dependencies are of a target. An optional one is left out for this reason.
 - **The attribute on what is in the item** is read as any other path too. rustc reads the crate for `#[other::a]` in
   `#[other::rename] trait other { #[other::a] fn f(); }`, and goodbones the trait.
 - **A rule can report what it did not,** and all that is said of #377 above can happen: to a baseline, a ledger, a probe
@@ -967,16 +971,14 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   a call, an index or a literal stands right before the `>`. `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self), len: len(&self)`
   has a name there, so it is one row.
 - **Test code can still be refused** where the `<…>` of a syntax of the macro's own has a bound
-  ([#441](https://github.com/dataquail/goodbones/issues/441)) and a value can follow the `>`, as a word, a literal or a
-  `(…)`. Right after the first `,` the bound is always taken for a field: `#[cfg(test)] a: A<K, Q: other::T> b,`. Later
-  on, after an attribute, or with a `$x` for its name, it is where a `(…)`, a `[…]` or a literal ends it and all that
-  follows reads as fields too: `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`, or `n: [other::T; 3]` in place of the `F:`.
+  ([#441](https://github.com/dataquail/goodbones/issues/441)). `A<K, Q: other::T> b` has the tokens of two fields of a
+  literal, so right after the first `,` a `name:` is always taken for a field. Later on the parser is asked, and it takes a
+  bound that ends in a `(…)`, a `[…]` or a literal for the value of one. A row whose type is a macro call with braces ends at
+  the braces ([#438](https://github.com/dataquail/goodbones/issues/438)), since in `m! { a } b();` they end a statement.
 - **Code can be left unread after a comparison with `<`,** where a later element compares with `>`. In ordinary code it is
-  read. One is where braces, a `::`, a `<`, a `|` or a label follow the `>`, as in
-  `#[cfg(test)] a < b, other::a() > ::d::E`, since each can follow a type too. The other is a field after an attribute or a name
-  alone, where anything but a call, an index or a literal stands right before its `>`, as in `b, c: other::N > d` and
-  `b, c: other::a()? > d`. So it is where the parser cannot take all that follows: it is more than 256 tokens, is no Rust,
-  has a `$x` that is not one value, or is no list of fields without its `$(…)`, as `$($b),+, c: …`.
+  read. What follows the `>` can follow a type too, as in `#[cfg(test)] a < b, other::a() > ::d::E`, or what stands before it
+  can end a bound, as in `b, c: other::N > d`. So it is where the parser cannot take all that follows, or gets more than its
+  256 tokens. Each form of both is on the page of the language, under "Paths in the arguments of a macro".
 - **`f(a < b, c > ::d::E)` is read as two values,** so `::d::E` is an import. `A<B, C>::d::E` as a type has the same
   tokens, but there `d` would have to be an associated type with the name of a crate. After a `#[cfg(test)]` the same
   tokens are one type, `A<B, C>::D`, since that is what a field may be of.
@@ -992,9 +994,9 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 
 **What it cannot tell:** a `$crate::$x` is not read where `$x` may be a module with a file, nor is a `::other::a`
 right after a word that is no keyword, which reads as one path with it. Nor is a path right after a `#` or a single
-`.`, nor what is in more than 64 `mod`s of one body, each in the other. A generic parameter with a crate's name,
-`x::y` in a syntax of the macro's own, where `x` is a dependency or a name that a `use` binds, and a macro that quotes
-under another name are read as imports.
+`.`, nor what is in more than 64 `mod`s of one body, each in the other. A generic parameter with a crate's name
+([#449](https://github.com/dataquail/goodbones/issues/449)), `x::y` in a syntax of the macro's own, where `x` is a
+dependency or a name that a `use` binds, and a macro that quotes under another name are read as imports.
 
 **What can fail by it** is each thing listed for #377 above: a finding of any rule over imports, an unresolved
 import, a stale entry of a baseline or of a campaign's ledger, a new holdout, a campaign refused for its probe, as
@@ -1019,9 +1021,8 @@ that was found before is lost.
   a change before the one that takes the new version. What to write instead loads on 0.5.0 too.
 - **Taking an entry out renames those after it,** in the baseline and in expectations, unless they have an `id`. Write
   another pattern in its place, or give them one.
-- **It goes by the languages of the manifest,** and not by the files of a run. `$*` can report in TypeScript, so where a scope
-  has that, it loads over a folder of Rust too, for each sector of a campaign, and under any roots of `check`. The one
-  exception is not new: a pattern without a `*` at its end, as `*!`, is refused for a sector or a root of TypeScript alone.
+- **It goes by the languages of the manifest,** and not by the files of a run, a sector or a root, but for the one pattern
+  of section 9 that went by them on 0.5.0 already.
 - **Some entries load that 0.5.0 refused:** one whose first pattern no call meets and whose second one does, and a name with a
   combining mark.
 
@@ -1056,11 +1057,11 @@ through, or a module of a later Rust.
 - edition 2015, where every `use` starts at the crate root, so that a module is in no way
   ([#423](https://github.com/dataquail/goodbones/issues/423)).
 
-**What can fail by it:** a new finding of a rule over imports, of `symbols` above all, and of an allowlist with `std`
-and without `alloc`. A finding that stops leaves a stale entry of a baseline or a ledger. A campaign with an `imports`
-term can gain a holdout or lose one, and is refused at load where a probe of it changes sides, as
-`use std::alloc::alloc; use alloc::vec::Vec;` in `ignores` under a term over `alloc`. An `allowed` or a `refused` can
-fail. `limits` does not move by a crate that the compiler ships, whose allowance is no slack.
+**What can fail by it** is each thing listed for #377 above, by `symbols` above all. Three things are its own:
+
+- **An allowlist with `std` and without `alloc`** refuses what was read as a path of `std`.
+- **A probe changes sides** with `use std::alloc::alloc; use alloc::vec::Vec;` in `ignores` under a term over `alloc`.
+- **`limits` does not move** by a crate that the compiler ships, whose allowance is no slack.
 
 **Why #415 changes what an existing manifest finds.** `quote! { other::a(); }` was a limit, and `quote!(other::a())` an
 import and a call of the file that writes it. The tokens are the same, and the code runs where the macro is
@@ -1093,14 +1094,12 @@ code away that is not the file's. A `quote!` that a `use` renames is read as any
   has other members; of `members` with `listedIn`, where the list wrote the name in such a body; and of `attributes` and
   `modules`, as above.
 - **A campaign can grow,** where it wants what is quoted: under a `not`, with `holdout: sector`, or as a scalar that goes
-  up. `goodbones objectives clear` does not help, since it records no rise. Record it with `goodbones objectives concede`, or write the code
-  outside the macro.
-- **A campaign is refused at load** where a probe of `fires` holds such a body alone, or under a `not` one of `ignores`.
-  Write the code without the `quote!`, which loads in both versions. The `probe` of a rule is the same.
+  up. `goodbones objectives clear` records no rise. `goodbones objectives concede` does, or the code goes outside the macro.
+- **A campaign is refused at load** where a probe of `fires` holds such a body alone, or under a `not` one of `ignores`, and
+  so is the `probe` of a rule. The code without the `quote!` loads in both versions.
 - **An allowance that nothing else used** raises `limits.conformance.slack`. Take it out. `concentration` can move too.
-- **A `refused` of `architecture.test.yaml`** fails on such a plant. An `allowed` of a rule over imports or calls holds,
-  with the note that a part was not judged. One fails where the plant makes a finding that is new, as of `attributes` or
-  `orphans`.
+- **A `refused` of `architecture.test.yaml`** fails on such a plant, and an `allowed` where the plant makes one of the new
+  findings. An `allowed` of a rule over imports or calls holds, with the note that a part was not judged.
 
 **Why #418 changes what an existing manifest finds.** A `mod x;` is an import of its file, and the one in a `cfg_if!` is
 compiled as any other. Yet `orphans` reported the file, `cycles` and `reach` missed the edge, and a rule over `x.rs`

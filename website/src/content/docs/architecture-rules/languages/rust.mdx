@@ -171,8 +171,10 @@ reads these:
   it is read as one. What `cfg_attr(false, …)` holds is not read, since it never applies. A name that a `use` renames is as written.
 
 Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
-Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
-not looked at: what follows it is read as any other.
+Among the tokens of a `macro_rules!`, of a `quote!` and its like, and of a macro whose arguments are no expressions, a
+`#[cfg(test)]` is not looked at for an `unsafe` or an attribute: one that follows it is read as any other. It is looked at
+there for [a path](#paths-in-the-arguments-of-a-macro), [a call](#calls-in-the-arguments-of-a-macro) and
+[a `mod`](/goodbones/architecture-rules/manifest/members/#modules).
 
 ## Predicates
 
@@ -212,7 +214,8 @@ a rule with `tests: true`.
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
 rule judges it:
 
-- the output of a procedural macro, and the paths in a `macro_rules!` that do not start with `$crate`, or
+- the output of a procedural macro;
+- each call in a `macro_rules!`, and the paths there that do not start with `$crate`, or
   [do not say which file they lead to](#paths-in-the-arguments-of-a-macro);
 - the paths and the calls [in a `quote!`](#what-a-macro-quotes) and its like, and in a `stringify!`;
 - the other paths in macro arguments that are not expressions separated by commas, such as `vec![A::b; 3]`, and
@@ -248,6 +251,34 @@ too, as in `#[other::wipe] mod other {}`. It can be missed, or read as one into 
 - where its own item or a generic parameter has the name, and there is a glob `use` in scope, which may bring it in, or an
   `extern crate … as other;` in the crate root, or `other` is an optional dependency;
 - where it is on what is in an item of the name, as in `#[other::rename] trait other { #[other::a] fn f(); }`.
+
+And it is read as one into `other` and may be none, where `other` is a dependency of a `[target.…]` table that is not in the
+build, and a macro writes a `mod other` ([#434](https://github.com/dataquail/goodbones/issues/434)).
+
+The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
+1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
+that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
+`use` itself is judged.
+
+After a `use` that binds the name of a crate, a path that begins with the name can be read wrong, and `facts` lists no
+limit for it:
+
+- after `use foo::x::alloc;`, the path `alloc::vec::Vec` is read as one below what the `use` names, though a function there
+  would leave the crate its name. So it is in one `use`, as `use alloc::{format as alloc, vec};`. After
+  `use alloc::alloc::alloc;` or `use std::alloc::alloc;` it is one of the crate `alloc`, since that function is known
+  ([#431](https://github.com/dataquail/goodbones/issues/431));
+- in edition 2015, `use alloc::{alloc, vec};` is read as in later editions, where the module `alloc` comes before the
+  crate ([#423](https://github.com/dataquail/goodbones/issues/423)).
+
+A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
+folders gives it. To refuse one, write an
+[`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).
+
+`#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
+refuses them.
+
+In a [campaign](/goodbones/campaigns/getting-started/introduction/), a `syntax` term does not read
+Rust yet ([#202](https://github.com/dataquail/goodbones/issues/202)). The other terms do.
 
 ### What a macro quotes
 
@@ -319,7 +350,8 @@ These are not read:
 
 These are read, and may be no import:
 
-- a path that starts at a generic parameter with the name of a dependency;
+- a path that starts at a generic parameter with the name of a dependency, as `other::Assoc` in
+  `fn f<other: T>(x: other::Assoc) {}` ([#449](https://github.com/dataquail/goodbones/issues/449));
 - a path through a name that a `use` of the file binds and that is a dependency's too, as `other::read` after
   `use std::fs as other;`: it is taken from a glob beside it in the arguments that may give the name, it can be an
   unresolved import, and it is read past the 64 braces and the 32 `use`s above
@@ -332,18 +364,19 @@ Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt i
 though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`:
 
 - braces, a `::`, a `<`, a `|` or a label follow the `>`, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`;
-- it is a field after an attribute or a name alone, and anything but a call, an index or a literal stands right before
-  its `>`, as in `S { #[cfg(test)] a: x < y, b, c: other::N > d }` or `c: other::a()? > d`;
-- it is such a field, and what follows is more than 256 tokens, is no Rust, has a `$x` that is not one value, or is no
-  list of fields without its `$(…)`, as `$($b),+, c: other::a() > d`.
+- the later element is a field after an attribute or a name alone, as the `c` of `S { #[cfg(test)] a: x < y, b, c: … > d }`, and
+  - anything but a call, an index or a literal stands right before its `>`, as in `c: other::N > d` and `c: other::a()? > d`; or
+  - what follows is more than 256 tokens, is no Rust, has a `$x` that is not one value, or is no list of fields without its
+    `$(…)`, as `$($b),+, c: other::a() > d`.
 
-The other way round, test code is read where the type of a field has a bound in its `<…>`, which only a syntax of the
-macro's own can have, and a word, a literal or a `(…)` follows the `>`
-([#441](https://github.com/dataquail/goodbones/issues/441)):
+The other way round, test code can be read in a syntax of the macro's own. The `other::T` of each of these is an import:
 
-- the bound is right after the first `,`: the `other::T` of `#[cfg(test)] a: A<K, Q: other::T> b` is an import;
-- it is further on, after an attribute, or has a `$x` for its name, and a `(…)`, a `[…]` or a literal ends it, and all that
-  follows reads as fields too, as in `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
+- the type of a field has a bound right after the first `,` of its `<…>`, and a word, a literal or a `(…)` follows the `>`, as in
+  `#[cfg(test)] a: A<K, Q: other::T> b` ([#441](https://github.com/dataquail/goodbones/issues/441));
+- the bound is further on, after an attribute, or has a `$x` for its name, a `(…)`, a `[…]` or a literal ends it, and all that
+  follows reads as fields too, as in `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`;
+- the type is a macro call with braces, as in `#[cfg(test)] a: n! { x } other::T, b: u8 name`
+  ([#438](https://github.com/dataquail/goodbones/issues/438)).
 
 ### Calls in the arguments of a macro
 
@@ -365,6 +398,7 @@ tokio::select! {
 The calls here are `next`, `unwrap`, `recv` and `panic!`. `Message::Text` is a pattern, and `send` is a bare call. These are
 not read:
 
+- a call in a `macro_rules!`, in any form;
 - a bare call, as `f()`, since in a syntax of the macro's own it may be anything. So it is in a macro within the arguments:
   in the `select!` above, `vec![f(), x.g()]` would give `g` and not `f`;
 - a function that is passed, as `Option::unwrap`;
@@ -387,28 +421,3 @@ These are read as calls, and may be none:
 What a `#[cfg(test)]` is on counts as test code, as far as [for a path](#paths-in-the-arguments-of-a-macro). One on the last
 parameter of a closure takes the body of the closure with it, so neither the calls nor the paths of `b.c()` in
 `|#[cfg(test)] a: T| b.c()` are judged ([#446](https://github.com/dataquail/goodbones/issues/446)).
-
-The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
-1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
-that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
-`use` itself is judged.
-
-After a `use` that binds the name of a crate, a path that begins with the name can be read wrong, and `facts` lists no
-limit for it:
-
-- after `use foo::x::alloc;`, the path `alloc::vec::Vec` is read as one below what the `use` names, though a function there
-  would leave the crate its name. So it is in one `use`, as `use alloc::{format as alloc, vec};`. After
-  `use alloc::alloc::alloc;` or `use std::alloc::alloc;` it is one of the crate `alloc`, since that function is known
-  ([#431](https://github.com/dataquail/goodbones/issues/431));
-- in edition 2015, `use alloc::{alloc, vec};` is read as in later editions, where the module `alloc` comes before the
-  crate ([#423](https://github.com/dataquail/goodbones/issues/423)).
-
-A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
-folders gives it. To refuse one, write an
-[`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).
-
-`#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
-refuses them.
-
-In a [campaign](/goodbones/campaigns/getting-started/introduction/), a `syntax` term does not read
-Rust yet ([#202](https://github.com/dataquail/goodbones/issues/202)). The other terms do.

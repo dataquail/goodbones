@@ -83,6 +83,9 @@ An entry over calls that could never report, in any language of `resolve.scopes`
 `unwrap*` and not `Option::unwrap*`. Of several patterns in `match`, one that a call can meet is enough. Nothing
 holds a call, so an entry over calls takes no `in` and no `declares`.
 
+In Rust, the calls in the arguments of a macro count too, as the `unwrap` of a `tokio::select!`, but
+[for some forms](/goodbones/architecture-rules/languages/rust/#calls-in-the-arguments-of-a-macro).
+
 ## Kinds
 
 `kinds` narrows any subject, for a language that tells them apart, which today is Rust. A rule that

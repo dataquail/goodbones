@@ -13,8 +13,9 @@ use crate::syntax::name_of;
 /// comes near.
 const MAX_AROUND: usize = 64;
 
-/// How many different `use`s of one name a group may have. Each path through the name is looked up by them all.
-const MAX_USES: usize = 32;
+/// How many `use`s a path through a bound name may be looked up by, each counted as often as it is taken. A group holds
+/// no more of one name.
+pub(crate) const MAX_USES: usize = 32;
 
 /// The place of a group among the [`Groups`] of a body.
 pub(crate) type GroupId = usize;
@@ -26,9 +27,16 @@ pub(crate) type Within = Vec<String>;
 pub(crate) struct Names {
     /// What each name that a `use` or an `extern crate` binds stands for.
     pub uses: HashMap<String, Vec<UseBinding>>,
-    /// The generic parameters of the items of the group.
+    /// The generic parameters of the items of the group. Each is known in its own item only, but which tokens are that
+    /// item is not told, so it puts the name in doubt in all of the group.
     pub parameters: HashSet<String>,
     has_glob: bool,
+}
+
+impl Names {
+    fn bind_something(&self) -> bool {
+        self.has_glob || !self.uses.is_empty() || !self.parameters.is_empty()
+    }
 }
 
 struct Group {
@@ -47,6 +55,8 @@ pub(crate) struct Groups {
     declared: HashSet<(GroupId, String)>,
     /// Those that a `use` in some group of a module takes from the crate of the name.
     taken: HashSet<(GroupId, String)>,
+    /// The groups that either of the two is of, by the name.
+    named: HashMap<String, Vec<GroupId>>,
     /// For each group the nearest that binds something, itself included, or else its root.
     nearest: Vec<GroupId>,
 }
@@ -58,6 +68,7 @@ impl Groups {
             within: HashMap::new(),
             declared: HashSet::new(),
             taken: HashSet::new(),
+            named: HashMap::new(),
             nearest: Vec::new(),
         };
         out.open_module(Vec::new());
@@ -100,12 +111,21 @@ impl Groups {
     }
 
     pub(crate) fn declare(&mut self, id: GroupId, name: String) {
+        self.name(id, &name);
         self.declared.insert((self.root(id), name));
+    }
+
+    fn name(&mut self, id: GroupId, name: &str) {
+        let held = self.named.entry(name.to_owned()).or_default();
+        if held.last() != Some(&id) {
+            held.push(id);
+        }
     }
 
     pub(crate) fn bind(&mut self, id: GroupId, name: &str, to: UseBinding) {
         // `use a::a;` beside a path leaves the crate its name.
         if to.path.first().is_none_or(|first| first != name) {
+            self.name(id, name);
             self.taken.insert((self.root(id), name.to_owned()));
         }
         let Some(one) = self.all.get_mut(id) else {
@@ -137,9 +157,7 @@ impl Groups {
         self.doubt_what_leads_through_a_declared_name();
         // A group comes after the one it is in.
         for (id, one) in self.all.iter().enumerate() {
-            let names = &one.names;
-            let binds = names.has_glob || !names.uses.is_empty() || !names.parameters.is_empty();
-            let around = one.parent.filter(|_| !binds);
+            let around = one.parent.filter(|_| !one.names.bind_something());
             let nearest = around.and_then(|parent| self.nearest.get(parent).copied());
             self.nearest.push(nearest.unwrap_or(id));
         }
@@ -177,12 +195,15 @@ impl Groups {
     pub(crate) fn around(&self, id: GroupId) -> Option<Vec<GroupId>> {
         let mut out = Vec::new();
         let mut next = Some(id);
+        let mut bind_something = 0;
         while let Some(at) = next.and_then(|id| self.nearest.get(id).copied()) {
-            if out.len() >= MAX_AROUND {
+            let one = self.all.get(at);
+            bind_something += usize::from(one.is_some_and(|one| one.names.bind_something()));
+            if bind_something > MAX_AROUND {
                 return None;
             }
             out.push(at);
-            next = self.all.get(at).and_then(|one| one.parent);
+            next = one.and_then(|one| one.parent);
         }
         if out.last() != Some(&self.root(id)) {
             out.push(self.root(id));
@@ -199,6 +220,12 @@ impl Groups {
     /// stands in may be a block, or an arm of a macro such as `cfg_if!`.
     pub(crate) fn is_taken(&self, id: GroupId, name: &str) -> bool {
         self.taken.contains(&(self.root(id), name.to_owned()))
+    }
+
+    /// Whether an item or a `use` gives the name anywhere in the body, but for those of one group.
+    pub(crate) fn is_named_beside(&self, name: &str, but: Option<GroupId>) -> bool {
+        let mut held = self.named.get(name).into_iter().flatten();
+        held.any(|one| Some(*one) != but)
     }
 }
 

@@ -583,7 +583,7 @@ fn what_is_read_through_a_use_in_a_macro_is_what_is_read_as_code() {
     for code in [
         "use base::b; § use b::c; use log::d; fn f() { d::e(b::g()) }",
         "use base::{b as c, T}; § fn f() -> c::A { T::new() } impl T { type E = log::E; fn g() { T::E() } }",
-        "use log::E; § impl A for B { type E = E; fn f() { E::new() } } trait C { type E; fn f() { E::a() } }",
+        "use log::E; § impl A for B { type F = E; fn f() { E::new() } } trait C { type G; fn f() { E::a() } }",
         "fn f() { use base::b; § b::c(); } fn g() { use log as b; b::c() }",
         "mod m { use base::b; § fn f() { b::c() } } mod n { use log as b; fn f() { b::c() } }",
         "#[cfg(unix)] use base::b as i; #[cfg(windows)] use log as i; § fn f() { i::c() }",
@@ -628,21 +628,23 @@ fn a_crate_is_hidden_by_what_binds_its_name_and_by_nothing_else() {
             &["crate::y * as base", "base a"],
         ),
         ("struct base; mod m { base::a }", &["base a"]),
-        // A parameter is one in the group of its item.
-        ("fn f<base>() { base::a }", &[]),
+        // A parameter hides none, since how far its item goes is not told.
+        ("fn f<base>() {} fn g() { base::a }", &["base a"]),
+        ("fn f() -> A<base::T> { base::a }", &["base T", "base a"]),
+        // Any `type` is one of the module.
+        ("fn f() -> &mut impl A { type base = u8; base::a }", &[]),
+        ("trait X = A; fn f() { type base = u8; base::a }", &[]),
+        ("impl A for B { type base = u8; fn f() { base::a } }", &[]),
+        // What a glob may bring in from the body is not known to the index.
         (
-            "impl<'a, const base: u8> A for B { fn f() { base::a } }",
+            "use crate::y::base; mod k { use super::*; base::a }",
+            &["crate::y base as base"],
+        ),
+        ("struct base; mod k { use super::*; base::a }", &[]),
+        (
+            "mod q { pub mod base {} } mod k { use super::q::*; base::a }",
             &[],
         ),
-        ("{ struct A<#[x] base: B>; } base::a", &["base a"]),
-        ("fn f() -> A<base::T> { base::a }", &["base T", "base a"]),
-        ("fn f<base>() {} use base::a;", &["base a as a"]),
-        // And so is the type that a trait or an `impl` has.
-        (
-            "impl A for B { type base = u8; fn f() { base::a } }",
-            &["base a"],
-        ),
-        ("trait A { type base; } base::a", &["base a"]),
         ("impl A for B { fn f() { type base = u8; } } base::a", &[]),
         ("trait A { } { type base = u8; } base::a", &[]),
     ] {
@@ -1156,6 +1158,33 @@ fn a_use_in_a_body_gives_the_name_to_its_group() {
             &["base::b * as b", "base::b c"],
         ),
         ("use base::b; { struct b; } b::c", &["base::b * as b"]),
+        // A parameter puts a bound name in doubt beside its item too, and a crate's name nowhere.
+        (
+            "use base::T; struct W<T>(T); fn f() { T::new() }",
+            &["base T as T"],
+        ),
+        (
+            "use log::log; fn f<log>() { log::c }",
+            &["log log as log", "log c"],
+        ),
+        // A glob that gives the name too, in the group of the path or beside it.
+        (
+            "use base::b as S; { use crate::y::*; S::c }",
+            &["base::b * as S", "crate::y * glob"],
+        ),
+        (
+            "use base::b as S; { use crate::y::*; } S::c",
+            &["base::b * as S", "crate::y * glob"],
+        ),
+        // One that does not, and one beside the `use`.
+        (
+            "use base::b; { use crate::y::*; b::c }",
+            &["base::b * as b", "crate::y * glob", "base::b c"],
+        ),
+        (
+            "use base::b as S; use crate::y::*; S::c",
+            &["base::b * as S", "crate::y * glob", "base::b c"],
+        ),
         // What leads through a name that the body declares is no more known than the name.
         (
             "mod key { } use base::key; use key::Key; Key::new",
@@ -1238,9 +1267,29 @@ fn names_that_very_many_uses_bind_are_read_as_far_as_it_is_sure() {
         )
     };
     assert_eq!((found(&many(32)), found(&many(33))), (32, 0));
-    let deep = |count: usize| {
-        let open = "{ use base::b; ".repeat(count);
-        format!("m! {{ @ {open} b::end {} }}", "}".repeat(count))
+    // Those of the file count as well, and one that is gone through twice counts twice.
+    let of_the_file = |count: usize| {
+        let one = |at: usize| format!("#[cfg(a{at})] use crate::y::m{at} as b;");
+        let uses = (0..count).map(one).collect::<String>();
+        format!("{uses} m! {{ @ b::end }}")
     };
-    assert_eq!((found(&deep(63)), found(&deep(64))), (1, 0));
+    assert_eq!((found(&of_the_file(32)), found(&of_the_file(33))), (32, 0));
+    let chain = |links: usize| {
+        let one = |at: usize| {
+            let next = at + 1;
+            format!("#[cfg(a)] use n{next}::p as n{at}; #[cfg(b)] use n{next}::q as n{at};")
+        };
+        let uses = (0..links).map(one).collect::<String>();
+        format!("m! {{ @ use crate::y as n{links}; {uses} n0::end }}")
+    };
+    assert_eq!((found(&chain(1)), found(&chain(200))), (2, 0));
+    let deep = |count: usize, path: &str| {
+        let open = "{ use base::b; ".repeat(count);
+        format!("m! {{ @ {open} {path}::end {} }}", "}".repeat(count))
+    };
+    assert_eq!((found(&deep(64, "b")), found(&deep(65, "b"))), (1, 0));
+    // What starts at a crate is read at any depth.
+    for path in ["base", "::base", "crate::y"] {
+        assert_eq!(found(&deep(65, path)), 1, "{path}");
+    }
 }

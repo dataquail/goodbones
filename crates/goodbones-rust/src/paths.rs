@@ -103,8 +103,6 @@ struct Tokens {
 #[derive(Clone, Default)]
 struct Place {
     group: GroupId,
-    /// They are all that an `impl` or a `trait` holds, where a `type` gives no name that a path may start at.
-    is_associated: bool,
     /// They are what a macro expands to, where only `$crate` says which crate a path is of.
     expansion: bool,
     /// What each `$x` in that stands for.
@@ -127,7 +125,6 @@ impl Place {
         };
         Self {
             group: self.group,
-            is_associated: false,
             expansion: true,
             fragments,
         }
@@ -141,8 +138,6 @@ struct Level<'t> {
     place: Place,
     /// The next braces are of an `else` after an `if #[cfg(not(test))]`.
     otherwise_test: bool,
-    /// The next braces are of an `impl` or a `trait`.
-    opens_associated: bool,
     /// Where what a `#[cfg(…)]` is on begins.
     gated_at: Option<usize>,
 }
@@ -317,10 +312,9 @@ impl Paths {
     }
 
     /// That of what is in a group at this place.
-    fn within(&mut self, place: &Place, is_associated: bool) -> Place {
+    fn within(&mut self, place: &Place) -> Place {
         Place {
             group: self.groups.open(place.group),
-            is_associated,
             ..place.clone()
         }
     }
@@ -329,7 +323,7 @@ impl Paths {
         let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
         for (tokens, test) in selected_arms(&arms, false) {
             if !test {
-                let place = self.within(place, false);
+                let place = self.within(place);
                 self.open.push(Tokens {
                     trees: tokens,
                     place,
@@ -349,7 +343,6 @@ impl Paths {
                 at: 0,
                 place: one.place,
                 otherwise_test: false,
-                opens_associated: false,
                 gated_at: None,
             };
             while level.at < level.tokens.len() {
@@ -392,11 +385,10 @@ impl Paths {
             TokenTree::Group(group) => {
                 let is_brace = group.delimiter() == Delimiter::Brace;
                 if !(is_brace && level.otherwise_test) {
-                    let place = self.within(&level.place, is_brace && level.opens_associated);
+                    let place = self.within(&level.place);
                     self.push(&group.stream(), &place);
                 }
                 if is_brace {
-                    level.opens_associated = false;
                     level.otherwise_test |= is_unless_test(level);
                     level.otherwise_test &= is_word(after.first(), "else");
                 }
@@ -685,13 +677,11 @@ impl Paths {
                     .add_parameters(level.place.group, level.from(1 + named));
             }
         }
-        level.opens_associated |=
-            ident == "trait" || ident == "impl" && starts_an_item(ident, level);
         if is_one_of(ident, &DECLARES)
             && let Some(TokenTree::Ident(name)) = after.first()
             && !starts_with(level.from(2), ':', ':')
         {
-            if !(level.place.expansion || level.place.is_associated && ident == "type") {
+            if !level.place.expansion {
                 self.groups.declare(level.place.group, name_of(name));
             }
             level.at += 2;
@@ -740,7 +730,6 @@ impl Paths {
             trees: tokens,
             place: Place {
                 group,
-                is_associated: false,
                 ..level.place.clone()
             },
         });

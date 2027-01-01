@@ -146,3 +146,101 @@ fn a_campaign_and_its_probe_meet_it() {
     assert_ne!(code, 0);
     assert!(text.contains("do not report their own probe"), "{text}");
 }
+
+/// Whether `check` passes over `text`, as the tokens of a macro and as code. `§{` and `§}` are where the macro is.
+fn passes(manifest: &str, text: &str) -> (bool, bool) {
+    let checked = |open: &str, close: &str| {
+        let dir = repository(manifest, &text.replace("§{", open).replace("§}", close));
+        for (file, text) in [
+            (
+                "crates/other/src/lib.rs",
+                "pub mod m;\npub fn a() {}\n#[path = \"elsewhere.rs\"]\npub mod shared;\n",
+            ),
+            (
+                "crates/other/src/m.rs",
+                "pub fn q() {}\n#[path = \"sub.rs\"]\npub mod sub;\n",
+            ),
+            ("crates/other/src/elsewhere.rs", ""),
+            ("crates/other/src/sub.rs", ""),
+            (
+                "crates/app/src/y.rs",
+                "pub mod z;\npub mod other { pub fn a() {} }\npub fn f() {}\n",
+            ),
+            ("crates/app/src/y/z.rs", "pub fn q() {}\n"),
+        ] {
+            write(dir.path(), file, text);
+        }
+        said(&dir, &["check", "crates"]).0 == 0
+    };
+    (checked("m! { @ ", " }"), checked("", ""))
+}
+
+/// What a macro's body binds or declares is never taken for something else.
+#[test]
+fn legal_code_is_not_refused_by_a_name_that_is_in_doubt() {
+    let own = over_app("imports: { message: m, allow: [std, \"crates/app/**\"] }");
+    for text in [
+        "§{ use crate::y::other; mod k { use super::*; pub fn f() { other::a() } } §}",
+        "§{ struct other; impl other { fn a() {} } mod k { use super::*; fn f() { other::a() } } §}",
+        "§{ mod q { pub mod other { pub fn a() {} } } mod k { use super::q::*; fn f() { other::a() } } §}",
+        "§{ fn g(x: &mut u8) -> &mut impl Copy { type other = u8; *x = other::MAX; x } §}",
+        "§{ fn g() -> &'static impl Copy { type other = u8; other::MAX; &0u8 } §}",
+        "§{ trait X = Copy; fn g() { type other = u8; other::MAX; } §}",
+    ] {
+        assert_eq!(passes(&own, text), (true, true), "{text}");
+    }
+    let of_other = "tree: { crates/app/src/x.rs: { imports: { message: m, allow: [\"crates/other/**\", \"crates/app/src/y.rs\"] } } }\n";
+    for text in [
+        "use other::m as z; §{ fn a() { use crate::y::*; } fn b() { z::q(); } §}",
+        "use other::m as z; §{ fn c() { { use crate::y::*; } z::q(); } §}",
+    ] {
+        assert_eq!(passes(of_other, text), (true, true), "{text}");
+    }
+}
+
+/// An import that only a macro says does not fail a run by a module that is not followed.
+#[test]
+fn a_path_through_a_use_that_resolves_is_not_unresolved() {
+    let all = over_app("imports: { message: m, allow: [std, \"crates/**\"] }");
+    for text in [
+        "use other as o; fn f() { §{ o::shared::x(); §} }",
+        "use other::m; fn f() { §{ m::sub::x(); §} }",
+    ] {
+        assert_eq!(passes(&all, text), (true, false), "{text}");
+    }
+}
+
+/// The crate's own name is read whatever a parameter beside it is called, and however deep it stands. A bound name
+/// that something beside the path has too is a limit.
+#[test]
+fn a_name_in_an_item_beside_hides_no_crate() {
+    let own = over_app("imports: { message: m, allow: [std, \"crates/app/**\"] }");
+    let deep = format!(
+        "§{{ {} other::a(); {} §}}",
+        "{ use std::fs; ".repeat(70),
+        "}".repeat(70)
+    );
+    for text in [
+        "§{ fn a<other>() {} fn b() { other::a(); } §}".to_owned(),
+        format!("fn f() {{ {deep} }}"),
+    ] {
+        assert_eq!(passes(&own, &text), (false, false), "{text}");
+    }
+    let deny = over_app(
+        "imports: { unrestricted: true, deny: [{ id: d, message: m, match: \"crates/other/**\", symbols: [q] }] }",
+    );
+    for (text, macros) in [
+        ("use other::m; §{ fn b() { m::q(); } §}", false),
+        ("use other::m; §{ fn a<m>() {} fn b() { m::q(); } §}", true),
+        (
+            "use other::m; §{ fn a() { use crate::y as m; m::f(); } fn b() { m::q(); } §}",
+            true,
+        ),
+        (
+            "use other::m as z; §{ fn a() { use crate::y::*; } fn b() { z::q(); } §}",
+            true,
+        ),
+    ] {
+        assert_eq!(passes(&deny, text), (macros, false), "{text}");
+    }
+}

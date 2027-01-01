@@ -77,9 +77,37 @@ pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
         .collect()
 }
 
+/// How deep a predicate may nest: the parser calls itself for each level, and no one writes so many.
+const MAX_NESTING: usize = 64;
+
+/// Whether tokens nest no deeper than the parser can be trusted with.
+fn may_be_parsed(tokens: &TokenStream) -> bool {
+    let mut open = vec![(tokens.clone(), 0)];
+    while let Some((tokens, depth)) = open.pop() {
+        if depth > MAX_NESTING {
+            return false;
+        }
+        for token in tokens {
+            if let TokenTree::Group(group) = token {
+                open.push((group.stream(), depth + 1));
+            }
+        }
+    }
+    true
+}
+
+/// What a `cfg` asks, where the tokens say it.
+fn predicate_of(tokens: &TokenStream) -> Option<Predicate> {
+    if may_be_parsed(tokens) {
+        syn::parse2(tokens.clone()).ok()
+    } else {
+        None
+    }
+}
+
 /// Whether what a `cfg_attr` asks holds nowhere, by a `false` written in it: such a one applies nothing.
 pub(crate) fn never_holds(predicate: &TokenStream) -> bool {
-    syn::parse2(predicate.clone()).is_ok_and(|one| is_always(&one, false))
+    predicate_of(predicate).is_some_and(|one| is_always(&one, false))
 }
 
 /// Whether a predicate is `value` whatever the configuration, by the literals in it. An `any()` and an
@@ -111,15 +139,15 @@ fn is_always(predicate: &Predicate, value: bool) -> bool {
 
 /// Whether what a `cfg_attr` asks holds only when `test` does.
 pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
-    match syn::parse2(predicate.clone()) {
-        Ok(Predicate::Meta(meta)) => test_only(&meta),
-        Ok(Predicate::Literal(_)) | Err(_) => false,
+    match predicate_of(predicate) {
+        Some(Predicate::Meta(meta)) => test_only(&meta),
+        Some(Predicate::Literal(_)) | None => false,
     }
 }
 
 /// Whether a predicate holds wherever `test` does not, as `not(test)` does.
 pub(crate) fn holds_without_test(predicate: &TokenStream) -> bool {
-    let Ok(Predicate::Meta(meta)) = syn::parse2(predicate.clone()) else {
+    let Some(Predicate::Meta(meta)) = predicate_of(predicate) else {
         return false;
     };
     match meta.as_ref() {

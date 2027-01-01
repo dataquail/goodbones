@@ -536,7 +536,8 @@ fn a_matches_that_is_another_macro_stays_a_limit() {
         "fn f() { matches!(x, | other::A, \"why\"); }",
     ] {
         let facts = read(text);
-        assert!(facts.bindings.is_empty(), "{text}");
+        // What starts at a crate is read all the same, as in any macro (#372).
+        assert_eq!(pulled(&facts), ["other A"], "{text}");
         let mut limits = facts.limits.iter();
         assert!(
             limits.any(|one| one.reason.contains("does not parse as")),

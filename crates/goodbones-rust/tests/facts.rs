@@ -844,7 +844,7 @@ fn a_package_that_no_import_can_name_is_misnamed() {
 }
 
 #[test]
-fn a_macro_in_test_code_that_is_not_read_is_the_limit_it_is_elsewhere() {
+fn a_macro_in_test_code_that_is_not_read_is_a_limit_as_elsewhere() {
     let body = "fn k() { tokio::select! { x = secret() => {}, } include!(\"q.rs\"); }\nmacro_rules! m { () => { secret() } }\n";
     let elsewhere = reasons(&read(body));
     let in_test = reasons(&read(&format!("#[cfg(test)]\nmod tests {{\n{body}}}\n")));
@@ -857,9 +857,17 @@ fn a_macro_in_test_code_that_is_not_read_is_the_limit_it_is_elsewhere() {
             "`macro_rules! m` is a pattern: what its arms name is not read",
         ]
     );
-    for one in &elsewhere {
-        let is_of_a_path = one.contains("names nothing in scope");
-        assert!(is_of_a_path || in_test.contains(one), "{one}");
+    // Elsewhere they are the same two, but that some paths are read.
+    for start in [
+        "the body of `select!` does not",
+        "`macro_rules! m` is a pattern: ",
+    ] {
+        for limits in [&elsewhere, &in_test] {
+            assert_eq!(
+                limits.iter().filter(|one| one.starts_with(start)).count(),
+                1
+            );
+        }
     }
 }
 

@@ -1,7 +1,8 @@
 //! Reads one Rust file's facts over the workspace index (ADR 3, "The fact model"): every leaf of
-//! every `use` tree and every path of two or more segments in an expression, a type, a pattern,
-//! an attribute or a parseable macro body, each classified by its first segment in the scopes
-//! enclosing it and split where the index says its module ends; the export sites, member sites
+//! every `use` tree and every path of two or more segments in an expression, a type, a pattern, an
+//! attribute or a parseable macro body, and those that start at a crate in any other, each
+//! classified by its first segment in the scopes enclosing it and split where the index says its
+//! module ends; the export sites, member sites
 //! and calls; and, as limits, what the pack cannot see.
 //!
 //! Whatever `#[cfg(test)]` is written on (an item, a statement, an expression, a field, a match
@@ -11,6 +12,7 @@
 //! `#[cfg(test)] mod x;` is the exception: the declaration is still an edge, and the file's own
 //! items are read, with the package's dev-dependencies in its extern prelude.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::rc::Rc;
@@ -37,6 +39,7 @@ use crate::modules::workspace::domain::names::{NameKind, Viewer};
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModTree, Place, TargetKind, WorkspaceIndex,
 };
+use crate::paths::{Found, Paths, is_quote};
 use crate::scope::{Reach, Scope, UseBinding, scope_of, use_leaves};
 use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
@@ -224,6 +227,10 @@ fn path_of_type(of: &Type) -> Option<&Path> {
 /// How deep alias expansion may go before a name is taken to be unattributable.
 const MAX_EXPANSION: usize = 16;
 
+/// How many different globs one module of a macro's body may have. Each path looks behind them all, so
+/// with more, one that starts at the name of a crate is not read.
+const MAX_GLOBS: usize = 32;
+
 /// The context a file is read in: where the index places it.
 struct Context<'i> {
     index: &'i WorkspaceIndex,
@@ -270,6 +277,8 @@ struct Reader<'c, 'i> {
     /// What is visited is a pattern that is read as an expression: a path in it is no value.
     in_pattern: bool,
     literals: Literals,
+    /// Which modules of the crate hold one with a file of its own, by their nodes, as far as was asked.
+    files_below: RefCell<HashMap<usize, bool>>,
     out: ReadFacts,
 }
 
@@ -279,6 +288,25 @@ const UNREAD_ATTRIBUTE: &str =
 const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expression, so where the next one begins is a guess";
 const VERBATIM: &str =
     "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
+
+/// What a macro's arguments record that are no expressions. In test code no path is read.
+fn unread_body(name: &str, in_test: bool) -> String {
+    if in_test {
+        format!(
+            "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
+        )
+    } else if is_quote(name) {
+        format!(
+            "the body of `{name}!` is code for where it is expanded, so the paths in it are not read"
+        )
+    } else if name == "stringify" {
+        format!("the body of `{name}!` becomes a string, so the paths in it are not read")
+    } else {
+        format!(
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+        )
+    }
+}
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
@@ -1226,6 +1254,150 @@ impl Reader<'_, '_> {
         self.record(classes, &segments, None, false, position);
     }
 
+    /// The paths among the tokens of a macro that start at a crate this file can name. What cannot be told
+    /// for sure is none, and stays under the limit of the body.
+    fn read_tokens(&mut self, paths: &Paths) {
+        if self.in_test {
+            return;
+        }
+        let mut globs: HashMap<usize, Vec<UseBinding>> = HashMap::new();
+        for one in &paths.found {
+            if one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
+                let glob = UseBinding {
+                    path: one.path.clone(),
+                    reach: Reach::Everywhere,
+                    gated: true,
+                    absolute: one.absolute,
+                };
+                let held = globs.entry(one.module).or_default();
+                if held.len() <= MAX_GLOBS && !held.contains(&glob) {
+                    held.push(glob);
+                }
+            }
+        }
+        let mut scopes: HashMap<usize, Open> = HashMap::new();
+        for one in &paths.found {
+            let Some(first) = one.path.first() else {
+                continue;
+            };
+            let starts_here = matches!(first.as_str(), "crate" | "self" | "super");
+            let globs = globs.get(&one.module).map_or(&[][..], Vec::as_slice);
+            let is_hidden =
+                !one.absolute && (paths.bound.contains(first) || globs.len() > MAX_GLOBS);
+            if !starts_here && (is_hidden || self.cx.prelude(first).is_empty()) {
+                continue;
+            }
+            let scope = scopes.entry(one.module).or_insert_with(|| Open {
+                names: Rc::new(Scope {
+                    globs: globs.to_vec(),
+                    ..Scope::default()
+                }),
+                module: self
+                    .module_within(paths.modules.get(one.module).map_or(&[][..], Vec::as_slice)),
+            });
+            self.scopes.push(scope.clone());
+            self.read_found(one);
+            self.scopes.pop();
+        }
+    }
+
+    /// The path of the module that a macro's tokens open inside others, from the present scope.
+    fn module_within(&self, names: &[String]) -> Option<Vec<String>> {
+        if names.is_empty() {
+            return None;
+        }
+        let at = self.current();
+        let mut path = self.module_at(at);
+        if self.scopes.get(at).is_some_and(|one| one.module.is_none()) {
+            path.push(block_segment(at));
+        }
+        path.extend(names.iter().cloned());
+        Some(path)
+    }
+
+    fn read_found(&mut self, one: &Found) {
+        let here = self.current();
+        let (bound, glob) = one
+            .leaf
+            .as_ref()
+            .map_or((None, false), |leaf| (leaf.bound.as_deref(), leaf.glob));
+        let excluded: Vec<(usize, String)> = bound
+            .iter()
+            .map(|name| (here, (*name).to_owned()))
+            .collect();
+        let globs = match &one.leaf {
+            None => Globs::First,
+            Some(leaf) if leaf.glob => Globs::Off,
+            Some(_) => Globs::Last,
+        };
+        let mut classes = match one.path.as_slice() {
+            [name] if one.is_declared => vec![self.declared(name)],
+            path => self.classify(path, one.absolute, here, &excluded, globs),
+        };
+        // It comes beside the edge into the crate, which ordinary code has too.
+        classes.retain(|class| !matches!(class, Class::Doubt { .. }));
+        let classes = self.followed(classes, &mut Trail::default());
+        let is_sure = classes.iter().all(|class| match class {
+            Class::Internal => true,
+            Class::Edge(of) => match self.split(of) {
+                Some(Split::Missing(_)) => false,
+                // What is not written out may be in the file of a module below.
+                Some(Split::At { rest, .. }) if one.open && rest.is_empty() => {
+                    of.krate != CrateRef::Own || !self.has_files_below(of)
+                }
+                Some(Split::At { .. } | Split::Inside) | None => true,
+            },
+            Class::Doubt { .. } | Class::Limit(_) => false,
+        });
+        if is_sure {
+            self.record(classes, &one.path, bound, glob, one.position);
+        }
+    }
+
+    /// The crate that `extern crate` finds by a name, whatever another one renames to it.
+    fn declared(&self, name: &str) -> Class {
+        let cx = self.cx;
+        let declared = cx.index.declared_crate(cx.krate, cx.kind, cx.test(), name);
+        declared.map_or_else(
+            || {
+                Class::Limit(format!(
+                    "`extern crate {name}` names no crate this target depends on"
+                ))
+            },
+            |krate| {
+                Class::Edge(Absolute {
+                    krate,
+                    path: Vec::new(),
+                })
+            },
+        )
+    }
+
+    /// Whether a module of this path, of this crate, declares one that is not in its own file.
+    fn has_files_below(&self, of: &Absolute) -> bool {
+        let Some(tree) = self.tree_of(&of.krate) else {
+            return false;
+        };
+        let start = tree.walk(&of.path).0;
+        if let Some(known) = self.files_below.borrow().get(&start) {
+            return *known;
+        }
+        let mut open = vec![start];
+        let mut found = false;
+        while let Some(at) = open.pop()
+            && !found
+        {
+            let below = tree.node(at).into_iter();
+            for id in below.flat_map(|one| one.children.values().flatten()) {
+                let node = tree.node(*id);
+                found |= node.is_some_and(|one| one.kind != ModKind::Inline);
+                open.push(*id);
+            }
+        }
+        self.files_below.borrow_mut().insert(start, found);
+        found
+    }
+
     /// Limits for the attributes whose expansion is a procedural macro's output. An unknown
     /// attribute beside a derive the compiler does not expand is taken to be that derive's
     /// helper, already covered by the derive's own limit.
@@ -1745,20 +1917,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             .rename
             .as_ref()
             .map_or_else(|| name.clone(), |(_, rename)| name_of(rename));
-        // The crate declared by that name, whatever another `extern crate` renames to it.
-        let declared =
-            self.cx
-                .index
-                .declared_crate(self.cx.krate, self.cx.kind, self.cx.test(), &name);
-        let class = match declared {
-            Some(krate) => Class::Edge(Absolute {
-                krate,
-                path: Vec::new(),
-            }),
-            None => Class::Limit(format!(
-                "`extern crate {name}` names no crate this target depends on"
-            )),
-        };
+        let class = self.declared(&name);
         self.record(
             vec![class],
             std::slice::from_ref(&name),
@@ -1798,17 +1957,22 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.visit_attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
-            for body in expansions(&item.mac.tokens) {
-                self.written_tokens(&body);
+            let bodies = expansions(&item.mac.tokens);
+            for body in &bodies {
+                self.written_tokens(&body.body);
             }
+            self.read_tokens(&Paths::of_expansions(&bodies, &self.lines));
             self.predicates(cfgs::in_rules(&item.mac.tokens));
             self.string_tokens(&item.mac.tokens);
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
+            let name = name_of(name);
+            let read = if self.in_test {
+                "what its arms name is not read"
+            } else {
+                "of the paths in its arms only those that start with `$crate` are read, each as far as it is written out. A `#[cfg(test)]` in them before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+            };
             self.limit(
-                format!(
-                    "`macro_rules! {}` is a pattern: what its arms name is not read",
-                    name_of(name)
-                ),
+                format!("`macro_rules! {name}` is a pattern: {read}"),
                 position,
             );
             return;
@@ -2311,15 +2475,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 let mut modules = Modules::default();
                 modules.selected(&mac.tokens, false);
                 self.modules(modules);
+                self.read_tokens(&Paths::of_select(&mac.tokens, &self.lines));
             } else {
                 self.written_tokens(&mac.tokens);
+                if !is_quote(&name) && name != "stringify" {
+                    self.read_tokens(&Paths::of_call(&mac.tokens, &self.lines));
+                }
             }
-            self.limit(
-                format!(
-                    "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
-                ),
-                position,
-            );
+            self.limit(unread_body(&name, self.in_test), position);
         }
         self.in_macro = around;
     }
@@ -2515,6 +2678,7 @@ pub fn read_file_facts_use_case(
         in_macro: false,
         in_pattern: false,
         literals,
+        files_below: RefCell::default(),
         out,
         lines,
     };

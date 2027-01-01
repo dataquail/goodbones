@@ -8,14 +8,15 @@ use serde_json::Value;
 use crate::browse_tests::run_in;
 use crate::tests::write;
 
-const RESOLVE: &str = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: error }\n";
-const OPEN: &str = "tree: { crates/: { layout: open } }\n";
-const WITHOUT: &str = "use std::fmt;\n";
+pub(crate) const RESOLVE: &str =
+    "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: error }\n";
+pub(crate) const OPEN: &str = "tree: { crates/: { layout: open } }\n";
+pub(crate) const WITHOUT: &str = "use std::fmt;\n";
 const WITH: &str = "#[other::a]\nuse std::fmt;\n";
-const APP: &str = "crates/app/src/x.rs";
+pub(crate) const APP: &str = "crates/app/src/x.rs";
 
 /// Two crates, `app` over `other`, with `x` as the text of the module that has the attribute.
-fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
+pub(crate) fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let package = |name: &str, more: &str| {
         format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{more}")
@@ -42,13 +43,13 @@ fn repository(manifest: &str, x: &str) -> tempfile::TempDir {
     dir
 }
 
-fn said(dir: &tempfile::TempDir, argv: &[&str]) -> (u8, String) {
+pub(crate) fn said(dir: &tempfile::TempDir, argv: &[&str]) -> (u8, String) {
     let said = run_in(dir.path(), argv, &Collation::root(), None);
     (said.code, said.stdout + &said.stderr)
 }
 
 /// The rules that report the file with the attribute.
-fn reported(manifest: &str, x: &str) -> Vec<String> {
+pub(crate) fn reported(manifest: &str, x: &str) -> Vec<String> {
     let dir = repository(manifest, x);
     let argv = ["check", "crates", "--json"];
     let out = run_in(dir.path(), &argv, &Collation::root(), None);
@@ -60,7 +61,7 @@ fn reported(manifest: &str, x: &str) -> Vec<String> {
         .collect()
 }
 
-fn over_app(body: &str) -> String {
+pub(crate) fn over_app(body: &str) -> String {
     format!("tree: {{ crates/app/src/: {{ layout: open, {body} }} }}\n")
 }
 
@@ -253,12 +254,10 @@ fn a_campaign_counts_it_as_an_import() {
 /// Under a `not` the import takes the holdout away, and the ledger still has it.
 #[test]
 fn a_campaign_may_lose_a_holdout_by_it() {
-    let edges = "edges: { serde: { external: serde } }";
-    let manifest = format!(
-        "{OPEN}campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"crates/app/**\"]\n    perimeter: {{ glob: \"crates/*/\" }}\n\
-         \x20   objectives:\n      o:\n        intent: i\n        holdout: file\n\
-         \x20       match: {{ all: [{{ path: {{ file: \"x\\\\.rs$\" }} }}, {{ not: {{ imports: {{ resolves: {{ external: serde }} }} }} }}] }}\n\
-         \x20       probes: {{ fires: [{{ path: crates/app/src/x.rs, source: \"\" }}], ignores: [{{ path: crates/app/src/x.rs, source: \"use serde::a;\", {edges} }}] }}\n"
+    let manifest = campaign(
+        &format!("{{ not: {USES_SERDE} }}"),
+        &format!("{{ path: {APP}, source: \"\" }}"),
+        &format!("{{ path: {APP}, source: \"use serde::a;\", {EDGES} }}"),
     );
     let dir = repository(&manifest, WITHOUT);
     let (code, text) = said(&dir, &["objectives", "clear", "crates"]);
@@ -271,6 +270,51 @@ fn a_campaign_may_lose_a_holdout_by_it() {
     assert!(text.contains("stale ledger entries"), "{text}");
     assert_eq!(said(&dir, &["objectives", "clear", "crates"]).0, 0);
     assert_eq!(said(&dir, &["check", "crates"]).0, 0);
+}
+
+pub(crate) const EDGES: &str = "edges: { serde: { external: serde } }";
+pub(crate) const USES_SERDE: &str = "{ imports: { resolves: { external: serde } } }";
+
+/// A campaign over `x.rs` whose objective asks `detects` of it.
+pub(crate) fn campaign(detects: &str, fires: &str, ignores: &str) -> String {
+    format!(
+        "{OPEN}campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"crates/app/**\"]\n    perimeter: {{ glob: \"crates/*/\" }}\n\
+         \x20   objectives:\n      o:\n        intent: i\n        holdout: file\n\
+         \x20       match: {{ all: [{{ path: {{ file: \"x\\\\.rs$\" }} }}, {detects}] }}\n\
+         \x20       probes: {{ fires: [{fires}], ignores: [{ignores}] }}\n"
+    )
+}
+
+/// `source` was no import of `serde` on 0.5.0. A manifest that says so of a probe is refused, and one
+/// that has the probe on the other side loads.
+pub(crate) fn a_probe_changes_sides(source: &str) {
+    let probe = |source: &str| format!("{{ path: {APP}, source: {source:?}, {EDGES} }}");
+    let (one, with, without) = (
+        probe(source),
+        probe("use serde::a;"),
+        probe("use std::fmt;"),
+    );
+    let not = format!("{{ not: {USES_SERDE} }}");
+    for (detects, fires, ignores, refused) in [
+        (USES_SERDE, &with, &one, Some("ignores probe")),
+        (USES_SERDE, &one, &without, None),
+        (&not, &one, &with, Some("fires probe")),
+        (&not, &without, &one, None),
+    ] {
+        let dir = repository(&campaign(detects, fires, ignores), WITHOUT);
+        let (code, text) = said(&dir, &["campaigns", "status", "crates"]);
+        assert_eq!(code != 0, refused.is_some(), "{detects} {source}\n{text}");
+        if let Some(list) = refused {
+            assert!(text.contains("do not report their own probe"), "{text}");
+            assert!(text.contains(list), "{text}");
+        }
+    }
+}
+
+/// A campaign's probe is read by the pack at each load.
+#[test]
+fn a_probe_of_a_campaign_that_holds_one_changes_sides() {
+    a_probe_changes_sides("#[serde::a] use std::fmt;");
 }
 
 /// A plant that brings a file and the attribute that imports it.

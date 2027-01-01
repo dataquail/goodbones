@@ -1,0 +1,74 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { stringify as toYaml } from "yaml";
+
+import { type CheckJson, cli } from "../cli.js";
+import { rust } from "../profile.js";
+import { createRepo } from "../repo.js";
+
+// A path in the arguments of a macro that are no expressions is an import, and so is a `$crate` path (#372).
+
+const LIB = "src/lib.rs";
+const IN_A_BODY = "m! { x => other::a }\n";
+
+describe("a path in the body of a macro", () => {
+  const repo = createRepo({
+    profile: rust,
+    files: {
+      "Cargo.toml":
+        '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nother = "1"\n',
+      [LIB]: "",
+    },
+    manifest: {
+      resolve: { scopes: [rust.scope] },
+      tree: {
+        "src/": { layout: "open", imports: { message: "The standard library.", allow: ["std"] } },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  const cases: ReadonlyArray<readonly [string, string, number]> = [
+    ["of a crate", IN_A_BODY, 1],
+    ["in a use", "m! { use other::{a, b}; }\n", 1],
+    ["in a repeat expression", "fn f() { vec![other::a(); 3]; }\n", 1],
+    ["in expressions, as before", "fn f() { vec![other::a()]; }\n", 1],
+    ["of $crate", "macro_rules! m { () => { $crate::x::a } }\npub mod x {}\n", 0],
+    ["of what is allowed", "m! { x => std::fmt }\n", 0],
+    ["of a name that is no crate", "m! { x => a::other }\n", 0],
+    ["in a macro_rules!", "macro_rules! m { () => { other::a } }\n", 0],
+    ["in a quote!", "fn f() { quote! { use other::a; } }\n", 0],
+    ["under cfg(test)", "m! { #[cfg(test)] use other::a; }\n", 0],
+  ];
+
+  it.each(cases)("is judged: %s", (_, source, count) => {
+    repo.write(LIB, source);
+    const { code, stdout } = cli(repo, ["check", "src", "--json"]);
+    repo.write(LIB, "");
+    const names = (JSON.parse(stdout) as CheckJson).violations.map((one) => one.ruleName);
+    expect(names).toEqual(Array.from({ length: count }, () => "src/imports"));
+    expect(code).toBe(count);
+  });
+
+  it("is held by expectations", () => {
+    const plants = cases.map(([name, text, count]) => ({
+      name,
+      plant: [{ write: LIB, text }],
+      [count === 0 ? "allowed" : "refused"]: ["src/imports"],
+    }));
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
+    const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
+    expect(code, stdout + stderr).toBe(0);
+  });
+
+  it("is in facts, and its rule in explain", () => {
+    repo.write(LIB, IN_A_BODY);
+    expect(JSON.parse(cli(repo, ["facts", LIB, "--json"]).stdout)).toMatchObject({
+      edges: [{ specifier: "other" }],
+      limits: [{ reason: expect.stringContaining("its calls are not") as string }],
+    });
+    expect(cli(repo, ["explain", LIB, "src"]).stdout).toContain("src/imports");
+    repo.write(LIB, "");
+  });
+});

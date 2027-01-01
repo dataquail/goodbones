@@ -17,7 +17,8 @@
 #   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
 #     `requires` does not see them (#224);
 #   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
-#   - a path written in a `macro_rules!` body. The pack lists it as a limit:
+#   - a path written in a `macro_rules!`, unless it starts with `$crate`; and in the arguments of a macro that are
+#     no expressions, one through a name that a `use` binds (#414). The pack lists each as a limit:
 #     `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
@@ -101,6 +102,7 @@ exports:
       - "@cli/families_tests.rs"
       - "@cli/listed_in_tests.rs"
       - "@cli/literal_tests.rs"
+      - "@cli/macro_path_tests.rs"
       - "@cli/value_tests.rs"
       - "@cli/planted_tests.rs"
       - "@cli/required_text_tests.rs"

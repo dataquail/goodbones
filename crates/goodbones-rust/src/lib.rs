@@ -18,10 +18,12 @@
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
 mod cfgs;
+mod extent;
 mod items;
 mod kernel;
 mod literals;
 pub mod modules;
+mod paths;
 pub mod scope;
 mod syntax;
 mod words;

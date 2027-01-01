@@ -69,6 +69,11 @@ Its `architecture.test.yaml` plants what each rule refuses, and what is near it 
   `tokio`. So is each path that a `derive` lists or a `cfg_attr` applies. The attributes of the compiler and of
   tools, as `#[allow(…)]` and `#[rustfmt::skip]`, are none, and neither is a bare name such as `#[instrument]`, whose
   `use` is one.
+- **A path in a macro's arguments that are no expressions,** as those of a `tokio::select!`, where it starts
+  with `crate`, `self`, `super` or the name of a crate: `m! { x => std::fs::read(y) }` is an import of `std`.
+  A `use` in them is read too, and what is under `#[cfg(test)]` there is not. In a `macro_rules!` only a path
+  that starts with `$crate` is an import, since any other is one of the file that calls the macro. A path that is
+  written out in part, as `other::a::$x` or `other::{a, b}`, is an import of that part.
 - **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
   cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
   that in mind.
@@ -203,9 +208,14 @@ a rule with `tests: true`.
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
 rule judges it:
 
-- the output of a procedural macro, the paths in the body of a `macro_rules!`, and those in macro
-  arguments that are not expressions separated by commas, such as `vec![A::b; 3]`. The pattern and the guard of a
-  `matches!` are read. The calls and the functions passed in such arguments are not seen either
+- the output of a procedural macro, and the paths in a `macro_rules!` that do not start with `$crate`, or
+  [do not say which file they lead to](#paths-in-the-arguments-of-a-macro);
+- the tokens of a `quote!`, a `quote_spanned!`, a `parse_quote!` or a `parse_quote_spanned!`, which are code for where they are
+  expanded, and those of a `stringify!`. Tokens that parse as expressions are read as code of the file all the same
+  ([#415](https://github.com/dataquail/goodbones/issues/415));
+- the other paths in macro arguments that are not expressions separated by commas, such as `vec![A::b; 3]`, and
+  [what a path there can be mistaken for](#paths-in-the-arguments-of-a-macro). The pattern and the guard of a
+  `matches!` are read whole. The calls and the functions passed in such arguments are not seen either
   ([#407](https://github.com/dataquail/goodbones/issues/407));
 - the calls and the functions passed in the arguments of an attribute, as in `#[arg(value_parser = Option::unwrap)]`.
   `facts` lists no limit for these;
@@ -226,6 +236,38 @@ The path of an attribute is not read as one into the crate `other`, and no limit
 - the name that its own item declares, as in `#[other::wipe] mod other {}`. Such code compiles only where the macro
   deletes or renames the item;
 - a generic parameter in scope, as in `fn f<other>() { #[other::a] use std::fmt; }`.
+
+### Paths in the arguments of a macro
+
+Where the arguments are no expressions, only the macro knows what they mean, so a path is read by how it starts.
+These are not read:
+
+- **a path through a name that a `use` of the file binds.** After `use std::time;`, a `time::SystemTime` there is no
+  import, so a `deny` or an `exports` rule with `symbols: ["time::SystemTime"]` misses it. The `use` itself is judged
+  ([#414](https://github.com/dataquail/goodbones/issues/414));
+- a path that starts at a name the arguments bind themselves, by a `use`, a `mod` or another item, though a crate has
+  that name too. `use other::other;` leaves the crate its name;
+- a path that starts at the name of a crate, where a glob beside it may bring in the same name, or where there are more
+  than 32 different globs beside it;
+- a path into this crate whose end is not written out, as `crate::$x`, `$crate::$x()` or `crate::y::$x`, where the
+  module it stops at has modules in files of their own: `$x` may be one of them. `$crate::y::{$x, S}` is an import of
+  `S`;
+- a `mod x;`, which in ordinary code is an import of its file. So an `orphans` rule reports a file that only a `cfg_if!`
+  declares ([#418](https://github.com/dataquail/goodbones/issues/418));
+- a `::other::a` right after a word that is no keyword of Rust, as in `word ::other::a`, which reads as `word::other::a`;
+- a path right after a `#` or a single `.`, as in `#other::a`, and what is in more than 64 `mod`s of the arguments, each
+  in the other.
+
+These are read, and may be no import:
+
+- a path that starts at a generic parameter with the name of a dependency;
+- `x::y` in a syntax of the macro's own, where `x` is the name of a dependency;
+- the tokens of a macro that quotes code under another name than those above.
+
+A `#[cfg(test)]` in the arguments, or in a `macro_rules!`, is on what it would be on in Rust. Where what follows it is no
+Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt it goes on: a path after it may not be read
+though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`
+([#419](https://github.com/dataquail/goodbones/issues/419)).
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

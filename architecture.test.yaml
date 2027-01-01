@@ -299,6 +299,26 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "macro_rules! m { () => { crate::modules::policy::a } }\n"
     allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that quotes a path of the policy, which is code for where it is expanded
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn planted() { quote!(crate::modules::policy::a()); }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that calls the same path beside a quote
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn planted() { quote!(1); crate::modules::policy::a(); }\n"
+    refused: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that quotes a `println!`
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn planted() { quote!(println!(\"x\")); }\n"
+    allowed: [no-talking]
+  - name: a lint allowed in what is quoted
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn planted() { quote!(#[allow(x)] { 1 }); }\n"
+    refused: [expect-never-allow]
   - name: a use-case file with a second use-case
     plant:
       - append: crates/goodbones-cli/src/use_cases/check.rs

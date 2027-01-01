@@ -19,13 +19,18 @@ use crate::words::{
     Expansion, asks_test, attribute, definition, is_dollar, opens_under_test, selected_arms,
 };
 
-/// Macros whose tokens are code of whoever expands what they make.
-const QUOTES: [&str; 4] = [
+/// Macros whose tokens are code of whoever expands what they make, or text. They go by the last segment of the
+/// path they are called by.
+const QUOTES: [&str; 5] = [
     "quote",
     "quote_spanned",
     "parse_quote",
     "parse_quote_spanned",
+    STRINGIFY,
 ];
+
+/// The one of [`QUOTES`] whose tokens become text.
+pub(crate) const STRINGIFY: &str = "stringify";
 
 pub(crate) fn is_quote(name: &str) -> bool {
     QUOTES.contains(&name)
@@ -612,7 +617,7 @@ impl Paths {
         };
         let is_of_std =
             path.len() == 1 || matches!(path, [one, ..] if one == "std" || one == "core");
-        if is_quote(name) || name == "stringify" {
+        if is_quote(name) {
             level.at += 2;
         } else if name == "cfg_select" && is_of_std {
             self.select(&arguments.stream(), &level.place);

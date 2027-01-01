@@ -111,7 +111,8 @@ To refuse a part of a crate and not all of it, name it below its target:
   `pub use a::*` is a `namespace` one. There is no `default`, and a rule that names it is refused.
 - **Members** are a struct's named fields, a trait's items and an `impl` block's items. Enum variants
   are not members.
-- **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`.
+- **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`. Those in the arguments of a
+  macro are read where these are expressions, but not [in a `quote!`](#what-a-macro-quotes).
 
 ### Functions that are passed
 
@@ -210,9 +211,7 @@ rule judges it:
 
 - the output of a procedural macro, and the paths in a `macro_rules!` that do not start with `$crate`, or
   [do not say which file they lead to](#paths-in-the-arguments-of-a-macro);
-- the tokens of a `quote!`, a `quote_spanned!`, a `parse_quote!` or a `parse_quote_spanned!`, which are code for where they are
-  expanded, and those of a `stringify!`. Tokens that parse as expressions are read as code of the file all the same
-  ([#415](https://github.com/dataquail/goodbones/issues/415));
+- the paths and the calls [in a `quote!`](#what-a-macro-quotes) and its like, and in a `stringify!`;
 - the other paths in macro arguments that are not expressions separated by commas, such as `vec![A::b; 3]`, and
   [what a path there can be mistaken for](#paths-in-the-arguments-of-a-macro). The pattern and the guard of a
   `matches!` are read whole. The calls and the functions passed in such arguments are not seen either
@@ -242,6 +241,19 @@ too, as in `#[other::wipe] mod other {}`. It can be missed, or read as one into 
 - where its own item or a generic parameter has the name, and there is a glob `use` in scope, which may bring it in, or an
   `extern crate … as other;` in the crate root, or `other` is an optional dependency;
 - where it is on what is in an item of the name, as in `#[other::rename] trait other { #[other::a] fn f(); }`.
+
+### What a macro quotes
+
+The tokens of a `quote!`, a `quote_spanned!`, a `parse_quote!` or a `parse_quote_spanned!` are code for where they are
+expanded, and those of a `stringify!` become a string. So no import, no call, no function that is passed and no
+member is read in them: `quote!(other::a().unwrap())` is one call, of `quote!`.
+
+- **The words in them are read:** `unsafe`, attributes, the predicates of a `cfg`, `mod`s and strings. So a rule against
+  `unsafe` also holds for what a procedural macro emits. A `#[cfg(test)]` there is on a `mod`, and on nothing else.
+- **The macro goes by the last segment of its path,** as `syn::parse_quote!`. One of your own by such a name is not
+  read either. One under another name, as after `use quote::quote as q;`, is read as any macro.
+- **The span before the `=>`** of a `quote_spanned!` or a `parse_quote_spanned!` is code of the file, and its paths and
+  calls are not read either ([#433](https://github.com/dataquail/goodbones/issues/433)).
 
 ### Paths in the arguments of a macro
 

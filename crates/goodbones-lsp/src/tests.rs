@@ -1478,6 +1478,37 @@ fn a_value_and_a_call_of_one_name_are_each_shown_where_they_are_written() {
     });
 }
 
+/// A call in a `quote!` is of where it is expanded, and the `unsafe` there is shown.
+#[test]
+fn a_quote_is_silent_but_for_its_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    imports: { message: No., allow: [std] }\n    members:\n\
+         \x20     - { id: no-unsafe, message: No., subject: keywords, match: unsafe }\n\
+         \x20     - { id: no-unwrap, message: No., subject: calls, match: unwrap }\n",
+    );
+    let manifest = "[package]\nname = \"a\"\n[dependencies]\nother = \"1\"\n";
+    write(&root, "Cargo.toml", manifest);
+    let text = "fn f() {\n    quote!(other::a().unwrap(), unsafe { 1 });\n    x.unwrap();\n}\n";
+    write(&root, "src/a.rs", text);
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/a.rs");
+        let mut starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [(1, 32), (2, 6)]);
+    });
+}
+
 /// At the path of the attribute, and not at the `use` beneath it, which is legal.
 #[test]
 fn the_path_of_an_attribute_on_a_use_is_shown_where_it_is_written() {

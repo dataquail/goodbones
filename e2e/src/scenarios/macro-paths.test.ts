@@ -38,6 +38,8 @@ describe("a path in the body of a macro", () => {
     ["of a name that is no crate", "m! { x => a::other }\n", 0],
     ["in a macro_rules!", "macro_rules! m { () => { other::a } }\n", 0],
     ["in a quote!", "fn f() { quote! { use other::a; } }\n", 0],
+    ["in a quote! that parses as expressions", "fn f() { quote!(other::a()); }\n", 0],
+    ["beside a quote!", "fn f() { vec![quote!(1), other::a()]; }\n", 1],
     ["under cfg(test)", "m! { #[cfg(test)] use other::a; }\n", 0],
   ];
 
@@ -70,5 +72,48 @@ describe("a path in the body of a macro", () => {
     });
     expect(cli(repo, ["explain", LIB, "src"]).stdout).toContain("src/imports");
     repo.write(LIB, "");
+  });
+});
+
+// What is quoted is code for where it is expanded, whether or not it parses as expressions (#415).
+describe("a call in a quote!", () => {
+  const repo = createRepo({
+    profile: rust,
+    files: { "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\n', [LIB]: "" },
+    manifest: {
+      resolve: { scopes: [rust.scope] },
+      tree: {
+        "src/": {
+          layout: "open",
+          members: [
+            { id: "no-unwrap", message: "No.", subject: "calls", match: "unwrap" },
+            { id: "no-unsafe", message: "No.", subject: "keywords", match: "unsafe" },
+          ],
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  it("is not judged, and its unsafe is", () => {
+    const plants = (
+      [
+        ["fn f() { quote!(x.unwrap()); }\n", "allowed", "no-unwrap"],
+        ["fn f() { stringify!(x.unwrap()); }\n", "allowed", "no-unwrap"],
+        ["fn f() { quote!(1); x.unwrap(); }\n", "refused", "no-unwrap"],
+        ["fn f() { quote!(unsafe { x.unwrap() }); }\n", "refused", "no-unsafe"],
+        ["fn f() { quote!(unsafe { x.unwrap() };); }\n", "refused", "no-unsafe"],
+      ] as const
+    ).map(([text, verdict, rule]) => ({
+      name: text,
+      plant: [{ write: LIB, text }],
+      [verdict]: [rule],
+    }));
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
+
+    const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
+    expect(code, stdout + stderr).toBe(0);
   });
 });

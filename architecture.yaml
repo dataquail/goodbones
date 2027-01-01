@@ -105,6 +105,7 @@ exports:
       - "@cli/macro_path_tests.rs"
       - "@cli/value_tests.rs"
       - "@cli/planted_tests.rs"
+      - "@cli/quoted_tests.rs"
       - "@cli/required_text_tests.rs"
       - "@cli/schema_tests.rs"
       - "@cli/use_leaf_tests.rs"

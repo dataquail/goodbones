@@ -932,7 +932,10 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   tokens are one type, `A<B, C>::D`, since that is what a field may be of.
 - **A body is read as the same code would be.** A test holds the reader of tokens to the parser's, over items,
   statements and lists with and without a `#[cfg(test)]`.
-- **The calls in such a body stay unread** (#407), and so the sites of `members` are the same.
+- **The calls in such a body stay unread** (#407), and `memberSites` is the same. So are the `sites` that `members`
+  judges, but for two rare shapes that 0.5.0 misread. An attribute in the pattern of a `macro_rules! $name` inside
+  another macro is no site of `attributes`. A `mod x;` in an arm of a `cfg_select!` without braces is no site of
+  `modules` where the arm asks for a test. A finding there stops, and its baseline entry is stale.
 - **The reader does not recurse,** and what it does grows with the number of tokens, however deep they nest and
   however many globs there are. The parser before it does recurse: a file nested 20,000 deep overflows the stack of
   the bin there, as on 0.5.0, and one nested 8,000 deep is read.

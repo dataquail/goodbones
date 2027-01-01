@@ -369,20 +369,20 @@ not read:
   in the `select!` above, `vec![f(), x.g()]` would give `g` and not `f`;
 - a function that is passed, as `Option::unwrap`;
 - a name that is not written out, as `$x.$f()`;
-- a variant in the second argument of a `matches!`, as the `Key` of `matches!(x, a::Key(k))`. Outside of such arguments it is a
-  call, since it reads as an expression there;
-- a call in the first of two cells of a table, as in `| a::f(1) | 2`, which reads as a closure. With a third `|` in the row it is
-  read.
+- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. Where the arguments
+  are expressions it is a call. The guard, and what follows a `=>`, are read;
+- a call in the cell of a table, between two `|`s where a value may begin, as in `| a::f(1) | 2`. It may be taken for the
+  parameters of a closure, and is then missed.
 
 These are read as calls, and may be none:
 
 - `a::B(x)` before a `=>` outside the braces of a `match`, which may be a pattern;
 - a pattern that has a `$x` in it, or is longer than 256 tokens;
 - a word before a `!` that is an operator of the macro: `requires !(a)` is a call of `requires!`;
-- the parameter of a closure that begins an element and has a `|` between two values in its body, as `|a::B(x)| x | y`;
+- a pattern among the parameters of a closure that begins an element and could be cells of a table, as `|a::B(x)| x | y`;
 - `a::B(x)` as a pattern or a type in a syntax of the macro's own. Known for patterns are those after `let` and `for`, the
-  parameters of a closure and of a `fn`, the arms of a `match`, the second argument of a `matches!`, and one that begins an arm or a statement before a `=` or an
-  `if`.
+  parameters of a closure and of a `fn`, the arms of a `match`, the pattern of a `matches!`, and one that begins an arm or a statement
+  before a `=` or an `if`.
 
 What a `#[cfg(test)]` is on counts as test code, as far as [for a path](#paths-in-the-arguments-of-a-macro). One on the last
 parameter of a closure takes the body of the closure with it, so neither the calls nor the paths of `b.c()` in

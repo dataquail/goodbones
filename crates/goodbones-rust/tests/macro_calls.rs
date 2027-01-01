@@ -226,7 +226,7 @@ fn what_may_be_a_pattern_or_a_type_is_a_call() {
     assert_eq!(within(&long), ["::B"]);
 }
 
-/// Its second argument is one, up to the guard, whatever it holds.
+/// Its second argument is one, up to an `if`, a `=>` or a `,`, whatever it holds.
 #[test]
 fn what_a_matches_takes_is_a_pattern() {
     check(&[
@@ -254,9 +254,50 @@ fn what_a_matches_takes_is_a_pattern() {
     ]);
     let long = format!("matches!(x, {} a::C(x))", "a::B(x) | ".repeat(300));
     assert_eq!(within(&long), ["matches!"]);
+    // What the `=>` of an assertion leads to is none.
+    check(&[
+        (
+            "assert_matches!(r, Ok(v) => a::f(v))",
+            &["assert_matches!", "::f"],
+        ),
+        (
+            "assert_matches!(r, a::B(v) => { a::f(v); v.g(|a::C(z)| a::h(z)) })",
+            &["assert_matches!", "::f", ".g", "::h"],
+        ),
+        (
+            "assert_matches!(r, a::B(v) if v.c() => a::f(v))",
+            &["assert_matches!", ".c", "::f"],
+        ),
+    ]);
+    for (body, expected) in [
+        ("Ok(v) => a::f(v)", &["assert_matches!", "::f"][..]),
+        (
+            "a::B(v) => { a::f(v).unwrap() }",
+            &["assert_matches!", "::f", ".unwrap"],
+        ),
+        (
+            "a::B(v) if v.c() => a::f(v)",
+            &["assert_matches!", ".c", "::f"],
+        ),
+    ] {
+        let facts = read(&format!("fn f() {{ assert_matches!(r, {body}); }}"));
+        assert_eq!(calls(&facts), expected, "{body}");
+    }
     // Outside of any macro too, where its arguments are no expressions.
     let facts = read("fn f() { assert_matches!(x.c(), Some(a::B(ref y)) if y.d()); }");
     assert_eq!(calls(&facts), ["assert_matches!", ".c", ".d"]);
+}
+
+/// The parser is given no more than 256 tokens to tell a closure from the cells of a table.
+#[test]
+fn a_closure_with_a_long_body_is_one() {
+    for count in [1, 60, 82, 83, 84, 85, 86, 90, 500] {
+        let chain = ".c(1)".repeat(count);
+        for end in ["", ", 1", "; 1"] {
+            let found = within(&format!("x(|a::B(y)| y{chain}{end})"));
+            assert_eq!(found, vec![".c"; count], "{count} {end}");
+        }
+    }
 }
 
 #[test]

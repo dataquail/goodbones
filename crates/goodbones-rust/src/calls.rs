@@ -383,8 +383,13 @@ fn parameters(input: ParseStream<'_>) -> syn::Result<()> {
 }
 
 /// Whether the body of a closure begins here and ends the element. One with a `|` between two values is as well the
-/// next cells of a table.
+/// next cells of a table. One that is too long for the parser is taken for a body.
 fn is_body(tokens: &[TokenTree]) -> bool {
+    let ends = |rest: &[TokenTree]| is_punct(rest.first(), ',') || is_punct(rest.first(), ';');
+    let near = tokens.get(..MAX_PATTERN).unwrap_or(tokens);
+    if before(near, ends) >= MAX_PATTERN {
+        return true;
+    }
     let body = |input: ParseStream<'_>| {
         if input.parse::<Option<Token![->]>>()?.is_some() {
             input.parse::<Type>()?;
@@ -405,22 +410,29 @@ fn is_body(tokens: &[TokenTree]) -> bool {
         Ok(())
     };
     up_to(tokens, body).is_some_and(|length| {
-        let after = tokens.get(length);
-        after.is_none() || is_punct(after, ',') || is_punct(after, ';')
+        let after = tokens.get(length..).unwrap_or_default();
+        after.is_empty() || ends(after)
     })
 }
 
-/// How many tokens the pattern of a `matches!` is: up to its guard, or to the message of an assertion.
-fn pattern_of_matches(tokens: &[TokenTree]) -> usize {
+/// How many tokens stand before the first that `ends` takes, and that is in no `<…>`.
+fn before(tokens: &[TokenTree], ends: impl Fn(&[TokenTree]) -> bool) -> usize {
     let mut at = 0;
-    while let Some(token) = tokens.get(at) {
-        if is_punct(Some(token), ',') || is_word(Some(token), "if") {
-            break;
-        }
-        let arguments = is_punct(Some(token), '<').then(|| tokens.get(at..).and_then(generics));
+    while let Some(rest) = tokens
+        .get(at..)
+        .filter(|rest| !rest.is_empty() && !ends(rest))
+    {
+        let arguments = is_punct(rest.first(), '<').then(|| generics(rest));
         at += arguments.flatten().unwrap_or(1);
     }
     at
+}
+
+/// How many tokens the pattern of a `matches!` is: up to its guard, to the arm of an assertion, or to its message.
+fn pattern_of_matches(tokens: &[TokenTree]) -> usize {
+    before(tokens, |rest| {
+        is_punct(rest.first(), ',') || is_word(rest.first(), "if") || starts_with(rest, '=', '>')
+    })
 }
 
 /// A `:` and no `::`.

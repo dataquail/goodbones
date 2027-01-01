@@ -1227,11 +1227,11 @@ also with a turbofish. Where the whole body parses as expressions nothing change
   one of a `fn`; the second argument of a `matches!`; and the start of an element before a single `=` or an `if`, as in `Some(Message::Text(t)) = ws.next() => …`, or
   in the braces of a `match` also before a `=>`. The parser has to take all of it for a pattern, in 256 tokens at most,
   but in a `matches!`.
-- **The second argument of a `matches!`,** an `assert_matches!` or a `debug_assert_matches!` is a pattern up to its `if`, whatever
-  it holds. So `matches!(x, a::B(y))` gives no `B` there, where ordinary code, which reads that as an expression, gives a call `B`.
-- **A closure at the start of an element may be a row of a table,** as in `| a::B(1) | 2 |`. It is a closure only where the parser
-  takes what follows its second `|` for a body up to the end of the element, with no `|` between two values. So `|a::B(x)| x | y`
-  gives a call there. The row `| a::B(1) | 2`, which has no third `|`, is read as a closure, and its `B` is not seen.
+- **The second argument of a `matches!`,** an `assert_matches!` or a `debug_assert_matches!` is a pattern, whatever it holds,
+  up to the first `if`, `=>` or `,` after it. What follows that is read: the guard, the arm of an `assert_matches!`, and its message. So `matches!(x, a::B(y))` gives no `B` there, where ordinary code, which reads that as an expression, gives a call `B`.
+- **The cells of a table can read as a closure,** as in `| a::B(1) | 2 |`. What stands between two `|`s where a value may begin may be
+  taken for the parameters of a closure, and its calls are then missed. The other way, a pattern among the parameters of a
+  closure that begins an element, and that reads as cells too, as `|a::B(x)| x | y`, may be taken for a call.
 - **A type is no call where it surely is one:** an `Fn`, an `FnMut`, an `FnOnce` or an `AsyncFn…` after an `ops::`, or before a `->`.
 - **In doubt it is a call,** since a call that is passed over in silence is what #407 is about. `a::B(x) => …` outside a `match` is
   the key of a table as often as an arm, and is read as a call. So is a pattern with a `$x` in it, and a longer one.

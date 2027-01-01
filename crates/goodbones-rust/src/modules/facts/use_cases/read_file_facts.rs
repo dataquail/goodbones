@@ -24,6 +24,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
+use crate::calls::MATCHES;
 use crate::cfgs::{self, Named};
 use crate::declared::{Declared, declared_by};
 use crate::groups::{GroupId, Groups, MAX_USES};
@@ -2889,14 +2890,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             return;
         }
         let around = std::mem::replace(&mut self.in_macro, true);
+        let has_pattern = is_of_std && MATCHES.contains(&name.as_str());
         if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
             // `matches!(x, a::B)` parses as two expressions, and the second is a pattern. What an assertion
             // has after it is its message.
-            let has_pattern = is_of_std
-                && matches!(
-                    name.as_str(),
-                    "matches" | "assert_matches" | "debug_assert_matches"
-                );
             for (at, expr) in exprs.iter().enumerate() {
                 if has_pattern && at == 1 {
                     self.within_pattern(|me| me.visit_expr(expr));
@@ -2922,7 +2919,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.read_tokens(&Paths::of_select(&mac.tokens, &self.lines));
             } else {
                 self.written_tokens(&mac.tokens);
-                self.read_tokens(&Paths::of_call(&mac.tokens, &self.lines));
+                let of = if has_pattern {
+                    Paths::of_matches
+                } else {
+                    Paths::of_call
+                };
+                self.read_tokens(&of(&mac.tokens, &self.lines));
             }
             self.limit(unread_body(&name, self.in_test), position);
         }

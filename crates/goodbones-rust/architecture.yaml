@@ -133,6 +133,7 @@ children:
                   message: "The reader names the workspace's domain, to tell a crate from a module."
                   allow:
                     - "@core/kernel/**"
+                    - "@rust/calls.rs"
                     - "@rust/cfgs.rs"
                     - "@rust/declared.rs"
                     - "@rust/groups.rs"

@@ -164,6 +164,20 @@ fn what_is_surely_a_pattern_or_a_type_is_no_call() {
         "x => |a::B(x)| x",
         "fn g(a::B(x): a::B, mut b: T, a::C(y): a::C<D, E>) {}",
         "fn g<T: A<B>>(&self, #[c] a::B(x): a::B) -> T {}",
+        // A closure after what ends no operand.
+        "y(&mut |a::B(x)| x)",
+        "x = |y| |a::B(x)| x",
+        "x = || |a::B(x)| x",
+        "x = |a::B(x)| |a::C(y)| x",
+        "x = for<'a> |a::B(x): &'a T| -> u8 { x }",
+        "y(#[c] |a::B(x)| x)",
+        "; |a::B(x)| x, |a::C(x)| -> u8 { x | 1 }; |a::D(x)| |y| x == y || z",
+        "; |a::B(x)| if let C | D = x { 1 } else { 2 }",
+        "x = |a::B(x)| x | y",
+        // A `..=` is no assignment.
+        "if let 1..=5 | a::B(x) = y {}",
+        "if let z @ 1..=5 | a::B(x) = y {}",
+        "; ..=5 | a::B(x) = y => z",
         "F: a::ops::Fn(u8), G: std::ops::AsyncFnMut()",
         "x: Box<dyn a::FnMut(u8, T) -> u8>",
     ] {
@@ -193,6 +207,17 @@ fn what_may_be_a_pattern_or_a_type_is_a_call() {
         ("S { b: a::B(x) }", &["::B"]),
         ("let b = a::B(x);", &["::B"]),
         ("let a::B(m!(c::D(x))) = y;", &["m!", "::D"]),
+        // The cells of a table.
+        ("; | a::B(1) | 2 |", &["::B"]),
+        ("; | a::B(1) | a::C(2) |", &["::B", "::C"]),
+        ("; | a::B(1) | 2 | 3", &["::B"]),
+        ("; | 1 | | a::B(2) | 3 |", &["::B"]),
+        ("; |a::B(x)| x | y", &["::B"]),
+        // With no third `|` it is a closure.
+        ("; | a::B(1) | 2", &[]),
+        ("x | a::B(1) |", &["::B"]),
+        // A `!` may be an operator of the macro.
+        ("requires !(a)", &["requires!"]),
         // A type only by what is around it, and a variant of that name.
         ("F: a::Fn(u8), a::Fn(x)", &["::Fn", "::Fn"]),
         ("a::f(x) -> y", &["::f"]),
@@ -201,9 +226,48 @@ fn what_may_be_a_pattern_or_a_type_is_a_call() {
     assert_eq!(within(&long), ["::B"]);
 }
 
+/// Its second argument is one, up to the guard, whatever it holds.
+#[test]
+fn what_a_matches_takes_is_a_pattern() {
+    check(&[
+        ("matches!(x, a::B(y))", &["matches!"]),
+        ("matches!(x.c(), Some(a::B(ref y)))", &["matches!", ".c"]),
+        ("matches!(x, a::B(y @ 1..))", &["matches!"]),
+        ("matches!(x, | a::B(_) | a::C::<D, E>(_),)", &["matches!"]),
+        ("matches!(x, a::B($y))", &["matches!"]),
+        (
+            "matches!(c::d::<E, F>(x), a::B(y) if a::f(y))",
+            &["matches!", "::d", "::f"],
+        ),
+        (
+            "matches!(x, a::B(y) if z.any(|a::C(c)| a::D(c) == y))",
+            &["matches!", ".any", "::D"],
+        ),
+        ("std::matches!(x, a::B(y))", &["matches!"]),
+        (
+            "assert_matches!(x, a::B(ref y), \"{}\", a::f(z))",
+            &["assert_matches!", "::f"],
+        ),
+        // Another one of that name, and none.
+        ("c::matches!(x, a::B(y))", &["matches!", "::B"]),
+        ("c::matches(x, a::B(y))", &["::matches", "::B"]),
+    ]);
+    let long = format!("matches!(x, {} a::C(x))", "a::B(x) | ".repeat(300));
+    assert_eq!(within(&long), ["matches!"]);
+    // Outside of any macro too, where its arguments are no expressions.
+    let facts = read("fn f() { assert_matches!(x.c(), Some(a::B(ref y)) if y.d()); }");
+    assert_eq!(calls(&facts), ["assert_matches!", ".c", ".d"]);
+}
+
 #[test]
 fn what_is_under_test_is_a_call_in_test_code() {
     check(&[
+        // What is around it says that it is a parameter.
+        ("|#[cfg(test)] a::B(x): T| y", &[]),
+        (
+            "match x { _ => 1, #[cfg(test)] a::B(x) if y => a::C(x) }",
+            &["t ::C"],
+        ),
         ("#[cfg(test)] x.a(); x.b()", &[".b", "t .a"]),
         (
             "#[cfg(all(test, unix))] fn g() { x.a() } x.b()",
@@ -280,7 +344,7 @@ impl<T: Fn(u8) -> u8> S<T> {
 }
 #[cfg(test)]
 mod tests {
-    fn t() { super::S::f().unwrap(); assert!(matches!(x, a::B(y))); }
+    fn t() { super::S::f().unwrap(); assert!(matches!(x, Some(a::B(ref y)))); }
 }
 "#;
     let kinds = |found: Vec<String>| {

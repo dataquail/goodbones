@@ -5,9 +5,11 @@
 use goodbones_core::kernel::facts::SiteKind;
 use proc_macro2::{Delimiter, Ident, TokenTree};
 use syn::parse::ParseStream;
-use syn::{Expr, Pat, Token, Type};
+use syn::{BinOp, Block, Expr, Pat, Token, Type};
 
-use crate::extent::{generics, is_operand, is_punct, is_word, pattern, starts_with, up_to};
+use crate::extent::{
+    generics, is_one_of, is_operand, is_punct, is_word, pattern, starts_with, up_to, value,
+};
 use crate::words::attribute;
 
 /// A call among tokens.
@@ -28,6 +30,8 @@ pub(crate) enum Role {
     Arms,
     /// The parameters of a function.
     Parameters,
+    /// The arguments of a `matches!`.
+    Matches,
     Pattern,
 }
 
@@ -43,6 +47,9 @@ const FUNCTIONS: [&str; 6] = [
     "AsyncFnMut",
     "AsyncFnOnce",
 ];
+
+/// The macros whose second argument is a pattern.
+pub(crate) const MATCHES: [&str; 3] = ["matches", "assert_matches", "debug_assert_matches"];
 
 /// The kind of the call whose name is the token at this place, where it is one.
 pub(crate) fn kind_of_call(tokens: &[TokenTree], roles: &[Role], at: usize) -> Option<SiteKind> {
@@ -103,24 +110,30 @@ pub(crate) fn roles(tokens: &[TokenTree], within: Role) -> Vec<Role> {
             tokens.len()
         ],
         known: 0,
+        due: None,
     };
     if within == Role::Pattern {
         out.code_in_a_pattern();
         return out.all;
     }
+    let second = (within == Role::Matches).then(|| value(tokens));
     let mut at = 0;
     let mut starts = true;
     while let Some(token) = tokens.get(at) {
         let rest = tokens.get(at + 1..).unwrap_or_default();
         if let Some((_, _, beyond)) = attribute(token, rest) {
             at = tokens.len() - beyond.len();
+            out.due = Some((at, false));
             continue;
+        }
+        if second == Some(at) {
+            out.mark(at, pattern_of_matches(out.from(at)));
         }
         if at >= out.known {
             if starts {
                 out.element(at);
             }
-            out.opens(at, token);
+            out.opens(at, token, starts);
         }
         starts = match token {
             TokenTree::Punct(one) => matches!(one.as_char(), ',' | ';'),
@@ -139,6 +152,9 @@ struct Roles<'t> {
     all: Vec<Role>,
     /// Up to where the tokens are of a pattern that was read.
     known: usize,
+    /// Where an operand is due though the token before does not say so, and whether that is after the parameters of
+    /// what may be no closure.
+    due: Option<(usize, bool)>,
 }
 
 impl Roles<'_> {
@@ -156,6 +172,11 @@ impl Roles<'_> {
             let rest = self.from(next);
             if starts_with(rest, ':', ':') {
                 next += 2;
+                continue;
+            }
+            // A `..=` assigns nothing.
+            if starts_with(rest, '.', '.') && starts_with(self.from(next + 1), '.', '=') {
+                next += 3;
                 continue;
             }
             if ends(rest) {
@@ -203,18 +224,22 @@ impl Roles<'_> {
             Role::Arms => self.pattern(at, |rest| {
                 starts_with(rest, '=', '>') || is_word(rest.first(), "if")
             }),
-            Role::Code | Role::Pattern => {
+            Role::Code | Role::Matches | Role::Pattern => {
                 self.pattern(at, |rest| is_equals(rest) || is_word(rest.first(), "if"));
             }
         }
     }
 
     /// What a keyword or a `|` opens.
-    fn opens(&mut self, at: usize, token: &TokenTree) {
+    fn opens(&mut self, at: usize, token: &TokenTree, starts: bool) {
         match token {
             TokenTree::Ident(word) if word == "let" => self.pattern(at + 1, |rest| {
                 is_equals(rest) || is_colon(rest) || is_punct(rest.first(), ';')
             }),
+            TokenTree::Ident(word) if word == "for" && is_punct(self.tokens.get(at + 1), '<') => {
+                let bound = generics(self.from(at + 1));
+                self.due = bound.map(|length| (at + 1 + length, false));
+            }
             TokenTree::Ident(word) if word == "for" => {
                 self.pattern(at + 1, |rest| is_word(rest.first(), "in"));
             }
@@ -239,14 +264,38 @@ impl Roles<'_> {
                 let before = self.tokens.get(..at).unwrap_or_default();
                 let is_after_an_arrow = matches!(before, [.., one, two]
                     if starts_with(&[one.clone(), two.clone()], '=', '>'));
-                if is_operand(before.last()) || is_after_an_arrow {
-                    self.closure(at);
+                let due = self.due.filter(|(due, _)| *due == at);
+                if is_operand(before.last())
+                    || is_word(before.last(), "mut")
+                    || is_after_an_arrow
+                    || due.is_some()
+                {
+                    self.closure(at, starts || due.is_some_and(|(_, in_doubt)| in_doubt));
                 }
             }
+            TokenTree::Ident(word) if is_one_of(word, &MATCHES) => self.matches(at),
             TokenTree::Ident(_)
             | TokenTree::Punct(_)
             | TokenTree::Group(_)
             | TokenTree::Literal(_) => {}
+        }
+    }
+
+    /// That of `std`, as the same outside a macro is told.
+    fn matches(&mut self, at: usize) {
+        let before = self.tokens.get(..at).unwrap_or_default();
+        let is_of_std = match before {
+            [.., of, one, two] if starts_with(&[one.clone(), two.clone()], ':', ':') => {
+                is_word(Some(of), "std") || is_word(Some(of), "core")
+            }
+            _ => true,
+        };
+        if is_of_std
+            && is_punct(self.tokens.get(at + 1), '!')
+            && let Some(TokenTree::Group(_)) = self.tokens.get(at + 2)
+            && let Some(role) = self.all.get_mut(at + 2)
+        {
+            *role = Role::Matches;
         }
     }
 
@@ -264,16 +313,24 @@ impl Roles<'_> {
         }
     }
 
-    /// The patterns between the `|`s of a closure. A type there may hold code.
-    fn closure(&mut self, at: usize) {
+    /// The patterns between the `|`s of a closure. A type there may hold code. In doubt the `|`s may part the cells of
+    /// a table, and what follows has to be a body.
+    fn closure(&mut self, at: usize, in_doubt: bool) {
         let is_bar = |rest: &[TokenTree]| is_punct(rest.first(), '|');
         if !self.has_a_group(at + 1, is_bar) {
+            let mut near = self.from(at + 1).iter().take(MAX_PATTERN);
+            let end = near.position(|one| is_punct(Some(one), '|') || is_punct(Some(one), ';'));
+            self.due = end.map(|length| (at + length + 2, in_doubt));
             return;
         }
         let Some(length) = pattern(self.from(at), parameters, |_| true) else {
             return;
         };
         let end = at + length;
+        if in_doubt && !is_body(self.from(end)) {
+            return;
+        }
+        self.due = Some((end, in_doubt));
         let mut next = at + 1;
         while next < end {
             if let [hash, after @ ..] = self.from(next)
@@ -323,6 +380,47 @@ fn parameters(input: ParseStream<'_>) -> syn::Result<()> {
         }
     }
     input.parse::<Token![|]>().map(|_| ())
+}
+
+/// Whether the body of a closure begins here and ends the element. One with a `|` between two values is as well the
+/// next cells of a table.
+fn is_body(tokens: &[TokenTree]) -> bool {
+    let body = |input: ParseStream<'_>| {
+        if input.parse::<Option<Token![->]>>()?.is_some() {
+            input.parse::<Type>()?;
+            return input.parse::<Block>().map(|_| ());
+        }
+        let whole = input.parse::<Expr>()?;
+        let mut open = vec![&whole];
+        while let Some(one) = open.pop() {
+            if let Expr::Closure(one) = one {
+                open.push(&one.body);
+            } else if let Expr::Binary(one) = one {
+                if matches!(one.op, BinOp::BitOr(_)) {
+                    return Err(input.error("cells"));
+                }
+                open.extend([&*one.left, &*one.right]);
+            }
+        }
+        Ok(())
+    };
+    up_to(tokens, body).is_some_and(|length| {
+        let after = tokens.get(length);
+        after.is_none() || is_punct(after, ',') || is_punct(after, ';')
+    })
+}
+
+/// How many tokens the pattern of a `matches!` is: up to its guard, or to the message of an assertion.
+fn pattern_of_matches(tokens: &[TokenTree]) -> usize {
+    let mut at = 0;
+    while let Some(token) = tokens.get(at) {
+        if is_punct(Some(token), ',') || is_word(Some(token), "if") {
+            break;
+        }
+        let arguments = is_punct(Some(token), '<').then(|| tokens.get(at..).and_then(generics));
+        at += arguments.flatten().unwrap_or(1);
+    }
+    at
 }
 
 /// A `:` and no `::`.

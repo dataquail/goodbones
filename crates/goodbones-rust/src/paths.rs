@@ -104,6 +104,8 @@ pub(crate) struct Paths {
 struct Tokens {
     trees: Vec<TokenTree>,
     place: Place,
+    /// What each stands in, where that is known.
+    roles: Option<Vec<Role>>,
 }
 
 /// Where the tokens of a level stand.
@@ -308,6 +310,17 @@ impl Paths {
         out.read(lines)
     }
 
+    /// Those in the arguments of a `matches!`.
+    pub(crate) fn of_matches(tokens: &TokenStream, lines: &LineTable) -> Self {
+        let mut out = Self::new();
+        let place = Place {
+            role: Role::Matches,
+            ..Place::default()
+        };
+        out.push(tokens, &place);
+        out.read(lines)
+    }
+
     /// Those in the arms of a `cfg_select!`.
     pub(crate) fn of_select(arms: &TokenStream, lines: &LineTable) -> Self {
         let mut out = Self::new();
@@ -328,6 +341,7 @@ impl Paths {
         self.open.push(Tokens {
             trees: tokens.clone().into_iter().collect(),
             place: place.clone(),
+            roles: None,
         });
     }
 
@@ -344,12 +358,13 @@ impl Paths {
         let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
         for (tokens, test) in selected_arms(&arms, false) {
             if test && !self.in_test {
-                self.under_test(tokens, place, Role::Code);
+                self.under_test(tokens, place, Role::Code, None);
             } else {
                 let place = self.within(place, Role::Code);
                 self.open.push(Tokens {
                     trees: tokens,
                     place,
+                    roles: None,
                 });
             }
         }
@@ -357,7 +372,13 @@ impl Paths {
 
     /// What is under test, for another reader: what it binds is bound for no path. In the arm of a macro no call is
     /// read.
-    fn under_test(&mut self, trees: Vec<TokenTree>, place: &Place, role: Role) {
+    fn under_test(
+        &mut self,
+        trees: Vec<TokenTree>,
+        place: &Place,
+        role: Role,
+        roles: Option<Vec<Role>>,
+    ) {
         if !place.expansion {
             self.tests.push(Tokens {
                 trees,
@@ -365,6 +386,7 @@ impl Paths {
                     role,
                     ..Place::default()
                 },
+                roles,
             });
         }
     }
@@ -407,7 +429,8 @@ impl Paths {
                 roles: if one.place.expansion {
                     Vec::new()
                 } else {
-                    roles(&one.trees, one.place.role)
+                    one.roles
+                        .unwrap_or_else(|| roles(&one.trees, one.place.role))
                 },
                 place: one.place,
                 otherwise_test: false,
@@ -469,7 +492,7 @@ impl Paths {
                 let role = level.role(level.at);
                 if is_brace && level.otherwise_test && !self.in_test {
                     let held = group.stream().into_iter().collect();
-                    self.under_test(held, &level.place, role);
+                    self.under_test(held, &level.place, role, None);
                 } else {
                     let place = self.within(&level.place, role);
                     self.push(&group.stream(), &place);
@@ -541,7 +564,10 @@ impl Paths {
     /// Goes on at `end`, past what is under test.
     fn rest_under_test(&mut self, level: &mut Level<'_>, end: usize) {
         let held = level.tokens.get(level.at..end).unwrap_or_default();
-        self.under_test(held.to_vec(), &level.place, level.place.role);
+        // They are known by what is around it, as the `|` before a parameter.
+        let roles = level.roles.get(level.at..end).unwrap_or_default();
+        let (held, roles) = (held.to_vec(), roles.to_vec());
+        self.under_test(held, &level.place, level.place.role, Some(roles));
         level.at = end;
         level.called = end;
     }
@@ -578,6 +604,7 @@ impl Paths {
             self.open.push(Tokens {
                 trees: tokens,
                 place: level.place.clone(),
+                roles: None,
             });
         }
     }
@@ -822,7 +849,7 @@ impl Paths {
             return;
         }
         if opens_under_test(&tokens) && !self.in_test {
-            self.under_test(tokens, &level.place, Role::Code);
+            self.under_test(tokens, &level.place, Role::Code, None);
             return;
         }
         within.push(name.to_owned());
@@ -834,6 +861,7 @@ impl Paths {
                 role: Role::Code,
                 ..level.place.clone()
             },
+            roles: None,
         });
     }
 

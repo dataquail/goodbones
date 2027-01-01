@@ -1,8 +1,8 @@
 # 7. What a file says, and the rules over it
 
 Status: accepted, 2026-12-26. Decides [#347](https://github.com/dataquail/goodbones/issues/347) for
-epic [#346](https://github.com/dataquail/goodbones/issues/346), whose later sub-issues build what is written here and do not reopen it. Brought up to what they built, 2026-12-27. Amends the fact model, the capability check and the regular
-expressions of [ADR 3](0003-a-rust-engine.md), what [ADR 5](0005-javascript-and-declaration-files.md)
+epic [#346](https://github.com/dataquail/goodbones/issues/346), whose later sub-issues build what is written here and do not reopen it. Brought up to what they built, 2026-12-27. Amends the fact model, the capability check, the regular
+expressions and, for the function `alloc`, the lookup of [ADR 3](0003-a-rust-engine.md), what [ADR 5](0005-javascript-and-declaration-files.md)
 walks, and what [ADR 6](0006-a-file-that-does-not-parse.md) lets `check` fail on.
 
 ## Context
@@ -862,11 +862,12 @@ held, as ADR 6 has it for a file that the scopes leave out.
 
 ### What can fail a repository that passes on 0.5.0
 
-| Change                                                                                                                                                                                                                                                                              | On 0.5.0                                                                       | What to do                                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other`                                                                       | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule, as a campaign whose probe holds one and no longer loads, is below             |
-| #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths        | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, as a campaign whose probe holds one and no longer loads, are below |
-| #409: an entry over `calls` that can never report is refused at load: with a `match` of which no pattern takes a name that a call can have in any language of the manifest, as `a-*`, or with an `in` or a `declares`                                                               | it loaded and reported nothing                                                 | write the name that the call goes by, as `unwrap*` for `Option::unwrap*`; leave `in` and `declares` out                                                                                                     |
+| Change                                                                                                                                                                                                                                                                              | On 0.5.0                                                                                                                                                               | What to do                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other`                                                                       | only the name of the attribute was read, and no rule over imports saw the path                                                                                         | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule, as a campaign whose probe holds one and no longer loads, is below             |
+| #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths                                                                                                | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, as a campaign whose probe holds one and no longer loads, are below |
+| #409: an entry over `calls` that can never report is refused at load: with a `match` of which no pattern takes a name that a call can have in any language of the manifest, as `a-*`, or with an `in` or a `declares`                                                               | it loaded and reported nothing                                                                                                                                         | write the name that the call goes by, as `unwrap*` for `Option::unwrap*`; leave `in` and `declares` out                                                                                                     |
+| #417: the function `alloc` of `std` and `alloc` leaves the crate its name. `use alloc::alloc::{alloc, dealloc};` is `alloc::alloc::dealloc`                                                                                                                                         | the second leaf was read as `alloc::alloc::alloc::dealloc`, so a rule over `symbols` missed it. After `use std::alloc::alloc;`, a path into `alloc` was one into `std` | mend it, or allow `alloc` beside `std`. A finding on the wrong path stops, and its baseline entry is stale                                                                                                  |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -992,6 +993,43 @@ that was found before is lost.
   exception is not new: a pattern without a `*` at its end, as `*!`, is refused for a sector or a root of TypeScript alone.
 - **Some entries load that 0.5.0 refused:** one whose first pattern no call meets and whose second one does, and a name with a
   combining mark.
+
+**Why #417 changes what an existing manifest finds.** A rule with `symbols: ["alloc::dealloc"]` refused
+`use alloc::alloc::dealloc;` and passed `use alloc::alloc::{alloc, dealloc};`, which rustc reads as the same import. The
+path was wrong, and no limit said so. No key asks for the old reading.
+
+[ADR 3](0003-a-rust-engine.md) passes over a name that is known to be a function, a const, a static or a macro, as
+rustc does, since none can start a longer path. Where that is not known, it reads the crate if both readings are of
+one crate. It left `alloc` out of that, which is a crate only after an `extern crate`. So the function `alloc` was
+read as a module. This amends its rule 2: `alloc::alloc::alloc` and `std::alloc::alloc` are known to be functions. They
+are all that `std`, `core` and `alloc` have by the name of one of the three and that is no module. So a path of two
+segments or more that begins with the name is one of the crate: in the same `use`, in another, and in the code.
+
+**`use alloc as a;` beside the function takes the crate too,** so `a::vec::Vec` is `alloc::vec::Vec`. The `use` itself is
+read as one of the function alone.
+
+**A name that is known to be a type or a module stays in the way,** in the same `use` too, since it does in rustc.
+`use alloc::{alloc, dealloc};` compiles in edition 2018 and later, and is `alloc::alloc::dealloc`. To read each leaf
+from the crate would have let it pass.
+
+**The table of modules does not answer more.** What it lacks may be a type, which a path of two segments can go
+through, or a module of a later Rust.
+
+**What it cannot tell** stays as it was, and no limit of `facts` names it:
+
+- a name of unknown kind, as one that a foreign crate has, or another item that a `use` renames to `alloc`. After
+  `use foo::x::alloc;`, `alloc::vec::Vec` is read as one of `foo`. The same `use` is no exception: in
+  `use alloc::{format as alloc, vec};` the second leaf is read as `alloc::format::vec`, since
+  `use {std::cmp::Ordering, Ordering::Less};` compiles and goes through its first leaf
+  ([#431](https://github.com/dataquail/goodbones/issues/431));
+- edition 2015, where every `use` starts at the crate root, so that a module is in no way
+  ([#423](https://github.com/dataquail/goodbones/issues/423)).
+
+**What can fail by it:** a new finding of a rule over imports, of `symbols` above all, and of an allowlist with `std`
+and without `alloc`. A finding that stops leaves a stale entry of a baseline or a ledger. A campaign with an `imports`
+term can gain a holdout or lose one, and is refused at load where a probe of it changes sides, as
+`use std::alloc::alloc; use alloc::vec::Vec;` in `ignores` under a term over `alloc`. An `allowed` or a `refused` can
+fail. `limits` does not move by a crate that the compiler ships, whose allowance is no slack.
 
 ### 13. Where this differs from the xtask
 

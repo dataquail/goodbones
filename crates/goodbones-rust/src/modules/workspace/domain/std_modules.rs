@@ -12,6 +12,13 @@
 //! ```
 //!
 //! A name with a dot in it is a page of rustdoc and no module, and `core::core_arch` is private.
+//! A later version may also have another function, type or macro that is named as one of the three
+//! crates. [`FUNCTIONS`] is all of them in 1.100.1, and this prints them, so make it again too:
+//!
+//! ```sh
+//! tar -tJf rust-docs-*.tar.xz | grep -E '/html/(std|core|alloc)/(.*/)?[a-z]+\.(std|core|alloc)\.html$'
+//! ```
+//!
 //! A name that is not here is one the index cannot follow, as it was before:
 //! where a crate has the name too, the path is a limit, and never passed over.
 
@@ -325,13 +332,25 @@ const MODULES: [&str; 306] = [
     "std::view",
 ];
 
-/// Whether a path below one of the compiler's crates is one of its modules.
-pub fn is_std_module(krate: &str, path: &[String]) -> bool {
-    let written = std::iter::once(krate)
+/// What is named as one of these crates and is no module, so that a path that begins with the
+/// name is one of the crate.
+const FUNCTIONS: [&str; 2] = ["alloc::alloc::alloc", "std::alloc::alloc"];
+
+fn joined(krate: &str, path: &[String]) -> String {
+    std::iter::once(krate)
         .chain(path.iter().map(String::as_str))
         .collect::<Vec<_>>()
-        .join("::");
-    MODULES.binary_search(&written.as_str()).is_ok()
+        .join("::")
+}
+
+/// Whether a path below one of the compiler's crates is one of its modules.
+pub fn is_std_module(krate: &str, path: &[String]) -> bool {
+    MODULES.binary_search(&joined(krate, path).as_str()).is_ok()
+}
+
+/// Whether a path below one of the compiler's crates is a function with the name of such a crate.
+pub fn is_std_function(krate: &str, path: &[String]) -> bool {
+    FUNCTIONS.contains(&joined(krate, path).as_str())
 }
 
 #[cfg(test)]

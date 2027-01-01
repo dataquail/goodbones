@@ -4,11 +4,11 @@
 
 use std::collections::HashSet;
 
-use crate::modules::workspace::domain::std_modules::is_std_module;
+use crate::modules::workspace::domain::std_modules::{is_std_function, is_std_module};
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModNode, ModTree, TargetKind, WorkspaceIndex,
 };
-use crate::scope::{Reach, UseBinding};
+use crate::scope::{Reach, UseBinding, renamed};
 
 /// Which of Rust's namespaces a name is in. Only a name in the type namespace can start a path of
 /// two segments or more. Ordered by what several readings of one name come to: a type by any of
@@ -55,6 +55,8 @@ enum Spot {
     Crate,
     /// A module of a crate the compiler ships.
     Shipped,
+    /// A function of one.
+    Function,
     Unknown,
 }
 
@@ -63,6 +65,17 @@ type Followed = (Module, String);
 
 fn chained(head: &[String], tail: &[String]) -> Vec<String> {
     head.iter().chain(tail).cloned().collect()
+}
+
+/// Where a path leads in a crate that the index does not read: one the compiler ships, by its name,
+/// or a foreign one.
+fn outside(shipped: Option<&str>, path: &[String]) -> Spot {
+    match shipped {
+        _ if path.is_empty() => Spot::Crate,
+        Some(name) if is_std_module(name, path) => Spot::Shipped,
+        Some(name) if is_std_function(name, path) => Spot::Function,
+        Some(_) | None => Spot::Unknown,
+    }
 }
 
 struct Search<'i> {
@@ -122,9 +135,8 @@ impl<'i> Search<'i> {
                     None => vec![Spot::Unknown],
                 }
             }
-            CrateRef::Foreign(_) | CrateRef::Builtin(_) if path.is_empty() => vec![Spot::Crate],
-            CrateRef::Builtin(name) if is_std_module(name, path) => vec![Spot::Shipped],
-            CrateRef::Foreign(_) | CrateRef::Builtin(_) => vec![Spot::Unknown],
+            CrateRef::Foreign(_) => vec![outside(None, path)],
+            CrateRef::Builtin(name) => vec![outside(Some(name), path)],
         }
     }
 
@@ -305,8 +317,20 @@ impl<'i> Search<'i> {
         match found {
             // It binds something, which a macro may have written.
             None | Some(NameKind::Absent) if !self.looped => NameKind::Unknown,
+            Some(NameKind::Value) if self.may_be_shipped(at, binding) => NameKind::Unknown,
             found => found.unwrap_or(NameKind::Absent),
         }
+    }
+
+    /// Whether a `use` of a function by one segment names one of the compiler's crates beside it.
+    fn may_be_shipped(&self, at: Module, binding: &UseBinding) -> bool {
+        self.node(at).is_some_and(|node| {
+            renamed(binding, &[&node.names]).iter().any(|name| {
+                let (krate, target) = (Some(at.krate), Some(at.target));
+                let crates = self.index.extern_prelude(krate, target, node.test, name);
+                crates.iter().any(|one| matches!(one, CrateRef::Builtin(_)))
+            })
+        })
     }
 
     fn viewer(&self, at: Module) -> Viewer {
@@ -328,6 +352,7 @@ impl<'i> Search<'i> {
             Spot::Crate => NameKind::Crate,
             Spot::Module(at) if at.node == 0 && at.krate != viewer.krate => NameKind::Crate,
             Spot::Module(_) | Spot::Shipped => NameKind::Type,
+            Spot::Function => NameKind::Value,
             Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, name) => self.in_module(at, &name, viewer, steps, followed),
         }
@@ -421,7 +446,7 @@ impl<'i> Search<'i> {
     ) -> NameKind {
         match spot {
             Spot::Module(module) => self.in_module(module, name, viewer, steps, followed),
-            Spot::Crate | Spot::Shipped | Spot::Unknown => NameKind::Unknown,
+            Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, of) => {
                 let Some(node) = self.node(at) else {
                     return NameKind::Unknown;
@@ -483,9 +508,25 @@ impl Search<'_> {
             let over = self.locate(at, &glob.path, glob.absolute, 0, &[], false);
             over.into_iter().any(|spot| match spot {
                 Spot::Module(module) => self.binds(module, name, &here, file, seen),
-                Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+                Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => {
+                    false
+                }
             })
         })
+    }
+}
+
+/// The namespace of the name that a path into a crate the compiler ships ends at, which takes no index
+/// to tell.
+pub fn shipped_kind(of: &CrateRef, path: &[String]) -> NameKind {
+    let CrateRef::Builtin(name) = of else {
+        return NameKind::Unknown;
+    };
+    match outside(Some(name), path) {
+        Spot::Crate => NameKind::Crate,
+        Spot::Shipped => NameKind::Type,
+        Spot::Function => NameKind::Value,
+        Spot::Module(_) | Spot::Name(..) | Spot::Unknown => NameKind::Unknown,
     }
 }
 
@@ -502,7 +543,7 @@ impl WorkspaceIndex {
         let over = search.reach(viewer.krate, viewer.target, of, path, 0, &[]);
         over.into_iter().any(|spot| match spot {
             Spot::Module(at) => search.binds(at, name, viewer, file, &mut Vec::new()),
-            Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+            Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => false,
         })
     }
 

@@ -274,6 +274,16 @@ The public modules of `std`, `core` and `alloc` are known by a table made from t
 that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
 `use` itself is judged.
 
+After a `use` that binds the name of a crate, a path that begins with the name can be read wrong, and `facts` lists no
+limit for it:
+
+- after `use foo::x::alloc;`, the path `alloc::vec::Vec` is read as one below what the `use` names, though a function there
+  would leave the crate its name. So it is in one `use`, as `use alloc::{format as alloc, vec};`. After
+  `use alloc::alloc::alloc;` or `use std::alloc::alloc;` it is one of the crate `alloc`, since that function is known
+  ([#431](https://github.com/dataquail/goodbones/issues/431));
+- in edition 2015, `use alloc::{alloc, vec};` is read as in later editions, where the module `alloc` comes before the
+  crate ([#423](https://github.com/dataquail/goodbones/issues/423)).
+
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
 folders gives it. To refuse one, write an
 [`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).

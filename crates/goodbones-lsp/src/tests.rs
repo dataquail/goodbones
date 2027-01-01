@@ -1537,6 +1537,31 @@ fn a_path_in_the_body_of_a_macro_is_shown_where_it_is_written() {
 }
 
 #[test]
+fn a_leaf_beside_the_function_alloc_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree: { src/: { layout: open, imports: { unrestricted: true, deny: [{ id: d, message: No., builtin: [alloc], symbols: [\"alloc::dealloc\"] }] } } }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(&root, "src/lib.rs", "extern crate alloc;\nmod a;\n");
+    let text = "use alloc::alloc::{alloc, dealloc};\nuse alloc::vec::Vec;\n";
+    write(&root, "src/a.rs", text);
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+        let shown = client.at(&root, "src/a.rs");
+        let starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        assert_eq!(starts, [(0, 26)]);
+    });
+}
+
+#[test]
 fn a_denied_name_is_shown_where_it_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);

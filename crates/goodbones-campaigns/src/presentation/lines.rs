@@ -41,6 +41,16 @@ pub fn shell_word(text: &str) -> String {
     }
 }
 
+/// A root as an argument of a command that is printed to be run. One that starts with `--` would be
+/// read as a flag and dropped, and the command would walk other roots.
+pub fn root_word(root: &str) -> String {
+    if root.starts_with("--") {
+        shell_word(&format!("./{root}"))
+    } else {
+        shell_word(root)
+    }
+}
+
 /// What holds a campaign, as every presenter says it: the count, then each file under it.
 pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
     if unparsed.is_empty() {
@@ -56,7 +66,7 @@ pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::shell_word;
+    use super::{root_word, shell_word};
 
     #[test]
     fn a_word_is_quoted_where_a_shell_would_read_into_it() {
@@ -74,6 +84,20 @@ mod tests {
             ("é", "'é'"),
         ] {
             assert_eq!(shell_word(text), word);
+        }
+    }
+
+    #[test]
+    fn a_root_is_never_read_as_a_flag() {
+        for (root, word) in [
+            ("--x", "./--x"),
+            ("--li b", "'./--li b'"),
+            ("./--x", "./--x"),
+            ("-x", "-x"),
+            ("src", "src"),
+            ("li b", "'li b'"),
+        ] {
+            assert_eq!(root_word(root), word);
         }
     }
 }

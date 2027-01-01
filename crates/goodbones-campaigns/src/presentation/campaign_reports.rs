@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use goodbones_core::kernel::value::js_number;
 
-use super::lines::{count, count_s, shell_word};
+use super::lines::{count, count_s, root_word};
 use crate::modules::ledgers::domain::services::campaign_report::{
     BY_HAND, CampaignReport, ReportedEntry, never_cleared, unrecorded_sectors_of,
 };
@@ -92,7 +92,7 @@ fn new_hit_lines(
     out.push(String::new());
     let roots: String = roots
         .iter()
-        .map(|root| format!(" {}", shell_word(root)))
+        .map(|root| format!(" {}", root_word(root)))
         .collect();
     let mut objectives: Vec<&str> = Vec::new();
     for one in &campaign.new {

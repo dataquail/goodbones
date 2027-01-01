@@ -22,7 +22,7 @@ pub enum Reach {
 }
 
 impl Reach {
-    fn of(vis: &Visibility) -> Self {
+    pub(crate) fn of(vis: &Visibility) -> Self {
         let restricted = match vis {
             Visibility::Public(_) => return Self::Everywhere,
             Visibility::Inherited => return Self::Above(0),
@@ -84,6 +84,9 @@ pub struct Scope {
     pub exported_macros: HashSet<String>,
     /// Out-of-line `mod x;` declarations, `#[path]` ones included.
     pub modules: HashMap<String, Vec<Reach>>,
+    /// The names of [`Self::types`] and [`Self::modules`] that only the arguments of a macro declare. Which arm of it
+    /// holds is not known, so a `use` or a crate of the name keeps it.
+    pub by_macro: HashSet<String>,
     /// The globs `use m::*` of this scope.
     pub globs: Vec<UseBinding>,
     /// The crates each `extern crate` here names, `self` for its own, by the name it binds. At a
@@ -95,10 +98,24 @@ impl Scope {
     /// What the `use`s of a name may start a longer path by. A module or a type of the name leaves
     /// a `use` beside it the other namespace, unless a `cfg` picks between the two.
     pub fn starting(&self, name: &str) -> impl Iterator<Item = &UseBinding> {
-        let is_declared = self.types.contains_key(name) || self.modules.contains_key(name);
+        let is_declared = (self.types.contains_key(name) || self.modules.contains_key(name))
+            && !self.by_macro.contains(name);
         let is_taken = self.ungated.contains(name);
         let bindings = self.uses.get(name).into_iter().flatten();
         bindings.filter(move |one| !is_taken && (one.gated || !is_declared))
+    }
+
+    /// Adds a module that the arguments of a macro declare, with a file of its own or within the braces.
+    pub(crate) fn declare_by_macro(&mut self, name: &str, reach: Reach, is_inline: bool) {
+        if !self.types.contains_key(name) && !self.modules.contains_key(name) {
+            self.by_macro.insert(name.to_owned());
+        }
+        let names = if is_inline {
+            &mut self.types
+        } else {
+            &mut self.modules
+        };
+        names.entry(name.to_owned()).or_default().push(reach);
     }
 }
 

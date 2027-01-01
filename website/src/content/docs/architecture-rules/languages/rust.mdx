@@ -76,7 +76,8 @@ Its `architecture.test.yaml` plants what each rule refuses, and what is near it 
   written out in part, as `other::a::$x` or `other::{a, b}`, is an import of that part.
 - **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
   cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
-  that in mind.
+  that in mind. One in the arguments of a macro is too, as
+  [below](#modules-in-the-arguments-of-a-macro).
 - **A module is `db.rs` or `db/mod.rs`,** and `src/db` or `src/db/**` in a pattern is about both, and about what
   is beneath `src/db/`. `src/db/` leaves `db.rs` out.
 
@@ -256,6 +257,28 @@ member is read in them: `quote!(other::a().unwrap())` is one call, of `quote!`.
 - **The span before the `=>`** of a `quote_spanned!` or a `parse_quote_spanned!` is code of the file, and its paths and
   calls are not read either ([#433](https://github.com/dataquail/goodbones/issues/433)).
 
+### Modules in the arguments of a macro
+
+A `mod x;` in a macro that is called among the items is an import of its file, as it is outside the macro, and a path
+through `crate::x` leads there:
+
+```rust
+cfg_if::cfg_if! {
+    if #[cfg(unix)] { mod unix; } else { mod other; }
+}
+```
+
+- **The macro may have any name,** and the `mod` may stand in a `mod y { … }` there, whose file is `y/x.rs`.
+- **Only one whose file is there counts.** Another is a limit in `facts` and fails nothing, since it may be of another
+  platform, or no module.
+- **`#[path = "…"] mod x;`** does not resolve, as outside a macro. Name it in `ignoreUnresolved`.
+- **A crate of the same name keeps it.** Beside a `mod libc;` in a macro, `libc::c_int` is of the crate, and
+  `self::libc::c_int` of the module. A `use` that binds the name keeps it too.
+- **Not read** is one in a `quote!` or a `stringify!`, in a `macro_rules!`, or in a function, and `mod $x;`.
+
+A macro that puts the module elsewhere, or drops it, is not seen to: where a file is at the usual place, it counts as
+declared.
+
 ### Paths in the arguments of a macro
 
 Where the arguments are no expressions, only the macro knows what they mean, so a path is read by how it starts.
@@ -271,8 +294,6 @@ These are not read:
 - a path into this crate whose end is not written out, as `crate::$x`, `$crate::$x()` or `crate::y::$x`, where the
   module it stops at has modules in files of their own: `$x` may be one of them. `$crate::y::{$x, S}` is an import of
   `S`;
-- a `mod x;`, which in ordinary code is an import of its file. So an `orphans` rule reports a file that only a `cfg_if!`
-  declares ([#418](https://github.com/dataquail/goodbones/issues/418));
 - a `::other::a` right after a word that is no keyword of Rust, as in `word ::other::a`, which reads as `word::other::a`;
 - a path right after a `#` or a single `.`, as in `#other::a`, and what is in more than 64 `mod`s of the arguments, each
   in the other.

@@ -81,13 +81,13 @@ graph:
 `buildTargets: true` makes an entry of the root of each target of each package: its library, binaries,
 tests, examples, benches and build script. They are read from `Cargo.toml`, so a `path` there counts, and
 a `lib.rs` or `main.rs` that is no target is reported like any other file. In edition 2015, which is that of a package that
-states none, Cargo looks for no other target of a kind once `Cargo.toml` writes one. A `mod` counts under any `#[cfg(…)]`, and inside an
-inline module.
+states none, Cargo looks for no other target of a kind once `Cargo.toml` writes one. A `mod` counts under any `#[cfg(…)]`, inside an
+inline module, and in the arguments of a macro that is called among the items, as a `cfg_if!`.
 
 These files are reported although a target may compile them:
 
-- one that `#[path = "…"]` or `include!("…")` names, or that a `mod` written in a macro declares,
-  `cfg_select!` included. Name it as an `entry`;
+- one that `#[path = "…"]` or `include!("…")` names, or that a `mod` in a `macro_rules!` declares. Name it as an
+  `entry`;
 - one below a module that is declared twice, for two platforms, with its children in two folders: only the first
   is followed;
 - one that a file declares which is a module and the root of a target too: it has two folders for its children, and

@@ -733,6 +733,37 @@ fn a_cargo_toml_that_names_another_target_redraws() {
     assert!(!is_reported());
 }
 
+/// A `mod` in the arguments of a macro is an edge once its file is there, and both are heard of.
+#[test]
+fn a_mod_in_a_macro_and_its_file_redraw() {
+    let dir = tempfile::tempdir().unwrap();
+    let rules = json!({
+        "resolve": { "scopes": [{ "files": "", "language": "rust" }] },
+        "tree": { "a/": { "layout": "open", "children": {} } },
+    });
+    for (file, text) in [
+        ("architecture.json", rules.to_string().as_str()),
+        ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+        (
+            "a/Cargo.toml",
+            "[package]\nname = \"a\"\nedition = \"2024\"\n",
+        ),
+        ("a/src/lib.rs", "m! { mod x; }\n"),
+    ] {
+        write(dir.path(), file, text);
+    }
+    let serving = Serving::rooted(dir, "a", &["--no-nudge"]);
+    let edges = || serving.document("atlas")["edges"].to_string();
+    let mut feed = serving.feed();
+    assert_eq!(edges(), "[]");
+    serving.write("a/src/x.rs", "");
+    feed.hears("a/src/x.rs");
+    assert!(edges().contains("a/src/x.rs"), "{}", edges());
+    serving.write("a/src/lib.rs", "m! { }\n");
+    feed.hears("a/src/lib.rs");
+    assert_eq!(edges(), "[]");
+}
+
 /// An import leads to a file of any extension, under a root or beside it, by a path or an alias.
 #[test]
 fn a_file_an_import_may_lead_to_redraws_as_it_comes_and_goes() {

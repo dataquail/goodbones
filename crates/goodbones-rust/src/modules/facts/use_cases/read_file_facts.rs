@@ -25,6 +25,7 @@ use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
 use crate::cfgs::{self, Named};
+use crate::declared::{Declared, declared_by};
 use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
 use crate::literals::{strings_among, strings_of};
@@ -550,6 +551,10 @@ impl Reader<'_, '_> {
     /// A path whose first segment an item of the scope `at` declares.
     fn declared_at(&self, scope: &Scope, at: usize, segments: &[String]) -> Option<Class> {
         let (first, rest) = segments.split_first()?;
+        // Which arm of the macro holds is not known, and the crate is there in the others.
+        if scope.by_macro.contains(first) && !self.cx.prelude(first).is_empty() {
+            return None;
+        }
         let module = self.module_at(at);
         let below = |mut path: Vec<String>| {
             path.extend(segments.iter().cloned());
@@ -1820,6 +1825,15 @@ impl Reader<'_, '_> {
         }
         let position = self.position_of(module.ident.span());
         let name = name_of(&module.ident);
+        let has_path = has_path_attribute(&module.attrs);
+        let in_a_block = self
+            .scopes
+            .get(self.current())
+            .is_some_and(|one| one.module.is_none());
+        // rustc takes none there but one with a `#[path]`, and only the macro knows where it puts this.
+        if self.in_macro && in_a_block && (!has_path || self.is_declared_at(position)) {
+            return;
+        }
         if self.cx.place.is_none() {
             self.lost_path(
                 format!("`mod {name};` cannot be placed: this file is under no target root"),
@@ -1830,15 +1844,7 @@ impl Reader<'_, '_> {
         let mut path = self.module_at(self.current());
         path.retain(|one| !is_block_segment(one));
         path.push(name.clone());
-        let held = has_path_attribute(&module.attrs)
-            || self.cx.tree().is_some_and(|tree| {
-                let (node, taken) = tree.walk(&path);
-                taken == path.len()
-                    && tree.node(node).is_some_and(|found| {
-                        !matches!(found.kind, ModKind::Inline | ModKind::Missing)
-                    })
-            });
-        if !held {
+        if !has_path && !self.has_file(&path) {
             // The index says so itself when it looked for the file and found none.
             let mut said = self.out.limits.iter_mut();
             if let Some(said) = said.find(|one| one.position == position) {
@@ -1851,6 +1857,74 @@ impl Reader<'_, '_> {
             }
             return;
         }
+        self.declaring_edge(name, path, position);
+    }
+
+    fn is_declared_at(&self, position: Position) -> bool {
+        self.out.edges.iter().any(|one| one.position == position)
+    }
+
+    /// Whether the tree holds a module at this path, and not in the file of its parent.
+    fn has_file(&self, path: &[String]) -> bool {
+        self.cx.tree().is_some_and(|tree| {
+            let (node, taken) = tree.walk(path);
+            taken == path.len()
+                && tree
+                    .node(node)
+                    .is_some_and(|found| !matches!(found.kind, ModKind::Inline | ModKind::Missing))
+        })
+    }
+
+    /// The modules that a macro call among the items declares. One that the tree does not hold is none, since only the
+    /// macro knows what it is. One by a `#[path]` is an import that does not resolve, as in code.
+    fn declared_modules(&mut self, item: &syn::ItemMacro) {
+        let here = self.scopes.get(self.current());
+        let Some(path) = here.and_then(|one| one.module.clone()) else {
+            return;
+        };
+        if path.iter().any(|one| is_block_segment(one)) {
+            return;
+        }
+        self.declared_edges(declared_by(item), &path);
+    }
+
+    fn declared_edges(&mut self, modules: Vec<Declared>, above: &[String]) {
+        for one in modules {
+            let mut path = above.to_vec();
+            path.push(one.name.clone());
+            if let Some(held) = one.inline {
+                self.declared_edges(held, &path);
+            } else if one.path_attribute && self.cx.place.is_some() || self.has_file(&path) {
+                self.declaring_edge(one.name, path, self.position_of(one.span));
+            }
+        }
+    }
+
+    /// The scope of a module at a path, with the modules that macros declare in it.
+    fn scope_at(&self, items: &[Item], path: &[String]) -> Scope {
+        let mut scope = scope_of(items.iter(), &self.lines);
+        for item in items {
+            if let Item::Macro(item) = item {
+                for one in declared_by(item) {
+                    let mut path = path.to_vec();
+                    path.push(one.name.clone());
+                    let is_inline = one.inline.is_some();
+                    let is_held = if is_inline {
+                        // As in code, none under test is in scope that has no file of its own.
+                        !one.test && self.is_inline(&path)
+                    } else {
+                        self.has_file(&path)
+                    };
+                    if is_held {
+                        scope.declare_by_macro(&one.name, one.reach, is_inline);
+                    }
+                }
+            }
+        }
+        scope
+    }
+
+    fn declaring_edge(&mut self, name: String, path: Vec<String>, position: Position) {
         let specifier = std::iter::once("crate".to_owned())
             .chain(path)
             .collect::<Vec<_>>()
@@ -1871,6 +1945,10 @@ impl Reader<'_, '_> {
 
     /// The out-of-line modules an inline test module declares, however deep: the one thing read
     /// there, so that their files are not orphans.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn test_modules(&mut self, module: &syn::ItemMod) {
         let Some((_, items)) = &module.content else {
             self.module_edge(module);
@@ -1883,8 +1961,10 @@ impl Reader<'_, '_> {
             module: Some(path),
         });
         for item in items {
-            if let Item::Mod(inner) = item {
-                self.test_modules(inner);
+            match item {
+                Item::Mod(inner) => self.test_modules(inner),
+                Item::Macro(inner) => self.declared_modules(inner),
+                _ => {}
             }
         }
         self.scopes.pop();
@@ -1944,6 +2024,11 @@ fn derives_of(meta: &Meta) -> Vec<Path> {
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item(&mut self, item: &'ast Item) {
+        if let Item::Macro(one) = item
+            && !self.in_test
+        {
+            self.declared_modules(one);
+        }
         if !self.in_test && is_cfg_test(&item_attrs(item)) {
             if let Item::Mod(module) = item
                 && module.content.is_none()
@@ -2046,7 +2131,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         }
         path.push(name_of(&item.ident));
         self.scopes.push(Open {
-            names: Rc::new(scope_of(items.iter(), &self.lines)),
+            names: Rc::new(self.scope_at(items, &path)),
             module: Some(path),
         });
         for inner in items {
@@ -2733,7 +2818,7 @@ pub fn read_file_facts_use_case(
                 .map_or_default(|target| target.root.clone());
             out.limits.push(ReadLimit {
                 reason: format!(
-                    "no `mod` declaration reaches this file from {root}, and one that a macro writes is not seen; its module path is the one its layout gives"
+                    "no `mod` declaration reaches this file from {root}, and one that a macro makes up is not seen; its module path is the one its layout gives"
                 ),
                 position: Position::START,
                 lost_path: false,
@@ -2772,7 +2857,7 @@ pub fn read_file_facts_use_case(
     let mut reader = Reader {
         cx: &cx,
         scopes: vec![Open {
-            names: Rc::new(scope_of(parsed.items.iter(), &lines)),
+            names: Rc::default(),
             module: Some(module),
         }],
         inline,
@@ -2788,6 +2873,12 @@ pub fn read_file_facts_use_case(
         out,
         lines,
     };
+    if let Some(root) = reader.scopes.first().and_then(|one| one.module.clone()) {
+        let names = Rc::new(reader.scope_at(&parsed.items, &root));
+        if let Some(open) = reader.scopes.first_mut() {
+            open.names = names;
+        }
+    }
     reader.procedural_limits(&parsed.attrs);
     for attr in &parsed.attrs {
         reader.visit_attribute(attr);

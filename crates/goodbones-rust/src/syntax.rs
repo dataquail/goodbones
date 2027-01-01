@@ -81,7 +81,7 @@ pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
 const MAX_NESTING: usize = 64;
 
 /// Whether tokens nest no deeper than the parser can be trusted with.
-fn may_be_parsed(tokens: &TokenStream) -> bool {
+pub(crate) fn may_be_parsed(tokens: &TokenStream) -> bool {
     let mut open = vec![(tokens.clone(), 0)];
     while let Some((tokens, depth)) = open.pop() {
         if depth > MAX_NESTING {

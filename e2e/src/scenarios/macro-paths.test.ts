@@ -132,3 +132,85 @@ describe("a call in a quote!", () => {
     expect(code, stdout + stderr).toBe(0);
   });
 });
+
+// A `mod x;` in the arguments of a macro is an import of its file, as in ordinary code (#418).
+describe("a mod in the arguments of a macro", () => {
+  const X = "src/x.rs";
+
+  const repo = createRepo({
+    profile: rust,
+    files: {
+      "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+      [LIB]: "",
+      "src/user.rs": "",
+    },
+    manifest: {
+      resolve: { scopes: [rust.scope] },
+      graph: {
+        orphans: [
+          {
+            name: "declared",
+            message: "No.",
+            within: "src/**",
+            withinNot: ["src/user.rs"],
+            buildTargets: true,
+          },
+        ],
+      },
+      tree: {
+        "src/": {
+          layout: "open",
+          children: {
+            "user.rs": {
+              imports: {
+                message: "No.",
+                unrestricted: true,
+                deny: [{ id: "no-x", message: "No.", match: X }],
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  const IN_A_MACRO = "mod user;\ncfg_if! { if #[cfg(unix)] { mod x; } }\n";
+
+  it("declares its file, and a path through it is one of that file", () => {
+    const plants = (
+      [
+        ["declared", "mod user;\nmod x;\n", "", "allowed", "declared"],
+        ["declared in a macro", IN_A_MACRO, "", "allowed", "declared"],
+        ["declared by nothing", "mod user;\n", "", "refused", "declared"],
+        ["declared in a quote!", "mod user;\nquote! { mod x; }\n", "", "refused", "declared"],
+        ["a path through it", IN_A_MACRO, "use crate::x::S;\n", "refused", "no-x"],
+        ["a path beside it", IN_A_MACRO, "use crate::y::S;\n", "allowed", "no-x"],
+      ] as const
+    ).map(([name, lib, user, verdict, rule]) => ({
+      name,
+      plant: [
+        { write: LIB, text: lib },
+        { write: X, text: "pub struct S;\n" },
+        ...(user === "" ? [] : [{ write: "src/user.rs", text: user }]),
+      ],
+      [verdict]: [rule],
+    }));
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
+    const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
+    expect(code, stdout + stderr).toBe(0);
+  });
+
+  it("is in facts", () => {
+    repo.write(LIB, IN_A_MACRO);
+    repo.write(X, "");
+
+    const facts = JSON.parse(cli(repo, ["facts", LIB, "--json"]).stdout) as {
+      edges: Array<{ specifier: string }>;
+    };
+
+    expect(facts.edges.map((one) => one.specifier)).toEqual(["crate::user", "crate::x"]);
+  });
+});

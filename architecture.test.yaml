@@ -314,6 +314,43 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "m! { #[cfg(test)] get: get<K, V, Q: crate::modules::policy::T>(&self) -> V, len: len() -> u8 }\n"
     allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a file that only a `mod` in the arguments of a macro declares
+    plant:
+      - append: crates/goodbones-core/src/kernel/mod.rs
+        text: "cfg_if! { if #[cfg(unix)] { mod planted; } }\n"
+      - { write: crates/goodbones-core/src/kernel/planted.rs, text: "" }
+    allowed: [no-dead-modules]
+  - name: a file that nothing declares, beside a macro that declares another
+    plant:
+      - append: crates/goodbones-core/src/kernel/mod.rs
+        text: "cfg_if! { if #[cfg(unix)] { mod another; } }\n"
+      - { write: crates/goodbones-core/src/kernel/planted.rs, text: "" }
+    refused: [no-dead-modules]
+  - name: a module list that declares a file beside the modules, in a macro
+    plant:
+      - append: crates/goodbones-rust/src/modules/mod.rs
+        text: "m! { mod planted; }\n"
+      - { write: crates/goodbones-rust/src/modules/planted.rs, text: "" }
+    refused: [crates/goodbones-rust/src/modules/mod.rs/imports]
+  - name: a module list that declares a module, in a macro
+    plant:
+      - append: crates/goodbones-rust/src/modules/mod.rs
+        text: "m! { mod planted; }\n"
+      - { write: crates/goodbones-rust/src/modules/planted/mod.rs, text: "" }
+    allowed: [crates/goodbones-rust/src/modules/mod.rs/imports]
+  - name: a module list that names a file below a module which a macro declares
+    plant:
+      - append: crates/goodbones-rust/src/modules/mod.rs
+        text: "m! { mod planted; }\nuse self::planted::below::S;\n"
+      - { write: crates/goodbones-rust/src/modules/planted/mod.rs, text: "pub mod below;\n" }
+      - { write: crates/goodbones-rust/src/modules/planted/below.rs, text: "pub struct S;\n" }
+    refused: [crates/goodbones-rust/src/modules/mod.rs/imports]
+  - name: a module list that names the module itself
+    plant:
+      - append: crates/goodbones-rust/src/modules/mod.rs
+        text: "m! { mod planted; }\nuse self::planted::S;\n"
+      - { write: crates/goodbones-rust/src/modules/planted/mod.rs, text: "pub struct S;\n" }
+    allowed: [crates/goodbones-rust/src/modules/mod.rs/imports]
   - name: a kernel that quotes a path of the policy, which is code for where it is expanded
     plant:
       - append: crates/goodbones-core/src/kernel/paths.rs

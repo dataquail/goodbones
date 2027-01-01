@@ -1,0 +1,189 @@
+//! A `mod x;` in the arguments of a macro that is called among the items is an import of its file (#418), and what
+//! that makes of a repository that passed on 0.5.0.
+
+use crate::attribute_path_tests::{OPEN, RESOLVE, over_app, repository, said};
+use crate::tests::write;
+
+const LIB: &str = "crates/app/src/lib.rs";
+const INNER: &str = "crates/app/src/inner.rs";
+const IN_A_MACRO: &str = "pub mod x;\ncfg_if! { if #[cfg(unix)] { mod inner; } }\n";
+const WITHOUT: &str = "pub mod x;\n";
+
+/// `app` with this root and this `inner.rs`, whose `y.rs` nothing declares.
+fn over(manifest: &str, lib: &str, inner: &str) -> tempfile::TempDir {
+    let dir = repository(manifest, "");
+    write(dir.path(), LIB, lib);
+    write(dir.path(), INNER, inner);
+    write(dir.path(), "crates/app/src/y.rs", "");
+    dir
+}
+
+#[track_caller]
+fn checks(dir: &tempfile::TempDir, code: u8, text: &str) {
+    let (found, said) = said(dir, &["check", "crates"]);
+    assert_eq!(found, code, "{said}");
+    assert!(said.contains(text), "{said}");
+}
+
+fn tree(body: &str) -> String {
+    format!("tree: {{ crates/app/src/: {{ layout: open, children: {{ {body} }} }} }}\n")
+}
+
+#[test]
+fn every_rule_over_imports_begins_to_report_it() {
+    let cycles = format!(
+        "graph: {{ cycles: [{{ name: r, message: m, within: \"crates/app/**\" }}] }}\n{OPEN}"
+    );
+    let reach = format!(
+        "graph: {{ reach: [{{ name: r, message: m, from: {LIB}, to: {INNER} }}] }}\n{OPEN}"
+    );
+    let imports = tree("lib.rs: { imports: { message: m, allow: [crates/app/src/x.rs] } }");
+    let imported_by =
+        tree("inner.rs: { importedBy: { message: m, allow: [crates/app/src/x.rs] } }");
+    for (manifest, rule) in [
+        (cycles, "r"),
+        (reach, "r"),
+        (imports, "crates-app-src/lib.rs/imports"),
+        (imported_by, "crates-app-src/inner.rs/imported-by"),
+    ] {
+        let back = "use super::x;\nuse crate::S;\n";
+        checks(&over(&manifest, WITHOUT, back), 0, "");
+        checks(&over(&manifest, IN_A_MACRO, back), 1, rule);
+        // As the same module in ordinary code, which 0.5.0 reported.
+        checks(&over(&manifest, "pub mod x;\nmod inner;\n", back), 1, rule);
+    }
+}
+
+/// Before, such a path was one of the crate's root.
+#[test]
+fn a_path_through_the_module_is_one_of_its_file() {
+    let manifest = tree(&format!(
+        "x.rs: {{ imports: {{ message: m, unrestricted: true, deny: [{{ id: d, message: m, match: {INNER} }}] }} }}"
+    ));
+    let with = |lib: &str, x: &str| {
+        let dir = over(&manifest, lib, "pub struct S;\n");
+        write(dir.path(), "crates/app/src/x.rs", x);
+        dir
+    };
+    checks(&with(WITHOUT, "use crate::inner::S;\n"), 0, "");
+    checks(&with(IN_A_MACRO, "use crate::inner::S;\n"), 1, "d");
+    checks(&with(IN_A_MACRO, "use super::inner::S;\n"), 1, "d");
+    // The nearest legal code.
+    checks(&with(IN_A_MACRO, "use crate::other::S;\n"), 0, "");
+}
+
+#[test]
+fn one_by_a_path_does_not_resolve_and_one_without_a_file_says_nothing() {
+    let open = over_app("imports: { message: m, allow: [\"crates/**\"] }");
+    let by_a_path = "pub mod x;\nm! { #[path = \"inner.rs\"] mod z; }\n";
+    checks(&over(&open, by_a_path, ""), 1, "crate::z");
+    checks(
+        &over(
+            &open,
+            &by_a_path.replace("m! {", "").replace("; }", ";"),
+            "",
+        ),
+        1,
+        "crate::z",
+    );
+    let dir = over(&open, by_a_path, "");
+    let ignored = RESOLVE.replace("unresolved: error", "ignoreUnresolved: [\"^crate::z$\"]");
+    write(dir.path(), "architecture.yaml", &format!("{ignored}{open}"));
+    checks(&dir, 0, "");
+    checks(&over(&open, "pub mod x;\nm! { mod gone; }\n", ""), 0, "");
+}
+
+/// ADR 6, of a file that no tree reached before. It need not be under the roots.
+#[test]
+fn a_file_that_it_reaches_and_that_does_not_parse_fails_the_check() {
+    let check = |lib: &str| {
+        let dir = over(OPEN, lib, "fn (");
+        said(&dir, &["check", "crates/other"])
+    };
+    assert_eq!(check(WITHOUT).0, 0);
+    let (code, text) = check(IN_A_MACRO);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains(INNER), "{text}");
+    assert_eq!(check("pub mod x;\nmod inner;\n").0, 1);
+}
+
+/// In the arm without the module the name is the crate's.
+#[test]
+fn a_finding_over_a_crate_of_the_same_name_stays() {
+    let manifest =
+        tree("lib.rs: { imports: { message: m, allow: [\"crates/app/**\"], external: [] } }");
+    let dir = |lib: &str| {
+        let dir = over(&manifest, lib, "");
+        write(dir.path(), "crates/app/src/serde.rs", "");
+        dir
+    };
+    for uses in ["use serde::x;\n", "fn f() { serde::x(); }\n"] {
+        checks(
+            &dir(&format!("{IN_A_MACRO}{uses}")),
+            1,
+            "crates-app-src/lib.rs/imports",
+        );
+        checks(
+            &dir(&format!("{WITHOUT}m! {{ mod serde; }}\n{uses}")),
+            1,
+            "crates-app-src/lib.rs/imports",
+        );
+    }
+    checks(
+        &dir(&format!(
+            "{WITHOUT}m! {{ mod serde; }}\nuse self::serde::x;\n"
+        )),
+        0,
+        "",
+    );
+}
+
+#[test]
+fn an_orphan_that_it_reaches_leaves_a_stale_baseline() {
+    let manifest = format!(
+        "baseline: baseline.json\ngraph: {{ orphans: [{{ name: o, message: m, within: \"crates/app/src/**\", buildTargets: true }}] }}\n{OPEN}"
+    );
+    let dir = over(&manifest, WITHOUT, "");
+    assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
+    checks(&dir, 0, "");
+    write(dir.path(), LIB, IN_A_MACRO);
+    checks(&dir, 1, "1 baseline entries no longer fire");
+    assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
+    checks(&dir, 0, "");
+}
+
+#[test]
+fn an_expectation_over_it_changes() {
+    let manifest = format!(
+        "graph: {{ orphans: [{{ name: o, message: m, within: \"crates/app/src/**\", buildTargets: true }}] }}\n{}",
+        tree("lib.rs: { imports: { message: m, allow: [crates/app/src/x.rs] } }")
+    );
+    let test = |lib: &str, verdict: &str| {
+        let dir = over(&manifest, WITHOUT, "");
+        let lib = lib.replace("inner", "planted");
+        let plant = format!(
+            "roots: [crates]\nplants:\n  - name: p\n    plant:\n      - {{ write: {LIB}, text: {lib:?} }}\n      - {{ write: crates/app/src/planted.rs, text: \"\" }}\n    {verdict}\n"
+        );
+        write(dir.path(), "architecture.test.yaml", &plant);
+        said(&dir, &["test"])
+    };
+    for (lib, verdict, code) in [
+        ("pub mod x;\nfn f() {}\n", "refused: [o]", 0),
+        (IN_A_MACRO, "refused: [o]", 1),
+        (
+            "pub mod x;\nfn f() {}\n",
+            "allowed: [crates-app-src/lib.rs/imports]",
+            0,
+        ),
+        (IN_A_MACRO, "allowed: [crates-app-src/lib.rs/imports]", 1),
+        // What has no file is no lost import.
+        (
+            "pub mod x;\nm! { mod gone; }\n",
+            "allowed: [crates-app-src/lib.rs/imports]",
+            0,
+        ),
+    ] {
+        let (found, text) = test(lib, verdict);
+        assert_eq!(found, code, "{lib} {verdict}\n{text}");
+    }
+}

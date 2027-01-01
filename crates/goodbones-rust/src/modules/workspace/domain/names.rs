@@ -269,19 +269,31 @@ impl<'i> Search<'i> {
                 }
                 _ => {}
             }
-            if node.children.contains_key(first) {
+            // Of a module that a macro declares and a crate by one name, the crate is surely there.
+            let is_a_crate = node.names.by_macro.contains(first)
+                && !self
+                    .index
+                    .extern_prelude(Some(at.krate), Some(at.target), node.test, first)
+                    .is_empty();
+            let is_bound =
+                node.names.by_macro.contains(first) && node.names.uses.contains_key(first);
+            if node.children.contains_key(first) && !is_a_crate && !is_bound {
                 return own(&chained(&self.path_of(at), path));
             }
             let spots = self.through_uses(at, path, steps, followed, false);
             if !spots.is_empty() {
                 return spots;
             }
-            if rest.is_empty()
+            if node.children.contains_key(first) && !is_a_crate {
+                return own(&chained(&self.path_of(at), path));
+            }
+            if !is_a_crate
+                && rest.is_empty()
                 && (node.names.types.contains_key(first) || node.names.values.contains(first))
             {
                 return vec![Spot::Name(at, first.clone())];
             }
-            if node.names.types.contains_key(first) {
+            if !is_a_crate && node.names.types.contains_key(first) {
                 return vec![Spot::Unknown];
             }
         }
@@ -382,19 +394,23 @@ impl<'i> Search<'i> {
         let same = at.krate == viewer.krate && at.target == viewer.target;
         let visible = |reach: &Reach| reach.covers(&path, same, &viewer.module);
         let declared = [&node.names.types, &node.names.modules];
-        if declared
+        let is_declared = declared
             .iter()
             .filter_map(|names| names.get(name))
             .flatten()
-            .any(visible)
-        {
+            .any(visible);
+        let by_macro = is_declared && node.names.by_macro.contains(name);
+        if is_declared && !by_macro {
             return NameKind::Type;
         }
         let macro_at_root = at.node == 0
             && self
                 .tree(at.krate, at.target)
                 .is_some_and(|tree| tree.exported_macros.contains(name));
-        let mut found = if node.names.values.contains(name) || macro_at_root {
+        // As a crate, it gives way to one that the target names by itself.
+        let mut found = if by_macro {
+            NameKind::Crate
+        } else if node.names.values.contains(name) || macro_at_root {
             NameKind::Value
         } else {
             NameKind::Absent

@@ -37,6 +37,19 @@ children:
           message: "A predicate is read off the syntax."
           allow: ["@core/kernel/**", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
+      "declared.rs":
+        message: "The modules that a macro call declares, for the index and for the facts."
+        imports:
+          message: "A module is read off the tokens."
+          allow:
+            [
+              "@core/kernel/**",
+              "@rust/paths.rs",
+              "@rust/scope.rs",
+              "@rust/syntax.rs",
+              "@rust/words.rs",
+            ]
+          external: [proc-macro2, syn]
       "extent.rs":
         message: "How far what an attribute is on goes, among tokens."
         imports:
@@ -106,6 +119,7 @@ children:
                   allow:
                     - "@core/kernel/**"
                     - "@rust/cfgs.rs"
+                    - "@rust/declared.rs"
                     - "@rust/items.rs"
                     - "@rust/kernel.rs"
                     - "@rust/literals.rs"
@@ -155,6 +169,7 @@ children:
                   allow:
                     - "@core/kernel/**"
                     - "@core/ports/**"
+                    - "@rust/declared.rs"
                     - "@rust/kernel.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"

@@ -209,7 +209,8 @@ fn starts_another(one: &[TokenTree], next: &[TokenTree], tokens: &[TokenTree]) -
 }
 
 /// Whether a list goes on with values for fields, `b, #[c] d: e() > f`, and not with the rest of a type: the parser
-/// takes all of it for fields. Of `A<B, C, D: E>(f)` it does too, so right before the `>` no name may stand.
+/// takes all of it for fields. Of `A<B, C, D: E>(f)` it does too, so a call, an index or a literal has to stand
+/// right before the `>`.
 fn are_fields(next: &[TokenTree], tokens: &[TokenTree]) -> bool {
     let skeleton = Skeleton::of(tokens, &Fragments::new(), MAX_PARSED);
     let last = next.iter().rev().nth(1);

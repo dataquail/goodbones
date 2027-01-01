@@ -288,17 +288,18 @@ Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt i
 though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`:
 
 - braces, a `::`, a `<`, a `|` or a label follow the `>`, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`;
-- it is a field after an attribute or a name alone, and a name stands right before its `>`, as in
-  `S { #[cfg(test)] a: x < y, b, c: other::N > d }`, or what follows is more than 256 tokens, no Rust, or has a `$x` that is
-  not one value.
+- it is a field after an attribute or a name alone, and anything but a call, an index or a literal stands right before
+  its `>`, as in `S { #[cfg(test)] a: x < y, b, c: other::N > d }` or `c: other::a()? > d`;
+- it is such a field, and what follows is more than 256 tokens, is no Rust, has a `$x` that is not one value, or is no
+  list of fields without its `$(…)`, as `$($b),+, c: other::a() > d`.
 
 The other way round, test code is read where the type of a field has a bound in its `<…>`, which only a syntax of the
 macro's own can have, and a word, a literal or a `(…)` follows the `>`
 ([#441](https://github.com/dataquail/goodbones/issues/441)):
 
 - the bound is right after the first `,`: the `other::T` of `#[cfg(test)] a: A<K, Q: other::T> b` is an import;
-- it is further on, or after an attribute, and ends in a `(…)`, and all that follows reads as fields too, as in
-  `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
+- it is further on, after an attribute, or has a `$x` for its name, and a `(…)`, a `[…]` or a literal ends it, and all that
+  follows reads as fields too, as in `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

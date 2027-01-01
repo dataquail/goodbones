@@ -961,18 +961,19 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   its tokens are those of two values in Rust. A `<…>` of more than 1,024 tokens is not looked through.
 - **After a field, a `name:` right after the `,` is the next one.** After an attribute or a name alone, as in
   `#[cfg(test)] a: x < y, b, #[c] d: other::a() > z`, it is only where the parser takes all that follows for fields and
-  what stands right before the `>` is no name. `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self), len: len(&self)` has
-  a name there, so it is one row.
+  a call, an index or a literal stands right before the `>`. `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self), len: len(&self)`
+  has a name there, so it is one row.
 - **Test code can still be refused** where the `<…>` of a syntax of the macro's own has a bound
   ([#441](https://github.com/dataquail/goodbones/issues/441)) and a value can follow the `>`, as a word, a literal or a
   `(…)`. Right after the first `,` the bound is always taken for a field: `#[cfg(test)] a: A<K, Q: other::T> b,`. Later
-  on, or after an attribute, it is where it ends in a `(…)` and all that follows reads as fields too:
-  `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
+  on, after an attribute, or with a `$x` for its name, it is where a `(…)`, a `[…]` or a literal ends it and all that
+  follows reads as fields too: `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`, or `n: [other::T; 3]` in place of the `F:`.
 - **Code can be left unread after a comparison with `<`,** where a later element compares with `>`. In ordinary code it is
   read. One is where braces, a `::`, a `<`, a `|` or a label follow the `>`, as in
   `#[cfg(test)] a < b, other::a() > ::d::E`, since each can follow a type too. The other is a field after an attribute or a name
-  alone, where a name stands right before its `>`, as in `b, c: other::N > d`, or where the parser cannot take all that
-  follows: it is more than 256 tokens, is no Rust, or has a `$x` that is not one value.
+  alone, where anything but a call, an index or a literal stands right before its `>`, as in `b, c: other::N > d` and
+  `b, c: other::a()? > d`. So it is where the parser cannot take all that follows: it is more than 256 tokens, is no Rust,
+  has a `$x` that is not one value, or is no list of fields without its `$(…)`, as `$($b),+, c: …`.
 - **`f(a < b, c > ::d::E)` is read as two values,** so `::d::E` is an import. `A<B, C>::d::E` as a type has the same
   tokens, but there `d` would have to be an associated type with the name of a crate. After a `#[cfg(test)]` the same
   tokens are one type, `A<B, C>::D`, since that is what a field may be of.

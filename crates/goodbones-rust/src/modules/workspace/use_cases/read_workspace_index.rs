@@ -917,6 +917,7 @@ fn crates_of(
             outside_roots,
             dependencies,
             target_predicates: one.package.target_predicates.clone(),
+            target_triples: one.package.target_triples.clone(),
             features: one.package.features.clone(),
             lints_workspace: one.package.lints_workspace,
         });

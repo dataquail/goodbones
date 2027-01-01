@@ -1,6 +1,15 @@
 //! The platform that a `[target.….*]` table of a `Cargo.toml` is for: a triple, or a `cfg` as Cargo's
 //! own grammar has it, which is smaller than rustc's.
 
+/// What the key of a `target` table asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Platform {
+    /// The name of a target: a triple, or a custom one's (`mine`, `mine.json`). Cargo takes `""` too.
+    Triple(String),
+    /// A `cfg(…)`, by the names of its predicates: none for `cfg(all())`.
+    Cfg(Vec<String>),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Token {
     Open,
@@ -88,34 +97,34 @@ fn names_of(text: &str) -> Option<Vec<String>> {
     }
 }
 
-/// The names of the predicates in the key of a `target` table: none for a triple, and an error for what
-/// Cargo refuses.
-pub fn predicates_of(key: &str) -> Result<Vec<String>, String> {
+/// What the key of a `target` table asks for, or why Cargo refuses it.
+pub fn platform_of(key: &str) -> Result<Platform, String> {
     let Some(inside) = key
         .strip_prefix("cfg(")
         .and_then(|rest| rest.strip_suffix(')'))
     else {
         let is_of_a_triple = |one: char| one.is_alphanumeric() || matches!(one, '_' | '-' | '.');
         return if key.chars().all(is_of_a_triple) {
-            Ok(Vec::new())
+            Ok(Platform::Triple(key.to_owned()))
         } else {
             Err(format!(
                 "`[target.'{key}']` is neither a target nor a `cfg` that Cargo reads"
             ))
         };
     };
-    names_of(inside).ok_or_else(|| format!("`[target.'{key}']` is no `cfg` that Cargo reads"))
+    names_of(inside)
+        .map(Platform::Cfg)
+        .ok_or_else(|| format!("`[target.'{key}']` is no `cfg` that Cargo reads"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::predicates_of;
+    use super::{Platform, platform_of};
 
     /// Each as `cargo metadata` 1.100 takes it.
     #[test]
     fn it_names_the_predicates_of_what_cargo_reads() {
-        let cases: [(&str, &[&str]); 14] = [
-            ("wasm32-unknown-unknown", &[]),
+        let cases: [(&str, &[&str]); 13] = [
             ("cfg(unix)", &["unix"]),
             ("cfg( unix )", &["unix"]),
             ("cfg(target_os = \"wasi\")", &["target_os"]),
@@ -137,7 +146,25 @@ mod tests {
             ("cfg(r#all)", &["all"]),
         ];
         for (key, names) in cases {
-            assert_eq!(predicates_of(key).unwrap(), names, "{key}");
+            let names = names.iter().map(|one| (*one).to_owned()).collect();
+            assert_eq!(platform_of(key).unwrap(), Platform::Cfg(names), "{key}");
+        }
+    }
+
+    /// Each as `cargo metadata` 1.100 takes it.
+    #[test]
+    fn it_takes_every_other_name_for_a_triple() {
+        for key in [
+            "wasm32-unknown-unknown",
+            "thumbv8m.main-none-eabi",
+            "mine",
+            "mine.json",
+            "cfg",
+            "é",
+            "",
+        ] {
+            let expected = Platform::Triple(key.to_owned());
+            assert_eq!(platform_of(key).unwrap(), expected, "{key}");
         }
     }
 
@@ -167,8 +194,10 @@ mod tests {
             " cfg(unix)",
             "cfg(unix",
             "unix or windows",
+            "targets/mine.json",
+            "*",
         ] {
-            assert!(predicates_of(key).is_err(), "{key}");
+            assert!(platform_of(key).is_err(), "{key}");
         }
     }
 }

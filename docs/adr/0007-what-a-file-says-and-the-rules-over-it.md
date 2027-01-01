@@ -542,9 +542,12 @@ which is the xtask's verdict too. So is a file that only an `include!` or a `mod
 test, because a change to one would break this rule in silence.
 
 `cargo: { cfg: [{ id: target-cfg-only-in-runtime, forbid: [target_arch, target_family, target_os, target_env], message: .., except: "crates/platform-worker" }] }`
-says which predicates a node's `[target.'cfg(…)']` tables may not name. It makes no allowlist by itself, and its `except` is about folders alone, since a crate is one. The
-finding has the subject `cfg(<name>)`. A target key that Cargo refuses makes the `Cargo.toml` one that does not parse, by
-ADR 6, with a rule on `cfg` or without.
+says which predicates a node's `[target.'cfg(…)']` tables may not name. **`triples: true`**, beside `forbid` or in its
+place, refuses a table for a target by its name too, whichever it is
+([#406](https://github.com/dataquail/goodbones/issues/406)); without it, `[target.wasm32-unknown-unknown.dependencies]`
+passes. An entry with neither is refused at load. A `cfg` makes no allowlist by itself, and its
+`except` is about folders alone, since a crate is one. The finding has the subject `cfg(<name>)`, or `target.<triple>`,
+which no package's name can be. A target key that Cargo refuses makes the `Cargo.toml` one that does not parse, by ADR 6, with a rule on `cfg` or without.
 
 ### 8. The two rules that look like a domain's
 
@@ -653,7 +656,8 @@ it, so that an exact name such as `match: unwrap` fails. From now on:
   kinds that can report.
 - **`requires`** gives the file without its siblings, and with `content` an empty one beside it. **`listedIn`** gives a
   name and no list. **`lines`** gives one line more than `max`. **`strict`** gives a file of no key, and `orphans` one
-  that nothing imports. **`cargo.cfg`** gives a table with its first `forbid`.
+  that nothing imports. **`cargo.cfg`** gives a table with its first `forbid`, and one for a triple where
+  it states `triples`.
 - **`extract` has none, and must state a `probe`,** since no name can be made from a regular expression.
 - What still does not report its probe is refused, and an entry can state one for any subject.
 

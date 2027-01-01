@@ -45,7 +45,7 @@ Everything is refused unless listed.
 | `only`         | Holds a grant to some values of a capture: `{ sha2: { module: [auth] } }`.                                  |
 | `optional`     | Allows a dependency only as an optional one, of the features named: `{ serde: [wire] }`.                    |
 | `features`     | Features it may not turn on in a dependency: `[{ dependency: kernel, forbid: [application], message: … }]`. |
-| `cfg`          | Predicates its target tables may not name. See [Target tables](#target-tables).                             |
+| `cfg`          | What its target tables may not be for. See [Target tables](#target-tables).                                 |
 | `reset`        | `true`: drop what the ancestors grant.                                                                      |
 
 - A crate is held to the deepest node stating `cargo` at its folder or above it. The lists, `only`
@@ -58,8 +58,9 @@ Everything is refused unless listed.
 
 ## Target tables
 
-`cfg` says which predicates the `[target.'cfg(…)']` tables of the crates beneath a folder may not name. The
-sources are held by a `members` entry with
+`cfg` says what the `[target.….*]` tables of the crates beneath a folder may not be for: the predicates of a
+`[target.'cfg(…)']`, and a triple, as in `[target.wasm32-unknown-unknown.dependencies]`. The sources are held
+by a `members` entry with
 [`subject: cfg`](/goodbones/architecture-rules/manifest/members/#what-a-cfg-asks), which may have the same
 `id` and `message`.
 
@@ -71,21 +72,26 @@ sources are held by a `members` entry with
       - id: one-host
         message: "A host difference lives in the runtime crate."
         forbid: ["target_*", unix, windows]
+        triples: true
         except: "crates/runtime"
 ```
 
 - **`forbid`** takes names as globs. A name is found through `not`, `all` and `any`, and in an empty table
   too. One that no name can meet, as `target-os`, is refused.
+- **`triples: true`** refuses every table that is for a target by its name, whichever that is: a triple, or a custom
+  target such as `[target."mine.json".dependencies]`. Without it such a table passes, since it names no
+  predicate. An entry states `forbid`, `triples: true` or both.
 - **`except`** names folders of crates from the root of the repository, each with the crates beneath it, as
   [everywhere](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out). Only folders are
   meant: `crates/a` is not about a crate in `crates/a.old`.
 - **`message`** is required. `id` is optional.
 - Every member beneath the folder is held, whichever deeper node states a `cargo` of its own.
-- A table for a triple, such as `[target.wasm32-unknown-unknown.dependencies]`, names no predicate. Neither
-  does a string elsewhere in the file, such as a `check-cfg` line.
+- `cfg(all())` names no predicate and is no triple, so its table passes. So does a string elsewhere in the file,
+  such as a `check-cfg` line.
+- Only `Cargo.toml` files are read, and not the `[target.….*]` tables of a `.cargo/config.toml`.
 
-The finding is on the `Cargo.toml`, and is about `cfg(target_os)`. A key that Cargo itself refuses makes the
-whole file one that [does not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse).
+The finding is on the `Cargo.toml`, and is about `cfg(target_os)`, or about `target.wasm32-unknown-unknown`.
+A key that Cargo itself refuses makes the whole file one that [does not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse).
 
 ## At the top level
 

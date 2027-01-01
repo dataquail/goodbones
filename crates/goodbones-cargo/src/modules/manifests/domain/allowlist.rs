@@ -269,6 +269,19 @@ impl CfgRule {
                 subject: Some(format!("cfg({name})")),
             });
         }
+        for triple in krate.target_triples.iter().filter(|_| self.triples) {
+            out.push(Finding {
+                rule: self.name.clone(),
+                message: self.message.clone(),
+                detail: format!(
+                    "`{}` has a `target` table for the triple `{triple}`",
+                    krate.package
+                ),
+                file: krate.manifest(),
+                // Not the triple alone: a crate may have a custom target's name. None has a dot.
+                subject: Some(format!("target.{triple}")),
+            });
+        }
     }
 }
 

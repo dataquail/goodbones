@@ -4,7 +4,7 @@
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::lower::probe_path_of;
 
-use crate::modules::manifests::domain::allowlist::allowlist_findings;
+use crate::modules::manifests::domain::allowlist::{allowlist_findings, cfg_findings};
 use crate::modules::manifests::domain::checks::check_findings;
 use crate::modules::manifests::domain::policy::{
     Allowlist, CargoPolicy, CfgRule, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
@@ -134,14 +134,24 @@ fn forbids(rule: &FeatureRule, entry: &NamePattern) -> bool {
 }
 
 /// Whether a `cfg` rule is about some crate: one in the node's own folder, or in one beneath it where
-/// `except` takes that. That a name can meet each entry is known where it is compiled.
-fn reaches_a_crate(rule: &CfgRule) -> bool {
+/// `except` takes that. That a name can meet each entry of `forbid` is known where it is compiled. One with
+/// `triples` has to report a table for a triple there, whatever it forbids beside it.
+fn cfg_fires(rule: &CfgRule) -> bool {
     let own = &rule.selector.probe;
     let mut dirs = ["", "/zzprobe", "/zzprobe/zzprobe"].iter();
     dirs.any(|below| {
         let dir = format!("{own}{below}");
         let krate = member(dir.trim_start_matches('/'), Vec::new());
-        rule.select(&krate.dir).is_some()
+        let is_about = rule.select(&krate.dir).is_some();
+        let workspace = CargoWorkspace {
+            crates: vec![CargoCrate {
+                target_triples: vec!["zz-probe".to_owned()],
+                ..krate
+            }],
+            ..CargoWorkspace::default()
+        };
+        is_about
+            && (!rule.triples || !cfg_findings(std::slice::from_ref(rule), &workspace).is_empty())
     })
 }
 
@@ -248,7 +258,7 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
         }
     }
     for rule in &policy.cfgs {
-        if rule.forbid.is_empty() || !reaches_a_crate(rule) {
+        if (rule.forbid.is_empty() && !rule.triples) || !cfg_fires(rule) {
             out.push(rule.place.clone());
         }
     }

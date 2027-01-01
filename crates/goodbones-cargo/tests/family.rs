@@ -1198,6 +1198,68 @@ fn a_target_table_may_not_ask_for_what_is_forbidden() {
     });
 }
 
+fn built_for(dir: &str, triples: &[&str]) -> CargoCrate {
+    CargoCrate {
+        target_triples: triples.iter().map(|one| (*one).to_owned()).collect(),
+        ..asking(dir, &["target_os"])
+    }
+}
+
+#[test]
+fn a_target_table_may_not_be_for_a_triple() {
+    let policy = |entry: &str| {
+        format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ id: one-host, message: No., {entry} }}] }}\n"
+        )
+    };
+    let crates = || {
+        vec![
+            built_for("crates/a", &["wasm32-unknown-unknown", "mine.json"]),
+            built_for("crates/b", &[]),
+            built_for("crates/worker", &["mine"]),
+            built_for("xtask", &["mine"]),
+            CargoCrate {
+                member: false,
+                ..built_for("crates/vendored", &["mine"])
+            },
+        ]
+    };
+    let (of_cfgs, of_triples) = (
+        [
+            "one-host crates/a/Cargo.toml cfg(target_os)",
+            "one-host crates/b/Cargo.toml cfg(target_os)",
+        ],
+        [
+            "one-host crates/a/Cargo.toml target.wasm32-unknown-unknown",
+            "one-host crates/a/Cargo.toml target.mine.json",
+        ],
+    );
+    let both = [of_cfgs[0], of_triples[0], of_triples[1], of_cfgs[1]];
+    let of_cfg = "no `[target.'cfg(…)']` table that asks for target_*";
+    let of_triple = "no `[target.<triple>]` table, whichever the triple";
+    let cases: [(&str, &[&str], &[&str]); 4] = [
+        ("triples: true", &of_triples, &[of_triple]),
+        ("forbid: [target_*]", &of_cfgs, &[of_cfg]),
+        ("forbid: [target_*], triples: false", &of_cfgs, &[of_cfg]),
+        (
+            "forbid: [target_*], triples: true",
+            &both,
+            &[of_cfg, of_triple],
+        ),
+    ];
+    for (entry, found, explained) in cases {
+        let policy = policy(&format!("{entry}, except: crates/worker"));
+        assert_eq!(verdicts(&policy, crates()), found, "{entry}");
+        with_policy(&policy, |loaded| {
+            let policy = cargo_of(loaded.unwrap()).unwrap();
+            let said = explain_manifest_use_case(policy, "crates/a/Cargo.toml").unwrap();
+            assert_eq!(said.conditions, explained, "{entry}");
+            assert!(explain_manifest_use_case(policy, "crates/worker/Cargo.toml").is_none());
+        });
+    }
+}
+
 #[test]
 fn a_cfg_entry_leaves_the_allowlist_above_it_and_takes_captures() {
     let policy = r#"
@@ -1262,6 +1324,20 @@ fn a_cfg_entry_that_can_never_report_is_refused() {
             "cargo.cfg[0].except",
         ),
         ("{ forbid: [unix] }", "message"),
+        ("{ message: No. }", "cargo.cfg[0]: this forbids nothing"),
+        (
+            "{ message: No., triples: false }",
+            "cargo.cfg[0]: this forbids nothing",
+        ),
+        (
+            "{ message: No., forbid: [], triples: true }",
+            "cfg[0].forbid: this names no predicate",
+        ),
+        (
+            "{ message: No., triples: true, except: crates }",
+            "crates/cargo-cfg-0",
+        ),
+        ("{ message: No., triples: [mine] }", "cfg[0].triples"),
     ] {
         let found = said(entry);
         assert!(found.contains(why), "{entry}: {found}");
@@ -1291,6 +1367,40 @@ fn an_except_is_about_folders_of_crates() {
     assert_eq!(held("crates/a/*"), ["a", "a.old", "ab"]);
     assert_eq!(held("crates/a.old"), ["a", "a/b", "ab"]);
     assert!(held("crates/a*").is_empty());
+}
+
+#[test]
+fn a_triple_among_the_predicates_is_refused_with_the_key_that_takes_it() {
+    let said = |forbid: &str, more: &str| {
+        refusal(&format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: [unix, '{forbid}']{more} }}] }}\n"
+        ))
+    };
+    for triple in [
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "wasm32-*",
+        "*-apple-darwin",
+        "x86_64-pc-windows-msvc",
+        "thumbv8m.main-none-eabi",
+        "mine.json",
+    ] {
+        let found = said(triple, "");
+        assert!(found.contains("cargo.cfg[0].forbid[1]"), "{found}");
+        assert!(found.contains("Write `triples: true`"), "{found}");
+        assert!(!found.contains("Write `wasm32_"), "{found}");
+        let found = said(triple, ", triples: true");
+        assert!(found.contains("Leave it out: `triples: true`"), "{found}");
+    }
+    for (predicate, write) in [
+        ("target-has-atomic", "Write `target_has_atomic`."),
+        ("debug-assertions", "Write `debug_assertions`."),
+    ] {
+        let found = said(predicate, "");
+        assert!(found.contains(write), "{found}");
+        assert!(!found.contains("triples"), "{found}");
+    }
 }
 
 #[test]

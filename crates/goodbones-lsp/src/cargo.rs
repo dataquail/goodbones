@@ -7,7 +7,7 @@ use goodbones_cargo::{
 };
 use goodbones_rust::WorkspaceIndex;
 use goodbones_rust::modules::workspace::domain::cargo_manifest::DependencyKind;
-use goodbones_rust::modules::workspace::domain::platform::predicates_of;
+use goodbones_rust::modules::workspace::domain::platform::{Platform, platform_of};
 use goodbones_rust::modules::workspace::domain::workspace_index::{
     Crate, Dependency, DependencyTarget,
 };
@@ -54,6 +54,7 @@ fn crate_of(index: &WorkspaceIndex, one: &Crate) -> CargoCrate {
         member: one.workspace_member,
         lints_workspace: one.lints_workspace,
         target_predicates: one.target_predicates.clone(),
+        target_triples: one.target_triples.clone(),
         features: one.features.clone(),
         roots: targets.chain(outside).collect(),
         dependencies: one
@@ -124,8 +125,8 @@ fn dotted_key(text: &str) -> Vec<String> {
     parts
 }
 
-/// The keys of the `target` tables whose `cfg` names a predicate, each on a line of its own.
-fn target_spots(text: &str, predicate: &str) -> Vec<Span> {
+/// The keys of the `target` tables for a platform that is asked about, each on a line of its own.
+fn target_spots(text: &str, is_asked: &dyn Fn(&Platform) -> bool) -> Vec<Span> {
     let mut out = Vec::new();
     let mut table: Vec<String> = Vec::new();
     let mut at = 0;
@@ -143,7 +144,7 @@ fn target_spots(text: &str, predicate: &str) -> Vec<Span> {
         let is_stated_here = line.starts_with('[') || table.len() < 2;
         let asks = match key.as_slice() {
             [target, platform, ..] if target == "target" && is_stated_here => {
-                predicates_of(platform).is_ok_and(|names| names.iter().any(|one| one == predicate))
+                platform_of(platform).is_ok_and(|one| is_asked(&one))
             }
             _ => false,
         };
@@ -157,13 +158,23 @@ fn target_spots(text: &str, predicate: &str) -> Vec<Span> {
     out
 }
 
-/// Where a `Cargo.toml` says what a finding is about: each `target` table for a `cfg(…)`, each entry
+/// Where a `Cargo.toml` says what a finding is about: each `target` table for a `cfg(…)` or a
+/// `target.<triple>`, each entry
 /// taking the dependency the subject names (`serde`, or `serde/derive` for a feature of it), else the
 /// package's name when it is the subject. Nothing for a finding about the manifest as a whole.
 pub(crate) fn spots(text: &str, subject: Option<&str>) -> Vec<Span> {
     let asked = subject.and_then(|one| one.strip_prefix("cfg(")?.strip_suffix(')'));
     if let Some(predicate) = asked {
-        return target_spots(text, predicate);
+        return target_spots(text, &|platform| match platform {
+            Platform::Cfg(names) => names.iter().any(|one| one == predicate),
+            Platform::Triple(_) => false,
+        });
+    }
+    if let Some(triple) = subject.and_then(|one| one.strip_prefix("target.")) {
+        return target_spots(text, &|platform| match platform {
+            Platform::Triple(name) => name == triple,
+            Platform::Cfg(_) => false,
+        });
     }
     let Some(name) = subject
         .and_then(|one| one.split('/').next())
@@ -294,5 +305,32 @@ b = { cfg = 'cfg(unix)' }
         assert_eq!(lines("cfg(target_os)"), [2]);
         assert!(lines("cfg(windows)").is_empty());
         assert!(lines("cfg(x)").is_empty());
+    }
+
+    #[test]
+    fn a_triple_is_found_in_the_keys_of_target_tables() {
+        let text = r#"target.a-b-c.dependencies.x = "1"
+[package]
+name = "a-b-c"
+[dependencies]
+a-b-c = "1"
+[target.a-b-c.dev-dependencies]
+libc = "1"
+[target."a-b-c".build-dependencies.cc]
+[target]
+a-b-c.dependencies = {}
+[target.'mine.json'.dependencies]
+[target.a-b-c-d.dependencies]
+[target.'cfg(unix)'.dependencies.a-b-c]
+"#;
+        let lines = |subject: &str| -> Vec<usize> {
+            let spans = spots(text, Some(subject));
+            let line_of = |at: usize| text.get(..at).unwrap().matches('\n').count();
+            spans.iter().map(|span| line_of(span.start)).collect()
+        };
+        assert_eq!(lines("target.a-b-c"), [0, 5, 7, 9]);
+        assert_eq!(lines("target.mine.json"), [10]);
+        assert_eq!(lines("cfg(unix)"), [12]);
+        assert!(lines("target.x").is_empty());
     }
 }

@@ -379,6 +379,19 @@ fn checks_of(spec: &CargoSpec, aliases: &IndexMap<String, String>) -> Result<Vec
     Ok(out)
 }
 
+/// Whether what no predicate is called reads as the name of a target: `wasm32-wasip1`, `*-apple-darwin`,
+/// `mine.json`. Three words of a predicate do not, as `target-has-atomic`.
+fn reads_as_a_triple(written: &str) -> bool {
+    let is_of_one = |one: char| one.is_alphanumeric() || "_-.*?".contains(one);
+    let mut words = written.split('-');
+    let has_digit = |word: &str| word.contains(|one: char| one.is_ascii_digit());
+    let begins_with_an_arch = words.next().is_some_and(has_digit);
+    let more = words.count();
+    written.chars().all(is_of_one)
+        && !written.starts_with("target-")
+        && (more > 1 || more == 1 && begins_with_an_arch || written.ends_with(".json"))
+}
+
 /// The `cfg` entries of a node.
 fn add_cfgs(
     input: &CompileInput<'_>,
@@ -394,6 +407,25 @@ fn add_cfgs(
             message: Some(entry.message.clone()),
             path: at.clone(),
         }));
+        let refused = |keys: &[Segment], detail: &str| Refusal {
+            path: under(&at, keys),
+            detail: detail.to_owned(),
+        };
+        match &entry.forbid {
+            None if !entry.triples => {
+                return Err(refused(
+                    &[],
+                    "this forbids nothing. Write `forbid`, with the names of predicates, or `triples: true`",
+                ));
+            }
+            Some(names) if names.is_empty() && entry.triples => {
+                return Err(refused(
+                    &["forbid".into()],
+                    "this names no predicate. Leave it out: `triples: true` stands without it",
+                ));
+            }
+            None | Some(_) => {}
+        }
         let excepted = entry.except.as_ref().map_or_default(Globs::list);
         let except = excepted
             .iter()
@@ -421,15 +453,22 @@ fn add_cfgs(
             message: entry.message.clone(),
             selector: selector_of(placed, Vec::new())?,
             except,
+            triples: entry.triples,
             forbid: entry
                 .forbid
                 .iter()
+                .flatten()
                 .enumerate()
                 .map(|(index, one)| {
                     let path = under(&at, &["forbid".into(), index.into()]);
                     // Cargo's names are smaller than rustc's.
                     let is_letter = |one: char| one == '_' || one.is_ascii_alphanumeric();
                     if let Some(why) = no_predicate(one, is_letter) {
+                        let why = match (reads_as_a_triple(one), entry.triples) {
+                            (false, _) => why,
+                            (true, false) => "the name of a target, and `forbid` takes predicates. Write `triples: true` in place of this name, which refuses a table for any triple.".to_owned(),
+                            (true, true) => "the name of a target, and `forbid` takes predicates. Leave it out: `triples: true` refuses a table for any triple.".to_owned(),
+                        };
                         return Err(Refusal {
                             path,
                             detail: format!("this is \"{one}\", {why}"),

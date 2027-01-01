@@ -92,11 +92,14 @@ pub struct FeatureSpec {
     pub message: Option<String>,
 }
 
-/// Predicates that the `[target.'cfg(…)']` tables of a crate may not name.
+/// What the `[target.….*]` tables of a crate may not be for: the predicates of a `cfg(…)`, and triples.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CfgSpec {
     pub id: Option<String>,
-    pub forbid: Vec<String>,
+    pub forbid: Option<Vec<String>>,
+    /// Whether a table for a triple is refused.
+    #[serde(default)]
+    pub triples: bool,
     /// Globs over the crates' folders, from the repository's root.
     pub except: Option<Globs>,
     pub message: String,
@@ -110,7 +113,8 @@ fn cfg() -> Schema {
     let globs = Schema::Union(vec![Schema::String, strings()]);
     Schema::Struct(vec![
         id_field(),
-        required("forbid", described(ABOUT_CFG_FORBID, strings())),
+        optional("forbid", described(ABOUT_CFG_FORBID, strings())),
+        optional("triples", described(ABOUT_CFG_TRIPLES, Schema::Boolean)),
         optional("except", described(ABOUT_CFG_EXCEPT, globs)),
         required("message", Schema::String),
     ])
@@ -129,10 +133,13 @@ fn scoped_check() -> Schema {
     ])
 }
 
-const ABOUT_CFG: &str = "The predicates that no `[target.'cfg(…)']` table of these crates may name, \
-whatever the table holds. It makes no allowlist, and is about every crate beneath the folder.";
+const ABOUT_CFG: &str = "What no `[target.….*]` table of these crates may be for, whatever the table \
+holds: the predicates of a `cfg(…)`, or a triple. An entry states `forbid`, `triples: true` or both. It makes no allowlist, and is about every crate beneath the folder.";
 const ABOUT_CFG_FORBID: &str =
     "The names of predicates, as globs: `target_os`, `target_*`, `unix`.";
+const ABOUT_CFG_TRIPLES: &str = "`true`: no table is for a target by its name either, as \
+`[target.wasm32-unknown-unknown.dependencies]` is, whichever target that is. `false` is the same as \
+leaving it out.";
 const ABOUT_CFG_EXCEPT: &str = "The crates the rule is not about, by folder, as globs from the \
 repository's root: `crates/worker` is the crate there and any beneath it.";
 

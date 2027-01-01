@@ -111,10 +111,16 @@ pub fn explain_manifest_use_case(policy: &CargoPolicy, file: &str) -> Option<Man
             if !out.rules.contains(&said) {
                 out.rules.push(said);
             }
-            out.conditions.push(format!(
-                "no `[target.'cfg(…)']` table that asks for {}",
-                written(&rule.forbid)
-            ));
+            if !rule.forbid.is_empty() {
+                out.conditions.push(format!(
+                    "no `[target.'cfg(…)']` table that asks for {}",
+                    written(&rule.forbid)
+                ));
+            }
+            if rule.triples {
+                let said = "no `[target.<triple>]` table, whichever the triple";
+                out.conditions.push(said.to_owned());
+            }
         }
     }
     (!out.rules.is_empty()).then_some(out)

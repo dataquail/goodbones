@@ -18,7 +18,7 @@ const TYPESCRIPT: &str = "class A extends B { #p() {} m() { super(1); super.sm()
     a[\"b-c\"](); tag`x`; new X(); a?.opt(); a.catch(); a.super(); a.import(); $(); _(); $x9(); import(\"z\"); \
     नमस्ते(); ℘(); nn!(); } }\n@dec() class Q {}\n";
 
-/// A repository with files of both languages, each under its own folder.
+/// A repository with files of both languages: a folder of each, and one that holds a folder of each.
 fn said(manifest: &str, argv: &[&str]) -> (u8, String, String) {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "architecture.yaml", manifest);
@@ -26,14 +26,21 @@ fn said(manifest: &str, argv: &[&str]) -> (u8, String, String) {
     write(dir.path(), "tsconfig.json", "{}");
     write(dir.path(), "src/s/a.rs", RUST);
     write(dir.path(), "web/s/a.ts", TYPESCRIPT);
-    write(dir.path(), "both/a.rs", RUST);
-    write(dir.path(), "both/a.ts", TYPESCRIPT);
+    write(dir.path(), "both/rust/a.rs", RUST);
+    write(dir.path(), "both/web/a.ts", TYPESCRIPT);
     let out = run_in(dir.path(), argv, &Collation::root(), None);
     (out.code, out.stdout, out.stderr)
 }
 
+/// The scopes are those of the folder: one language, or both below `both/`.
 fn manifest(folder: &str, members: &Value, rest: &str) -> String {
-    let scopes = "{ files: \"^src/|\\\\.rs$\", language: rust }, { files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }";
+    let rust = "{ files: \"^src/|\\\\.rs$\", language: rust }";
+    let web = "{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }";
+    let scopes = match folder {
+        "src" => rust.to_owned(),
+        "web" => web.to_owned(),
+        _ => format!("{rust}, {web}"),
+    };
     format!(
         "resolve: {{ scopes: [{scopes}], unresolved: off }}\n\
          tree: {{ {folder}/: {{ layout: open, members: {members} }} }}\n{rest}"
@@ -101,6 +108,16 @@ fn one_that_can_never_report_is_refused() {
         ("web", r#"{"match": "go!*"}"#, "no call has such a name"),
         ("web", r#"{"in": "A"}"#, "states `in`"),
         ("both", r#"{"match": "a-*"}"#, "no call has such a name"),
+        ("both/rust", r#"{"match": "a-*"}"#, "rust and typescript"),
+        // TypeScript has no kinds, so its `$` is none of theirs.
+        (
+            "both/rust",
+            r#"{"kinds": ["function"], "match": "$*"}"#,
+            "no call has such a name",
+        ),
+        // A whole name goes by the files that are there, as on 0.5.0.
+        ("both/rust", r#"{"match": "$x"}"#, "rust: no call"),
+        ("both/web", r#"{"match": "panic!"}"#, "typescript: no call"),
     ] {
         let refusal = checked(folder, &[entry(more)]).expect_err(more);
         assert!(refusal.contains(why), "{folder} {more}\n{refusal}");
@@ -216,6 +233,44 @@ fn nothing_that_reports_is_refused() {
             assert!(!(is_refused && reports), "{folder} {glob}");
         }
         assert!(refused > 20 && refused < globs.len(), "{refused}");
+    }
+}
+
+/// What one language of the manifest can report is not refused for the files of another, whatever the
+/// roots of a run are and whatever a sector is written in. Each of these loaded on 0.5.0.
+#[test]
+fn what_another_language_can_report_loads() {
+    for (folder, glob) in [("both/rust", "$*"), ("both/web", "panic!*")] {
+        let found = checked(folder, &[entry(&json!({ "match": glob }).to_string())]);
+        assert_eq!(found, Ok(Vec::new()), "{glob}");
+    }
+    let members = json!([
+        entry(r#"{"match": "$*"}"#),
+        entry(r#"{"match": ["go", "panic!"]}"#)
+    ]);
+    let policy = manifest("both", &members, "");
+    for (root, expected) in [("both", 4), ("both/rust", 2), ("both/rust/a.rs", 2)] {
+        let (_, out, error) = said(&policy, &["check", root, "--json"]);
+        let read: Value = serde_json::from_str(&out).expect(&error);
+        assert_eq!(read["violations"].as_array().unwrap().len(), expected);
+    }
+    for (glob, sector, name) in [
+        ("$*", "both/web", "$x9"),
+        ("panic!*", "both/rust", "panic!"),
+    ] {
+        let rest = format!(
+            "campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"both/**\"]\n\
+             \x20   perimeter: {{ glob: \"both/*/\" }}\n    objectives: {{}}\n\
+             \x20   endState: {{ \"~/\": {{ layout: open, members: [{}] }} }}\n",
+            entry(&json!({ "match": glob }).to_string())
+        );
+        let policy = manifest("both", &json!([]), &rest);
+        let argv = ["campaigns", "status", "--sector", sector, "both"];
+        let (code, out, error) = said(&policy, &argv);
+        assert_eq!(code, 0, "{error}");
+        assert!(out.contains(name), "{out}");
+        let (_, _, error) = said(&policy, &["check", "both"]);
+        assert!(!error.contains("ConfigInvalid"), "{error}");
     }
 }
 

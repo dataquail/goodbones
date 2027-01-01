@@ -79,7 +79,7 @@ A constructor is not a call: `new EventSource(url)` is never reported
 `use[A-Z]*` matches hooks but not `user`. See
 [Patterns](/goodbones/architecture-rules/manifest/patterns/).
 
-An entry over calls that could never report is refused at load. A call goes by its last name alone, so write
+An entry over calls that could never report, in any language of `resolve.scopes`, is refused at load. A call goes by its last name alone, so write
 `unwrap*` and not `Option::unwrap*`. Of several patterns in `match`, one that a call can meet is enough. Nothing
 holds a call, so an entry over calls takes no `in` and no `declares`.
 

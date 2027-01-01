@@ -223,10 +223,12 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
     name.into_iter().chain(holder).collect()
 }
 
-/// A rule over calls whose `match` takes no name that a call of its `kinds` has in any of the languages.
-/// What `matchNot` and `allow` leave of those it takes is not asked (ADR 7).
+/// A rule over calls whose `match` takes no name that a call has in any language of the manifest. A file
+/// of another language may come, or be outside the roots of this run, so those that the rule `reached`
+/// refuse it alone only for what they always did: a whole name, without `kinds` (ADR 7).
 pub(crate) fn calls_refused(
-    languages: &[&dyn Language],
+    routed: &[&dyn Language],
+    reached: &[&dyn Language],
     place: &str,
     rule: &MemberRule,
 ) -> Option<KindRefusal> {
@@ -234,25 +236,23 @@ pub(crate) fn calls_refused(
     if rule.subject != MemberSubject::Calls || is_proved || rule.match_written.is_empty() {
         return None;
     }
-    let is_of_a_kind = |name: &str| {
-        let kinds = rule.kinds.as_ref();
-        let is_macro = name.ends_with('!');
-        kinds.is_none_or(|all| all.iter().any(|one| (*one == SiteKind::Macro) == is_macro))
+    let is_dead = |languages: &[&dyn Language]| {
+        let mut globs = rule.match_written.iter();
+        !globs.any(|glob| may_call(languages, rule, glob))
     };
-    let may = |glob: &str| {
-        languages.iter().any(|language| {
-            may_take(
-                glob,
-                &|name| language.may_name(NameOf::Call, name),
-                &is_of_a_kind,
-            )
-        })
-    };
-    if rule.match_written.iter().any(|glob| may(glob)) {
+    let name = rule.probe.name.as_str();
+    let is_whole = rule.kinds.is_none() && !is_built(name);
+    let has_it = |one: &&dyn Language| one.may_name(NameOf::Call, name);
+    let languages = if is_dead(routed) {
+        routed
+    } else if is_whole && !reached.iter().any(has_it) && is_dead(reached) {
+        reached
+    } else {
         return None;
-    }
+    };
     let meant = rule.match_written.iter().map(|glob| call_meant(glob));
-    let mut meant = meant.filter(|one| !one.chars().all(|one| one == '*') && may(one));
+    let mut meant =
+        meant.filter(|one| !one.chars().all(|one| one == '*') && may_call(languages, rule, one));
     let write = meant
         .next()
         .map_or_else(String::new, |one| format!(". Write `{one}`"));
@@ -263,8 +263,30 @@ pub(crate) fn calls_refused(
         kind: rule.match_written.join("\", \""),
         language: ids.join(" and "),
         because: Some(format!(
-            "no call has such a name, so the rule could never report: one goes by its last name alone, of letters, digits and `_`{write}"
+            "no call has such a name, so the rule could never report: one goes by its last name alone{write}"
         )),
+    })
+}
+
+/// Whether a glob takes a name that a call of the rule's `kinds` has in one of the languages. One that
+/// does not tell kinds apart has none to a rule that states them.
+fn may_call(languages: &[&dyn Language], rule: &MemberRule, glob: &str) -> bool {
+    languages.iter().any(|language| {
+        let subjects = language.vocabulary().subjects;
+        let mut told = subjects.iter();
+        let told = told.find(|(subject, _)| *subject == MemberSubject::Calls);
+        let has = |kind: &SiteKind| told.is_some_and(|(_, kinds)| kinds.contains(kind));
+        let is_of_a_kind = |name: &str| {
+            let is_macro = name.ends_with('!');
+            let is_one = |kind: &SiteKind| (*kind == SiteKind::Macro) == is_macro && has(kind);
+            let kinds = rule.kinds.as_ref();
+            kinds.is_none_or(|all| all.iter().any(is_one))
+        };
+        may_take(
+            glob,
+            &|name| language.may_name(NameOf::Call, name),
+            &is_of_a_kind,
+        )
     })
 }
 

@@ -735,6 +735,12 @@ impl Capabilities<'_, '_> {
             }
             paths
         };
+        let routed = {
+            let mut all: Vec<&dyn Language> = self.routes.iter().map(|one| one.language).collect();
+            all.sort_by_key(|one| one.id().to_owned());
+            all.dedup_by_key(|one| one.id().to_owned());
+            all
+        };
         // A name may be of any language that the rule reaches.
         let reached = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&dyn Language> {
             let of_files: Vec<&dyn Language> = files
@@ -764,7 +770,7 @@ impl Capabilities<'_, '_> {
             let place = rule.place.as_ref().unwrap_or(&rule.name);
             let languages = reached(&compiled.from, &compiled.from_not);
             found.extend(names_refused(&languages, place, &names_of_member(rule)));
-            found.extend(calls_refused(&languages, place, rule));
+            found.extend(calls_refused(&routed, &languages, place, rule));
         }
         for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {

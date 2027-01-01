@@ -512,6 +512,9 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         "struct S { § a: A<<base::T as B>::C, base::D>, § b: A<-1, base::N>, c: log::T }",
         "struct S(§ A<base::B, C>, log::T);",
         "fn f() { S { § a: b < c, d: log::a() > e } }",
+        "fn f() { S { § a: b < c, d, e: log::a() > f } }",
+        "fn f() { S { § a: b < c, #[cfg(unix)] d: log::a() > e } }",
+        "fn f() { S { § a: b < c, #[cfg(unix)] d, e, #[inline] f: log::a() > g } }",
         "fn f() { § { base::a() } |x| log::a(); }",
         "fn f() { § if let Some(x) = unsafe { g() } { base::a(x); } log::a() }",
         "fn f() { § if g::<u8, u8>() { base::a(); } log::a() }",
@@ -756,11 +759,12 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
         )
     };
     let shifted = |path: &str| format!("HashMap<<T as A<{path}>>::B, {path}>");
-    let types: [&dyn Fn(&str) -> String; 6] = [
+    let types: [&dyn Fn(&str) -> String; 7] = [
         &|path| type_of(0, path),
         &|path| type_of(32, path),
         &|path| type_of(256, path),
         &|path| format!("HashMap<&&{path}, {path}>"),
+        &|path| format!("Triple<K, V, {path}>"),
         &callback,
         &shifted,
     ];
@@ -779,6 +783,9 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
         "§ a: TYPE name, b: NEXT name",
         "§ A => TYPE name, B => NEXT name",
         "§ a = TYPE, b = NEXT",
+        "§ TYPE -> f, NEXT -> g",
+        "§ a: TYPE -> f, b: NEXT -> g",
+        "§ a = TYPE -> f, b = NEXT -> g",
     ] {
         for of in types {
             let one = |attribute: &str| {
@@ -793,5 +800,22 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
             let (all, text) = one("");
             assert!(all.iter().any(|one| one == "base T"), "{text}");
         }
+    }
+}
+
+/// As code the second is read. As tokens each can be the end of a type too, so it is in doubt.
+#[test]
+fn of_two_values_the_second_is_in_doubt_where_a_type_can_go_on() {
+    for (after, expected) in [
+        ("d", &["log a"][..]),
+        ("-d", &["log a"]),
+        ("{ d }", &[]),
+        ("::std::f64::MAX", &[]),
+        ("<T>::N", &[]),
+        ("|d| e", &[]),
+    ] {
+        let body = format!("m! {{ @ g(#[cfg(test)] a < b, log::a() > {after}) }}");
+        let found = pulled(&read(&body));
+        assert_eq!(found, expected, "{body}");
     }
 }

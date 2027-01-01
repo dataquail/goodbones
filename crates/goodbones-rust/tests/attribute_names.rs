@@ -61,7 +61,6 @@ fn the_name_of_its_own_item_hides_no_crate() {
         ("pub use std::io as other;", Some("std#io")),
         ("extern crate std as other;", Some("std#*")),
         ("extern crate self as other;", None),
-        ("use crate::y::*;", None),
     ] {
         for attribute in [
             "#[other::wipe]",
@@ -131,32 +130,104 @@ fn a_generic_parameter_hides_no_crate() {
     );
 }
 
+/// It may be the one that is meant. So all is read as if the attribute stood on something else, and nothing is lost
+/// that leads to the crate through an item, as it did before #411.
 #[test]
 fn another_item_of_the_name_counts() {
-    // The second module is the one that rustc reads.
-    assert_read(
-        "mod p { pub use plain::wipe; } #[other::wipe] mod other {} mod other { pub use crate::x::p::*; }",
-        &["plain#wipe", "plain#wipe"],
-    );
+    for (file, text, expected) in [
+        (
+            ROOT,
+            "#[cfg(all())] #[other::a] extern crate other; #[cfg(any())] mod other {}",
+            &[A, "other#*"][..],
+        ),
+        (
+            BELOW,
+            "#[cfg(all())] #[other::a] extern crate other; #[cfg(any())] mod other {}",
+            &[A, "other#*"],
+        ),
+        (
+            ROOT,
+            "#[cfg(all())] #[other::a] pub use other; #[cfg(any())] use std as other;",
+            &[A, "other#*", "std#a", "std#*"],
+        ),
+        (
+            ROOT,
+            "#[cfg(all())] #[other::a] extern crate other; #[cfg(any())] extern crate std as other;",
+            &[A, "other#*", "std#a", "std#*"],
+        ),
+        (
+            BELOW,
+            "mod n { pub use other; } #[cfg(all())] #[other::a] use n::other; #[cfg(any())] mod other {}",
+            &["other#*", A, "other#*"],
+        ),
+        // The second module is the one that rustc reads.
+        (
+            BELOW,
+            "mod p { pub use plain::wipe; } #[other::wipe] mod other {} mod other { pub use crate::x::p::*; }",
+            &["plain#wipe", "plain#wipe"],
+        ),
+        (
+            BELOW,
+            "#[cfg(a)] use plain as other; #[cfg(b)] #[other::wipe] use std as other;",
+            &["plain#*", "plain#wipe", "std#wipe", "std#*"],
+        ),
+    ] {
+        assert_eq!(imports(&read(file, text)), expected, "{file}: {text}");
+    }
+    let text = "fn f() { #[cfg(all())] #[other::a] use other; #[cfg(any())] mod other {} }";
+    let limits = read(BELOW, text).limits;
+    assert!(limits.iter().any(|one| {
+        one.reason
+            .contains("`other::a` starts with `other`, which is either")
+    }));
+}
+
+/// Each leads to the crate, and a macro that keeps the item is accepted too.
+#[test]
+fn an_item_that_is_the_crate_itself_is_read_as_before() {
+    for (text, expected) in [
+        ("#[other::a] use other;", &[A, "other#*"][..]),
+        ("#[other::a] pub use other;", &[A, "other#*"]),
+        ("#[other::a] extern crate other;", &[A, "other#*"]),
+        ("#[other::a] use other::{self, a as b};", &[A, "other#*", A]),
+        (
+            "mod n { pub use other; } #[other::a] use n::other;",
+            &["other#*", A, "other#*"],
+        ),
+        ("#[q::a] use other as q;", &[A, "other#*"]),
+        ("#[q::a] extern crate other as q;", &[A, "other#*"]),
+    ] {
+        for file in [ROOT, BELOW] {
+            assert_eq!(imports(&read(file, text)), expected, "{file}: {text}");
+        }
+    }
+}
+
+/// rustc reads each from the crate, or from the item outside.
+#[test]
+fn what_is_still_missed() {
     for text in [
-        "use plain as other; #[other::wipe] mod other {}",
-        "#[other::wipe] mod other {} use plain as other;",
-        "#[cfg(a)] use plain as other; #[cfg(b)] #[other::wipe] use plain as other;",
+        "#[cfg(all())] #[other::wipe] mod other {} #[cfg(any())] mod other {}",
         "use plain as other; fn f() { #[other::wipe] struct other; }",
+        "#[other::wipe] use crate::y::*;",
+        "#[wipe] trait other { #[other::a] fn f(); }",
+        "#[wipe] trait other { fn f() { #[other::a] struct S; } }",
     ] {
         let found = imports(&read(BELOW, text));
-        assert!(found.iter().any(|one| one == "plain#wipe"), "{text}");
-        assert!(!found.iter().any(|one| one == WIPE), "{text}");
+        assert!(
+            !found.iter().any(|one| one.ends_with("#wipe") || one == A),
+            "{text}: {found:?}"
+        );
     }
-    // rustc refuses these.
-    for text in [
-        "#[other::wipe] mod other {} mod other {}",
-        "mod other {} fn f() { #[other::wipe] mod other {} }",
-        "use crate::y::*; #[other::wipe] mod other {}",
-    ] {
-        let found = imports(&read(BELOW, text));
-        assert!(!found.iter().any(|one| one == WIPE), "{text}: {found:?}");
-    }
+}
+
+/// A glob that leads back to the module of the item does not bring the name in again.
+#[test]
+fn a_glob_over_its_own_module_is_past_too() {
+    assert_read(
+        "mod m { pub use super::*; } use m::*; #[other::wipe] pub mod other {}",
+        &[WIPE],
+    );
 }
 
 #[test]
@@ -164,6 +235,10 @@ fn a_name_is_looked_up_behind_a_use_without_the_item_too() {
     assert_read(
         "use other as q; #[q::wipe] use std as q;",
         &["other#*", WIPE, "std#*"],
+    );
+    assert_read(
+        "#[alloc::a] use std::alloc::alloc;",
+        &["alloc#a", "std#alloc::alloc"],
     );
     assert_read(
         "#[other::wipe] use std::{fmt, io as other};",
@@ -183,8 +258,8 @@ fn an_extern_crate_of_the_root_is_out_for_its_own_attribute_alone() {
             &[WIPE, "std#*", "std#a"][..],
         ),
         (
-            "#[cfg(a)] extern crate plain as other; #[cfg(b)] #[other::wipe] extern crate std as other;",
-            &["plain#*", "plain#wipe", "std#*"],
+            "extern crate plain as other; mod m { #[other::a] use std as other; }",
+            &["plain#*", "plain#a", "std#*"],
         ),
         // In another module's file it is no name of the prelude.
         (
@@ -196,15 +271,14 @@ fn an_extern_crate_of_the_root_is_out_for_its_own_attribute_alone() {
     }
 }
 
-/// What follows an attribute is read in the whole scope and with the generic parameters.
+/// In the whole scope, and with the generic parameters.
 #[test]
-fn what_is_taken_out_is_there_again_afterwards() {
+fn what_follows_an_attribute_is_read_as_without_it() {
     for item in [
         "mod other {}",
         "struct other;",
         "use plain as other;",
         "extern crate plain as other;",
-        "use crate::y::*;",
     ] {
         for attribute in [
             "#[other::wipe]",
@@ -244,10 +318,6 @@ fn what_names_no_crate_is_read_as_before() {
     ] {
         assert_read(text, &[]);
     }
-    let facts = read(BELOW, "#[fmt::a] use std::fmt;");
-    assert_eq!(imports(&facts), ["std#fmt"]);
-    let mut limits = facts.limits.iter();
-    assert!(limits.any(|one| one.reason.starts_with("`fmt::a` starts with `fmt`")));
 }
 
 #[test]

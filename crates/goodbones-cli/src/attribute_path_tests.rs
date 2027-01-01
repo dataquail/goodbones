@@ -461,3 +461,36 @@ fn a_finding_on_the_module_of_the_name_leaves_a_stale_baseline() {
     assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
     assert_eq!(said(&dir, &["check", "crates"]).0, 0);
 }
+
+/// What a crate root declares is the root's on the disk, and not that of the short `source` of a probe.
+#[test]
+fn a_probe_at_a_crate_root_is_read_with_the_names_of_the_root() {
+    let probe =
+        |source: &str| format!("{{ path: crates/app/src/lib.rs, source: {source:?}, {EDGES} }}");
+    let manifest = campaign(
+        USES_SERDE,
+        &probe("fn f() { legacy::x(); }"),
+        &probe("fn f() { std::x(); }"),
+    )
+    .replace("x\\\\.rs$", "\\\\.rs$");
+    let dir = repository(&manifest, WITHOUT);
+    let root = "pub mod x;\npub mod y;\nextern crate serde as legacy;\n";
+    write(dir.path(), "crates/app/src/lib.rs", root);
+    let (code, text) = said(&dir, &["campaigns", "status", "crates"]);
+    assert_eq!(code, 0, "{text}");
+}
+
+/// A `deny` that finds it beside another item of the name goes on finding it.
+#[test]
+fn an_import_beside_a_cfg_variant_of_the_name_is_kept() {
+    let deny = over_app(
+        "imports: { unrestricted: true, deny: [{ id: d, message: m, match: \"crates/other/**\", symbols: [a] }] }",
+    );
+    for text in [
+        "#[cfg(all())]\n#[other::a]\nextern crate other;\n#[cfg(any())]\nmod other {}\n",
+        "#[cfg(all())]\n#[other::a]\npub use other;\n#[cfg(any())]\nuse std as other;\n",
+        "#[cfg(all())]\n#[other::a]\nextern crate other;\n#[cfg(any())]\nextern crate std as other;\n",
+    ] {
+        assert_eq!(reported(&deny, text), ["d"], "{text}");
+    }
+}

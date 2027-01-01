@@ -234,6 +234,16 @@ The path of a macro call is not read where it starts at a generic parameter with
 `fn f<other>() { other::m!(); }`, and no limit says so ([#430](https://github.com/dataquail/goodbones/issues/430)).
 The path of an attribute is.
 
+The path of an attribute can be read wrong where an item has the name of the crate that it begins with, and no limit
+says so ([#434](https://github.com/dataquail/goodbones/issues/434)):
+
+- where two items in scope have the name, as `#[other::wipe] mod other {}` and another `mod other {}` under two `cfg`s;
+- where the attribute is on a glob `use` that brings the name in, as `#[other::wipe] use crate::m::*;`;
+- where it is on what is in the item, as in `#[other::rename] trait other { #[other::a] fn f(); }`.
+
+rustc accepts these only where a macro deletes or renames the item. Where its own item alone has the name, as in
+`#[other::wipe] mod other {}`, the attribute is an import of the crate.
+
 ### Paths in the arguments of a macro
 
 Where the arguments are no expressions, only the macro knows what they mean, so a path is read by how it starts.

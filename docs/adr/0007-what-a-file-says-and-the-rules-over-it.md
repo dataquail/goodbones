@@ -1143,7 +1143,7 @@ rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, a
   at the usual place, and `orphans` does not report that file.
 - **That the module is always there.** Beside a `m! { mod dep; }` of no `cfg`, rustc takes the module for a path
   outside a `use`, as `dep::f()`, in the edition 2015 for a `use dep::f;` too, and for `use alloc::S;` beside a `mod
-  alloc;`. Here each is of the crate. rustc takes it before a glob too: of `m! { mod sys; } use super::*;`, `sys::f()`
+alloc;`. Here each is of the crate. rustc takes it before a glob too: of `m! { mod sys; } use super::*;`, `sys::f()`
   is of the module, and here of what the glob gives. `self::` says which is meant.
 - **What the other arm gives through a glob over the module that holds both.** After `use super::*;` in a child, a
   `sys::f()` is of the module, as in ordinary code, also where a `use other::sys;` stands beside the macro.

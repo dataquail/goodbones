@@ -1174,24 +1174,34 @@ a trait or an enum as to a module. A name that a `use` binds comes before a crat
 
 - **The nearest that has the name gives it.** An item, a `mod` or a generic parameter of the file hides a `use` further
   out, and a `let` hides nothing. No `mod` sees what is bound outside it.
-- **A `use` in the body binds in its group,** and in those within it. So does a generic parameter of a `fn`, an `impl` or a
-  type there, which hides a crate of its name too.
+- **A `use` in the body binds in its group,** and in those within it.
+- **A generic parameter in the body puts a bound name in doubt** in the whole group that its item stands in, since how far
+  the item goes is not told. So `m::q` is not read in `fn a<m>() {} fn b() { m::q() }`. A crate's name it leaves alone.
+- **A glob in the body never gives a bound name.** Where it may give the name as well, by what the index knows or since
+  something in another module of the body has it, the path is not read, unless the `use` stands in the glob's own group
+  or nearer. A crate's name it gives only to its own group, and beside that puts it in doubt.
 - **Beside its group it is in doubt,** since the braces may be a block or an arm of a `cfg_if!`: in
-  `{ use a::x; } x::y` the path is not read. `{ use other::other; } other::x` is one of the crate, as before.
+  `{ use a::x; } x::y` the path is not read, also where a `use` of the file gives `x`. `{ use other::other; } other::x`
+  is one of the crate, as before.
 - **An item of the body hides the name in all of its module** of the body, and in no other. The `type` of an `impl` or a
-  `trait` gives no such name. What a `use` takes from a hidden name is in doubt with it: after `mod key; use key::Key;`
-  in a body, `Key::new` is not read, since `key` may be a crate or what another `use` binds as well.
+  `trait` counts as an item, since what an `impl` begins is not sure among tokens. What a `use` takes from a hidden name
+  is in doubt with it: after `mod key; use key::Key;` in a body, `Key::new` is not read, since `key` may be a crate or
+  what another `use` binds as well.
 - **A `use` under `#[cfg(test)]` binds nothing,** as in ordinary code, and no import in inline test code is read.
 - **In a `macro_rules!`** still only `$crate` is sure.
-- **More than 64 groups that bind something around one path, or more than 32 different `use`s of one name in a group,** leave
-  it unread, so that the cost stays in proportion.
+- **More than 64 groups that bind something around a path through a bound name, or more than 32 `use`s on its way,** leave
+  it unread, so that the cost stays in proportion. Those of the file count, and one that is gone through twice counts
+  twice. What starts at a crate is read at any depth. In ordinary code there is no such bound
+  ([#443](https://github.com/dataquail/goodbones/issues/443)).
+- **No path through a bound name is unresolved.** After `use other as o;`, `o::shared::x()` may go into a `#[path]` module
+  that `other` declares. In ordinary code that fails under `unresolved: error`. A macro says nothing of it, since what it
+  makes of the tokens is not known and the `use` is resolved.
 
 **What it cannot tell:** a path through a `mod x;` or an item that the file declares, and one through a name that only a
 glob brings in and that is no crate, are not read. Each is under the limit of the body.
 
-**What can fail by it** is each thing listed for #372 above, by a path that #372 did not read. No import is newly lost that
-ordinary code would not lose: a path through a `use` that names nothing is none. One through a module that another crate
-declares with `#[path]` is unresolved, as the `use` of it is.
+**What can fail by it** is each thing listed for #372 above, by a path that #372 did not read. No import is newly lost,
+and none newly unresolved.
 
 ### 13. Where this differs from the xtask
 

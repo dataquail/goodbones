@@ -292,13 +292,19 @@ These are not read:
 - a path through a module or an item that the file declares, as `x::S` beside a `mod x;`, or through a name that only a
   glob brings in and that is no crate. Write `self::x::S`;
 - a path that starts at a name which an item of the arguments declares in the same module, though a crate or a `use` has
-  that name too, and one through a `use` of something in it, as `Key::new` after `mod key; use key::Key;`;
-- a path beside the braces in the arguments that hold the `use` it goes through, as `{ use a::x; } x::S`, since they may
-  be a block;
-- a path in more than 64 braces, each with a `use`, a glob or a generic parameter of its own, or through a name that
-  more than 32 different `use`s in the same braces bind;
-- a path that starts at the name of a crate, where a glob beside it may bring in the same name, or where there are more
-  than 32 different globs beside it;
+  that name too, and one through a `use` of something in it, as `Key::new` after `mod key; use key::Key;`. A `type` in
+  an `impl` or a `trait` there counts as one of the module;
+- a path beside the braces in the arguments where a `use` gives its first name, as `{ use a::x; } x::S`, since they may
+  be a block. This is so too where a `use` of the file gives the name, as for `m::b` after `use other::m;` in
+  `fn f() { use crate::y as m; } fn g() { m::b() }`;
+- a path through a name that a `use` binds, where a generic parameter of an item beside it or around it has the name, as
+  `m::b` in `fn f<m>() {} fn g() { m::b() }`;
+- a path whose first name a glob in the arguments may give as well, unless the `use` that gives it stands beside that
+  glob or nearer, and any but those from `crate`, `self`, `super` or `::` beside more than 32 different globs;
+- a path through a name that a `use` binds, in more than 64 braces that each have a `use`, a glob or a generic parameter
+  of their own, or where more than 32 `use`s are gone through to find what the name is;
+- a path through a name that a `use` binds, into a module that names its file with `#[path]`. It is no unresolved
+  import, as it is in ordinary code;
 - a path into this crate whose end is not written out, as `crate::$x`, `$crate::$x()` or `crate::y::$x`, where the
   module it stops at has modules in files of their own: `$x` may be one of them. `$crate::y::{$x, S}` is an import of
   `S`;

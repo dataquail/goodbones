@@ -37,7 +37,7 @@ type UserRepositoryShape = {
 | `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg`, `modules`, `implementations`, `macroNames` or `literals`. Required. |
 | `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                                                          |
 | `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips.                                        |
-| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                                                                     |
+| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all but `value`.                                                                                         |
 | `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code.                                        |
 | `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                                                                   |
 | `in`       | Globs against what holds the name: the declaration of a member, the trait of an implementation, the macro of a macro name, the attribute of a string.    |
@@ -88,7 +88,7 @@ of kind `macro` is named `panic!`, not `panic`.
 | `subject`    | `kinds`                                                                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `members`    | `function`, `field`, `type`, `constant`                                                                                                                                   |
-| `calls`      | `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`), `macro`                                                                                                        |
+| `calls`      | `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`), `macro`, `value` (`a::f` [passed and not called](#functions-that-are-passed))                                  |
 | `keywords`   | `function`, `block`, `closure`, `impl`, `trait`, `extern` (an `extern` block), `type` (an `unsafe fn()` type), `attribute` (in its arguments), `macro` (among its tokens) |
 | `cfg`        | `predicate`, `macro` (a `target_…` name that a macro is handed outside a `cfg`)                                                                                           |
 | `attributes` | `inner` (`#![allow(…)]`), `outer` (`#[allow(…)]`)                                                                                                                         |
@@ -104,6 +104,25 @@ of kind `macro` is named `panic!`, not `panic`.
       kinds: [function] # an associated type is no verb
       allow: [find_one, find_many, insert_one]
 ```
+
+### Functions that are passed
+
+`x.map(Option::unwrap)` calls `map`, and hands it a function that panics. That is a `value`, by its last
+segment, and only an entry that lists `value` in its `kinds` is about one:
+
+```yaml
+"crates/domain/src/":
+  members:
+    - message: "The domain never panics."
+      subject: calls
+      kinds: [method, path, macro, value]
+      match: [unwrap, expect, "panic!"]
+```
+
+An entry over `calls` without `kinds` is about what is called, and so is the `subject: calls` of a
+[`listedIn`](#names-that-another-file-lists). Nothing holds a value, so an entry that lists the kind takes no `in`
+and no `declares`. A name passed bare, as in `x.map(unwrap)`, is not one:
+[what Rust's are](/goodbones/architecture-rules/languages/rust/#functions-that-are-passed).
 
 ## Keywords and attributes
 

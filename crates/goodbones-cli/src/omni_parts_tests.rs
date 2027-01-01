@@ -427,7 +427,7 @@ fn held_by(entry: &Value) -> Vec<String> {
 
 /// The rows of `test` for an entry under a manifest, or none where that manifest is refused, or has no
 /// rule left by the name that a verdict gives.
-fn verdicts(folder: &Path, manifest: &Value, entry: &Value) -> Option<Vec<Value>> {
+pub(crate) fn verdicts(folder: &Path, manifest: &Value, entry: &Value) -> Option<Vec<Value>> {
     let stated = json!({ "roots": ["crates", "xtask"], "plants": [entry] });
     write(folder, "architecture.json", &manifest.to_string());
     write(folder, "one.test.json", &stated.to_string());

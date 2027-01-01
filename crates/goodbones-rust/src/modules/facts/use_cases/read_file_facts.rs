@@ -267,6 +267,8 @@ struct Reader<'c, 'i> {
     in_test: bool,
     /// What is visited is in the arguments of a macro, whose `unsafe`s are read as tokens.
     in_macro: bool,
+    /// What is visited is a pattern that is read as an expression: a path in it is no value.
+    in_pattern: bool,
     literals: Literals,
     out: ReadFacts,
 }
@@ -1328,6 +1330,22 @@ impl Reader<'_, '_> {
         self.site(site, span.start());
     }
 
+    /// A path that is not the callee of a call. A bare name is nearly always a local variable, so it is none.
+    fn value(&mut self, path: &syn::ExprPath) {
+        if !self.in_pattern
+            && !is_bare(path)
+            && let Some(last) = path.path.segments.last()
+        {
+            self.call(name_of(&last.ident), SiteKind::Value, last.ident.span());
+        }
+    }
+
+    fn within_pattern(&mut self, visit: impl FnOnce(&mut Self)) {
+        let before = std::mem::replace(&mut self.in_pattern, true);
+        visit(self);
+        self.in_pattern = before;
+    }
+
     fn word(
         &mut self,
         subject: MemberSubject,
@@ -1501,8 +1519,8 @@ impl Reader<'_, '_> {
         );
     }
 
-    /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
-    /// `member_sites` counts as it did.
+    /// A name in test code is kept apart, and so is a value, a keyword, an attribute or a predicate, so that what
+    /// counts `member_sites` counts as it did.
     fn site(&mut self, site: Site, start: proc_macro2::LineColumn) {
         let position = self.lines.position(start);
         let is_a_word = match site.subject {
@@ -1515,7 +1533,7 @@ impl Reader<'_, '_> {
             | MemberSubject::Literals => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
-        if site.test || is_a_word {
+        if site.test || is_a_word || site.kind == Some(SiteKind::Value) {
             self.out.sites.push(ReadSite {
                 site,
                 position,
@@ -1638,6 +1656,11 @@ impl Reader<'_, '_> {
         visit(self);
         self.in_test = before;
     }
+}
+
+/// Whether an expression is one name, with nothing that qualifies it.
+fn is_bare(path: &syn::ExprPath) -> bool {
+    path.qself.is_none() && path.path.leading_colon.is_none() && path.path.segments.len() == 1
 }
 
 /// The paths a `derive(…)` lists.
@@ -1833,8 +1856,20 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
         self.gated(expr_attrs(expr), expr, TEST_CODE, |me| {
+            if let Expr::Path(path) = expr {
+                me.value(path);
+            }
             visit::visit_expr(me, expr);
         });
+    }
+
+    /// The ends of a range are expressions to syn in a pattern too.
+    fn visit_pat(&mut self, pat: &'ast syn::Pat) {
+        if let syn::Pat::Range(_) = pat {
+            self.within_pattern(|me| visit::visit_pat(me, pat));
+        } else {
+            visit::visit_pat(self, pat);
+        }
     }
 
     fn visit_arm(&mut self, arm: &'ast syn::Arm) {
@@ -2181,15 +2216,21 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         if let Expr::Path(callee) = call.func.as_ref()
             && let Some(last) = callee.path.segments.last()
         {
-            let is_bare = callee.qself.is_none()
-                && callee.path.leading_colon.is_none()
-                && callee.path.segments.len() == 1;
-            let kind = if is_bare {
+            let kind = if is_bare(callee) {
                 SiteKind::Function
             } else {
                 SiteKind::Path
             };
             self.call(name_of(&last.ident), kind, last.ident.span());
+            // As `visit::visit_expr_call`, but that the callee is not visited as an expression, which is a value.
+            for attr in &call.attrs {
+                self.visit_attribute(attr);
+            }
+            self.visit_expr_path(callee);
+            for one in &call.args {
+                self.visit_expr(one);
+            }
+            return;
         }
         visit::visit_expr_call(self, call);
     }
@@ -2241,8 +2282,19 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         }
         let around = std::mem::replace(&mut self.in_macro, true);
         if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
-            for expr in &exprs {
-                self.visit_expr(expr);
+            // `matches!(x, a::B)` parses as two expressions, and the second is a pattern. What an assertion
+            // has after it is its message.
+            let has_pattern = is_of_std
+                && matches!(
+                    name.as_str(),
+                    "matches" | "assert_matches" | "debug_assert_matches"
+                );
+            for (at, expr) in exprs.iter().enumerate() {
+                if has_pattern && at == 1 {
+                    self.within_pattern(|me| me.visit_expr(expr));
+                } else {
+                    self.visit_expr(expr);
+                }
             }
         } else if let Some(body) = (name == "matches" && is_of_std)
             .then(|| mac.parse_body::<MatchesBody>().ok())
@@ -2461,6 +2513,7 @@ pub fn read_file_facts_use_case(
         before: Before::Nothing,
         in_test: false,
         in_macro: false,
+        in_pattern: false,
         literals,
         out,
         lines,

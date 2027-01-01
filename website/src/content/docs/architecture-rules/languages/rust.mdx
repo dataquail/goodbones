@@ -104,6 +104,24 @@ To refuse a part of a crate and not all of it, name it below its target:
   are not members.
 - **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`.
 
+### Functions that are passed
+
+A path that is no callee is a call of kind
+[`value`](/goodbones/architecture-rules/manifest/members/#functions-that-are-passed), by its last segment: `unwrap` for
+the `Option::unwrap` of `x.map(Option::unwrap)`, and for `<Option<u8>>::unwrap`. Only a rule that lists `value` in its
+`kinds` is about one.
+
+- **A variant or a constant** is one too, as `Color::Red` and `u8::MAX`, but not in a pattern.
+- **A callee in parentheses,** `(Option::unwrap)(x)`, is a value and not a call.
+- **A bare name is none,** as in `x.map(swap)`, since it is nearly always a local variable. Nor is `swap::<u8>`, nor
+  the callee of `(swap)(x)`. Where a `use` brings the function in, that is an import, which
+  [`imports.deny`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target) can refuse:
+  `{ builtin: [std], symbols: ["mem::swap"] }`. One that needs no `use` is seen by no rule: a function of the
+  prelude, as in `x.map(drop)`, or of the same module.
+- **What a macro takes for something else** is a value where it parses as an expression: the type of
+  `offset_of!(a::Pair, b)`, or a pattern. Only the pattern of `matches!`, `assert_matches!` and
+  `debug_assert_matches!` is known for one.
+
 ## Items
 
 A `surface` rule with [`items`, `itemsNot` or
@@ -182,7 +200,11 @@ What the reader knows it could not read is listed as a **limit** by `goodbones f
 rule judges it:
 
 - the output of a procedural macro, the paths in the body of a `macro_rules!`, and those in macro
-  arguments that are not expressions. The pattern and the guard of a `matches!` are read;
+  arguments that are not expressions separated by commas, such as `vec![A::b; 3]`. The pattern and the guard of a
+  `matches!` are read. The calls and the functions passed in such arguments are not seen either
+  ([#407](https://github.com/dataquail/goodbones/issues/407));
+- the calls and the functions passed in the arguments of an attribute, as in `#[arg(value_parser = Option::unwrap)]`.
+  `facts` lists no limit for these;
 - the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
   `safe fn` in an `extern` block. Its keywords and attributes are read;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or

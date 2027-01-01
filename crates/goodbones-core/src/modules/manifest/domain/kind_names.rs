@@ -15,6 +15,8 @@ const ANY: &str = "zzProbeMember";
 enum Form {
     /// An identifier.
     Word,
+    /// The same, held to letters, digits and `_`. For an entry that lists `value`: the others load as they did.
+    Plain,
     /// An identifier, or `_`.
     WordOrNone,
     /// An identifier, `_`, or the `*` of a glob.
@@ -68,6 +70,7 @@ impl Form {
             | SiteKind::Constant
             | SiteKind::Method
             | SiteKind::Path
+            | SiteKind::Value
             | SiteKind::Block
             | SiteKind::Closure
             | SiteKind::Impl
@@ -93,6 +96,11 @@ impl Form {
             |one: &str| !one.is_empty() && one != NAMELESS && one.chars().all(may_be_in_a_word);
         match self {
             Self::Word => is_word(name),
+            Self::Plain => {
+                is_word(name)
+                    && name.chars().all(may_be_in_a_plain_word)
+                    && !name.starts_with(char::is_numeric)
+            }
             Self::Path => name.split("::").all(is_word),
             Self::WordOrNone => is_word(name) || name == NAMELESS,
             Self::Bound => is_word(name) || name == NAMELESS || name == "*",
@@ -105,7 +113,7 @@ impl Form {
     /// `name` as something of this form would have it.
     fn given(self, name: &str) -> String {
         match self {
-            Self::Word | Self::WordOrNone | Self::Bound | Self::Path | Self::Text => {
+            Self::Word | Self::Plain | Self::WordOrNone | Self::Bound | Self::Path | Self::Text => {
                 name.to_owned()
             }
             Self::Macro if name.ends_with('!') => name.to_owned(),
@@ -116,7 +124,7 @@ impl Form {
 
     fn described(self) -> &'static str {
         match self {
-            Self::Word => "is an identifier",
+            Self::Word | Self::Plain => "is an identifier",
             Self::Path => "is a path, as `tool::name`",
             Self::WordOrNone => "is an identifier, or `_`",
             Self::Bound => "is an identifier, `*` or `_`",
@@ -175,6 +183,7 @@ impl Form {
     fn may_hold(self, one: char) -> bool {
         match self {
             Self::Word | Self::WordOrNone | Self::Bound | Self::Macro => may_be_in_a_word(one),
+            Self::Plain => may_be_in_a_plain_word(one),
             Self::Path => one == ':' || may_be_in_a_word(one),
             Self::Nameless => one == '_',
             Self::Text => true,
@@ -192,6 +201,11 @@ impl Form {
 /// of a macro.
 fn may_be_in_a_word(one: char) -> bool {
     !['!', '*', '#', ':'].contains(&one)
+}
+
+/// Whether one that is held to more than that may.
+fn may_be_in_a_plain_word(one: char) -> bool {
+    one == '_' || one.is_alphanumeric()
 }
 
 /// `written` as the name of a thing is written: the last segment of a path, without its `r#`.
@@ -247,17 +261,23 @@ pub(crate) fn member_named(
     wanted: Wanted<'_>,
     at: &ProbeValues<'_>,
 ) -> Result<(SiteKind, String), GlobError> {
+    let is_held = kinds.contains(&SiteKind::Value);
+    let form = |kind: SiteKind| {
+        let form = Form::of_site(subject, kind);
+        if is_held && form == Form::Word {
+            Form::Plain
+        } else {
+            form
+        }
+    };
     for wanted in [wanted, Wanted::all(wanted.globs)] {
         for kind in kinds {
-            if let Some(name) = Form::of_site(subject, *kind).selected(wanted, at)? {
+            if let Some(name) = form(*kind).selected(wanted, at)? {
                 return Ok((*kind, name));
             }
         }
     }
-    let kinds: Vec<_> = kinds
-        .iter()
-        .map(|one| (one.as_str(), Form::of_site(subject, *one)))
-        .collect();
+    let kinds: Vec<_> = kinds.iter().map(|one| (one.as_str(), form(*one))).collect();
     Err(unnamed(rule, wanted.globs, &kinds, at))
 }
 

@@ -628,6 +628,7 @@ const SITE_KINDS: &[&str] = &[
     "method",
     "path",
     "macro",
+    "value",
     "block",
     "closure",
     "impl",
@@ -704,8 +705,9 @@ const ITEM_KINDS: &[&str] = &[
 const VISIBILITIES: &[&str] = &["public", "restricted", "private"];
 
 const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `members` has `function`, \
-`field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and \
-`macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
+`field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`), \
+`macro`, and `value` for a path that is passed and not called, as the `Option::unwrap` of \
+`x.map(Option::unwrap)`: only a rule that lists `value` is about one, and a bare `f` is none. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
 `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
 `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a \
 `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. \

@@ -375,7 +375,7 @@ $ goodbones facts packages/server/src/modules/todos/commands/create-todo.handler
 ```
 
 A Rust file has more lists: `items`, every top-level item with its visibility, `keywords`, `attributes`,
-`cfg`, `modules`, `implementations`, `macroNames` and `literals`, and `in test code`, the members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`,
+`cfg`, `modules`, `values` (functions passed and not called), `implementations`, `macroNames` and `literals`, and `in test code`, the members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`, a value as a call of kind `value`,
 and leaves out an empty one.
 
 Each string under `literals` is cut to its first 60 characters. `--json` has every string whole, so look for

@@ -821,52 +821,90 @@ fn of_two_values_the_second_is_in_doubt_where_a_type_can_go_on() {
     }
 }
 
-/// What has a bound in its `<…>` reads as a field there. It is one where all that follows is fields, each whole.
+/// What has a bound in its `<…>` reads as a field. Right after the first `,` it is taken for one, and later on
+/// only where a value is before the `>`.
 #[test]
-fn a_bound_in_a_type_is_no_field() {
+fn a_bound_in_a_type_is_taken_for_a_field_right_after_the_first_comma() {
+    let (read_too, unread) = (&["log T"][..], &[][..]);
     for (body, expected) in [
         (
-            "get: get<K, V, Q: log::Borrow>(&self) -> V, len: len(&self) -> usize",
-            &[][..],
+            "get: get<K, V, Q: log::T>(&self) -> V, len: len(&self) -> usize",
+            unread,
         ),
-        ("get: get<K, Q: log::Borrow>(&self) -> V, len: len()", &[]),
-        ("get: get<K, Q: log::Borrow>(&self) -> V", &[]),
-        ("a: A<K, V, I: log::T> \"b\", c: u8 \"d\"", &[]),
-        ("a: A<K, #[x] I: log::T> b, c: u8 d", &[]),
-        ("a: A<K, I: log::T> b, c: u8 d", &[]),
-        // The `,` in the second type is no end of a field.
-        ("a: A<K, V, I: log::T> b, c: A<u8, K> d", &[]),
-        ("a: A<K, I: base::T> b, c: log::T d", &["log T"]),
-        // Each is a struct literal to its end, whatever the macro takes it for.
-        ("a: A<K, V, I: log::T> \"b\"", &["log T"]),
-        ("a: b < c, d, e: log::a() > f, g", &["log a"]),
-        ("a: b < c, d, e: log::a() > f, ..g", &["log a"]),
-        ("a: b < c, d: 1, e, f: log::a() > g, h: i", &["log a"]),
-        // And this is none, so the later end is taken.
-        ("a: b < c, d: log::a() > e, f g", &[]),
+        ("get: get<K, V, Q: log::T>(&self), len: len(&self)", unread),
+        ("a: A<K, V, I: log::T> \"b\", c: u8 \"d\"", unread),
+        ("a: A<K, V, I: log::T> \"b\"", unread),
+        ("a: A<K, V, I: log::T> b, c: u8", unread),
+        ("a: A<K, V, I: B + log::T> b, c: u8", unread),
+        ("a: A<K, #[x] I: log::T> b, c: u8 d", unread),
+        ("a: A<K, I: base::T> b, c: log::T d", &["base T", "log T"]),
+        // Test code that is read.
+        (
+            "get: get<K, Q: log::T>(&self) -> V, len: len(&self) -> usize",
+            read_too,
+        ),
+        ("a: A<K, I: log::T> b, c: u8 d", read_too),
+        ("a: A<K, V, F: Fn(log::T)> b, c: u8", read_too),
+        ("a: A<K, V, F: Fn(log::T)> b, c: u8 d", unread),
     ] {
         let body = format!("m! {{ @ #[cfg(test)] {body} }}");
         assert_eq!(pulled(&read(&body)), expected, "{body}");
     }
-    // What is too long for the parser goes by its first name.
-    let many = "b: 1, ".repeat(100);
-    let body = format!("m! {{ @ S {{ #[cfg(test)] a: b < c, {many} d: log::a() > e }} }}");
-    assert_eq!(pulled(&read(&body)), ["log a"]);
+}
+
+/// A field with its name right after the `,` is one whatever comes later. After a name alone or an attribute the
+/// parser has to take all that follows.
+#[test]
+fn a_field_after_one_that_compares_is_read() {
+    let many = |one: &str, times: usize| one.repeat(times);
+    let (found, unread) = (&["log a"][..], &[][..]);
+    for (body, expected) in [
+        ("d: log::a() > f, c d".to_owned(), found),
+        ("d: log::a() > f; c: 1".to_owned(), found),
+        ("d: log::a() > f, p { }".to_owned(), found),
+        ("pub d: bool = log::a() > f, c: bool = d".to_owned(), found),
+        (format!("d: log::a() > z {}", many("+ z ", 124)), found),
+        (format!("d: log::a() > z {}", many("+ z ", 500)), found),
+        (format!("{} d: log::a() > z", many("b: 1, ", 62)), found),
+        (format!("{} d: log::a() > z", many("b: 1, ", 100)), found),
+        ("d, e: log::a() > f, g".to_owned(), found),
+        ("d, e: log::a() > f, ..g".to_owned(), found),
+        ("d, e: 1, f: log::a()[0] > g, h: i".to_owned(), found),
+        // In doubt.
+        ("d, e: log::a() > f, g h".to_owned(), unread),
+        ("d, e: log::a > f".to_owned(), unread),
+        (format!("d, e: log::a() > z {}", many("+ z ", 124)), unread),
+    ] {
+        let body = format!("m! {{ @ S {{ #[cfg(test)] a: b < c, {body} }} }}");
+        assert_eq!(pulled(&read(&body)), expected, "{body}");
+    }
 }
 
 /// A `$x` may be the name of a field, as it is where the macro is expanded.
 #[test]
-fn a_fragment_between_two_fields_is_a_field() {
-    for (pattern, between) in [
-        ("$b:ident", "b, c:"),
-        ("$b:ident", "$b, c:"),
-        ("$b:ident", "$b:"),
-        ("$($b:ident),*", "$($b,)* c:"),
+fn a_fragment_beside_a_field_does_not_hide_it() {
+    for (pattern, rest) in [
+        ("$b:ident", "b, c: PATH"),
+        ("$b:ident", "$b, c: PATH"),
+        ("$b:ident", "$b: PATH"),
+        ("$($b:ident),*", "$($b,)* c: PATH"),
+        ("$q:block", "b: PATH, c: if e $q else $q"),
+        ("$l:lifetime", "b: PATH, c: $l: loop { break $l 1 }"),
+        ("$o:tt", "b: PATH, c: 1 $o 2"),
+        ("$($p:ident)::+", "b: PATH, c: $($p)::+"),
+        ("$($p:expr),+", "b: PATH, c: $($p)&&+"),
+        ("$($k:ident: $v:expr),+", "b: PATH, $($k: $v),+, d: 1"),
+        (
+            "$($k:ident: $v:expr),+",
+            "b: PATH, $($k: $v),+, ..Default::default()",
+        ),
+        ("$v:expr", "b: PATH, c: $v"),
     ] {
         for a in ["x < y", "1"] {
-            let body = format!("S {{ #[cfg(test)] a: {a}, {between} $crate::y::S > z }}");
+            let rest = rest.replace("PATH", "$crate::y::a() > z");
+            let body = format!("S {{ #[cfg(test)] a: {a}, {rest} }}");
             let text = format!("macro_rules! m {{ ({pattern}) => {{ {body} }} }}");
-            assert_eq!(pulled(&read(&text)), ["crate::y S"], "{text}");
+            assert_eq!(pulled(&read(&text)), ["crate::y a"], "{text}");
         }
     }
 }

@@ -285,10 +285,20 @@ These are read, and may be no import:
 
 A `#[cfg(test)]` in the arguments, or in a `macro_rules!`, is on what it would be on in Rust. Where what follows it is no
 Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt it goes on: a path after it may not be read
-though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`
-and braces, a `::`, a `<`, a `|` or a label follow that, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`, or an
-element after it is no Rust. The other way round, test code is read where the last row of a list has the tokens of a
-struct literal: the `other::T` of `#[cfg(test)] a: A<K, I: other::T> "b"` is an import.
+though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`:
+
+- braces, a `::`, a `<`, a `|` or a label follow the `>`, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`;
+- it is a field after an attribute or a name alone, and a name stands right before its `>`, as in
+  `S { #[cfg(test)] a: x < y, b, c: other::N > d }`, or what follows is more than 256 tokens, no Rust, or has a `$x` that is
+  not one value.
+
+The other way round, test code is read where the type of a field has a bound in its `<…>`, which only a syntax of the
+macro's own can have, and a word, a literal or a `(…)` follows the `>`
+([#441](https://github.com/dataquail/goodbones/issues/441)):
+
+- the bound is right after the first `,`: the `other::T` of `#[cfg(test)] a: A<K, Q: other::T> b` is an import;
+- it is further on, or after an attribute, and ends in a `(…)`, and all that follows reads as fields too, as in
+  `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

@@ -201,41 +201,28 @@ fn starts_another(one: &[TokenTree], next: &[TokenTree], tokens: &[TokenTree]) -
             if is_punct(rest.first(), ':') && !starts_with(rest, ':', ':'))
     };
     if is_field(one.get(qualifiers(one)..).unwrap_or_default()) {
-        // What is too long for the parser goes by its first token.
-        return if next.len() > MAX_PARSED {
-            is_field(next)
-        } else {
-            are_fields(next, tokens)
-        };
+        return is_field(next.get(qualifiers(next)..).unwrap_or_default())
+            || are_fields(next, tokens);
     }
     let is_arm = (0..one.len()).any(|at| starts_with(one.get(at..).unwrap_or_default(), '=', '>'));
     !is_arm || next.iter().any(|token| is_word(Some(token), "if"))
 }
 
-/// Whether a list goes on with values for fields, `b, #[c] d: e > f`, and not with the rest of a type. The parser
-/// takes each whole, to the end of the list. Where it is not given all of it, those up to past `next` are enough.
+/// Whether a list goes on with values for fields, `b, #[c] d: e() > f`, and not with the rest of a type: the parser
+/// takes all of it for fields. Of `A<B, C, D: E>(f)` it does too, so right before the `>` no name may stand.
 fn are_fields(next: &[TokenTree], tokens: &[TokenTree]) -> bool {
     let skeleton = Skeleton::of(tokens, &Fragments::new(), MAX_PARSED);
-    let is_within = |end: &&usize| **end <= next.len();
-    let within = skeleton.ends.iter().filter(is_within).count();
+    let last = next.iter().rev().nth(1);
+    if skeleton.is_cut || !matches!(last, Some(TokenTree::Group(_) | TokenTree::Literal(_))) {
+        return false;
+    }
     let fields = |input: ParseStream<'_>| {
-        let mut past = input.cursor();
-        for _ in 0..within {
-            past = past.token_tree().map_or(past, |(_, rest)| rest);
-        }
-        loop {
-            let is_past = input.cursor() >= past;
-            if input.is_empty() || is_past && (skeleton.is_cut || input.peek(Token![..])) {
-                break;
-            }
+        while !input.is_empty() && !input.peek(Token![..]) {
             listed(input, FieldValue::parse)?;
-        }
-        if input.is_empty() && skeleton.is_cut {
-            return Err(input.error("more of it"));
         }
         input.parse::<TokenStream>().map(|_| ())
     };
-    let tokens: TokenStream = skeleton.tokens.iter().cloned().collect();
+    let tokens: TokenStream = skeleton.tokens.into_iter().collect();
     fields.parse2(tokens).is_ok()
 }
 
@@ -901,9 +888,9 @@ mod tests {
             "A = 3, § B",
             "a: 1 << b, § c: d >> e",
             "a: b < c, § d: e",
-            "a: b < c, § d, e: f > g",
-            "a: b < c, § #[d] e: f > g",
-            "a: b < c, § #[d] #[e] f, g, #[h] i: j > k",
+            "a: b < c, § d, e: f() > g",
+            "a: b < c, § #[d] e: f() > g",
+            "a: b < c, § #[d] #[e] f, g, #[h] i: j[0] > k",
             "a < b, § c > -d",
             "a: |b, c| b, § d: e",
             "a: move |b, c| S { b }, § d: e",

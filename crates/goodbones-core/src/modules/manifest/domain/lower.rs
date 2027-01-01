@@ -6,7 +6,7 @@
 
 use indexmap::IndexMap;
 
-use crate::kernel::facts::{BindingKind, MemberSubject, SiteKind};
+use crate::kernel::facts::{BindingKind, MemberSubject};
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
@@ -2169,6 +2169,7 @@ impl<'m> Lowering<'m> {
                 in_: spec.in_.as_ref().map(&as_regex).transpose()?,
                 declares: spec.declares.clone(),
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
+                match_written: spec.match_.as_ref().map_or_default(Globs::list),
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 allow: spec.allow.as_ref().map(&as_regex).transpose()?,
                 listed_in,
@@ -2367,7 +2368,7 @@ impl<'m> Lowering<'m> {
 /// Why an entry of `members` may not stand, whatever files it is about.
 fn refused_as_written(spec: &MembersSpec) -> Option<String> {
     stated_of_no_declaration(spec)
-        .or_else(|| stated_of_a_value(spec))
+        .or_else(|| stated_of_a_call(spec))
         .or_else(|| names_nothing(spec))
         .or_else(|| holder_refused(spec.subject, spec.in_.as_ref(), is_letter))
         .or_else(|| attribute_refused(spec))
@@ -2409,18 +2410,20 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     ))
 }
 
-/// What no call has, stated by an entry that asks for `value`. One that does not loads as it did.
-fn stated_of_a_value(spec: &MembersSpec) -> Option<String> {
-    if !spec.kinds.as_ref()?.contains(&SiteKind::Value) {
+/// What holds a name, stated of calls: none is held by anything, in any language.
+fn stated_of_a_call(spec: &MembersSpec) -> Option<String> {
+    if spec.subject != MemberSubject::Calls {
         return None;
     }
+    let holders = spec.in_.as_ref().map_or_default(Globs::list);
     let stated = [
-        ("in", spec.in_.is_some()),
+        // An empty list asks for nothing.
+        ("in", !holders.is_empty()),
         ("declares", spec.declares.is_some()),
     ];
     let (field, _) = stated.iter().find(|(_, is_stated)| *is_stated)?;
     Some(format!(
-        "states `{field}`, which is about the declaration of a member, and lists `value` in its `kinds`: nothing holds one, so it would report nothing. Leave `{field}` out."
+        "states `{field}`, which is about the declaration of a member, and its subject is `calls`: nothing holds a call, so it would report nothing. Leave `{field}` out."
     ))
 }
 

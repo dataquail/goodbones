@@ -4,6 +4,7 @@
 use crate::kernel::facts::{
     BindingKind, DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind,
 };
+use crate::modules::manifest::domain::probe::may_take;
 use crate::modules::manifest::domain::probe_names::is_built;
 use crate::modules::manifest::domain::rules::{MemberRule, SurfaceRule};
 use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
@@ -210,35 +211,69 @@ fn handed_refused(
 type Proving<'r> = Vec<(&'static str, NameOf, &'r str)>;
 
 /// The names that the globs of a `members` rule were found to take. One with `kinds` is held to the
-/// names of those where it is lowered, and to these too where it lists `value`. The others load as they did.
+/// names of those where it is lowered. Of calls [`calls_refused`] asks more.
 pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
-    if rule.probe.source.is_some() {
+    if rule.probe.source.is_some() || rule.subject != MemberSubject::Members {
         return Vec::new();
     }
-    let lists_value = rule
-        .kinds
-        .as_ref()
-        .is_some_and(|kinds| kinds.contains(&SiteKind::Value));
-    let of = match rule.subject {
-        MemberSubject::Members => NameOf::Member,
-        MemberSubject::Calls if lists_value => NameOf::CallOrValue,
-        MemberSubject::Calls => NameOf::Call,
-        MemberSubject::Keywords
-        | MemberSubject::Attributes
-        | MemberSubject::Cfg
-        | MemberSubject::Modules
-        | MemberSubject::Implementations
-        | MemberSubject::MacroNames
-        | MemberSubject::Literals => {
-            return Vec::new();
-        }
-    };
-    let is_held = rule.kinds.is_none() || lists_value;
-    let name =
-        (rule.match_.is_some() && is_held).then_some(("match", of, rule.probe.name.as_str()));
+    let is_held = rule.match_.is_some() && rule.kinds.is_none();
+    let name = is_held.then_some(("match", NameOf::Member, rule.probe.name.as_str()));
     let holder = rule.probe.in_.as_deref();
     let holder = holder.map(|one| ("in", NameOf::Holder, one));
     name.into_iter().chain(holder).collect()
+}
+
+/// A rule over calls whose `match` takes no name that a call of its `kinds` has in any of the languages.
+/// What `matchNot` and `allow` leave of those it takes is not asked (ADR 7).
+pub(crate) fn calls_refused(
+    languages: &[&dyn Language],
+    place: &str,
+    rule: &MemberRule,
+) -> Option<KindRefusal> {
+    let is_proved = rule.probe.source.is_some();
+    if rule.subject != MemberSubject::Calls || is_proved || rule.match_written.is_empty() {
+        return None;
+    }
+    let is_of_a_kind = |name: &str| {
+        let kinds = rule.kinds.as_ref();
+        let is_macro = name.ends_with('!');
+        kinds.is_none_or(|all| all.iter().any(|one| (*one == SiteKind::Macro) == is_macro))
+    };
+    let may = |glob: &str| {
+        languages.iter().any(|language| {
+            may_take(
+                glob,
+                &|name| language.may_name(NameOf::Call, name),
+                &is_of_a_kind,
+            )
+        })
+    };
+    if rule.match_written.iter().any(|glob| may(glob)) {
+        return None;
+    }
+    let meant = rule.match_written.iter().map(|glob| call_meant(glob));
+    let mut meant = meant.filter(|one| !one.chars().all(|one| one == '*') && may(one));
+    let write = meant
+        .next()
+        .map_or_else(String::new, |one| format!(". Write `{one}`"));
+    let ids: Vec<&str> = languages.iter().map(|one| one.id()).collect();
+    Some(KindRefusal {
+        rule: place.to_owned(),
+        field: "match".to_owned(),
+        kind: rule.match_written.join("\", \""),
+        language: ids.join(" and "),
+        because: Some(format!(
+            "no call has such a name, so the rule could never report: one goes by its last name alone, of letters, digits and `_`{write}"
+        )),
+    })
+}
+
+/// The name in what was written as a call is: `unwrap` of `Option::unwrap()` and of `**/unwrap`.
+fn call_meant(glob: &str) -> &str {
+    let called = glob.split('(').next().unwrap_or(glob).trim();
+    let last = called.rsplit(['/', ':', '.']).next().unwrap_or(called);
+    let last = last.strip_prefix("r#").unwrap_or(last);
+    last.strip_prefix('#').unwrap_or(last)
 }
 
 /// The same of a `surface` rule over the exports.
@@ -265,7 +300,7 @@ pub(crate) fn names_refused(
     dead.map(|(field, of, name)| {
         let what = match of {
             NameOf::Member => "member",
-            NameOf::Call | NameOf::CallOrValue => "call",
+            NameOf::Call => "call",
             NameOf::Export => "export",
             NameOf::Holder => "declaration",
         };

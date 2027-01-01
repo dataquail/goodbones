@@ -6,7 +6,7 @@ cargo:
   message: "The pack's row in ADR 3: the core, and what parses Rust and TOML."
   package: goodbones-rust
   workspace: [goodbones-core]
-  external: [indexmap, proc-macro2, semver, serde_json, syn, thiserror, toml]
+  external: [indexmap, proc-macro2, semver, serde_json, syn, thiserror, toml, unicode-ident]
   devExternal: [tempfile]
 children:
   "src/":
@@ -18,7 +18,7 @@ children:
         imports:
           message: "The pack names its modules."
           allow: ["@core/kernel/**", "@core/ports/**", "@rust/**"]
-          external: [indexmap, serde_json, syn]
+          external: [indexmap, serde_json, syn, unicode-ident]
       "kernel.rs":
         message: "What both modules count positions and names in."
         imports:

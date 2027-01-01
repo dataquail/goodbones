@@ -13,6 +13,7 @@ cargo:
     - oxc_ast_visit
     - oxc_parser
     - oxc_span
+    - oxc_syntax
     - serde_json
     - unrs_resolver
   devExternal: [tempfile]
@@ -31,6 +32,7 @@ children:
             - "@ts/extract/**"
             - "@ts/resolve/**"
             - "@ts/svelte.rs"
+          external: [oxc_syntax]
       "svelte.rs": { message: "A component's script, cut out of its markup." }
       "extract/":
         message: "Facts out of a source text. No file is read."

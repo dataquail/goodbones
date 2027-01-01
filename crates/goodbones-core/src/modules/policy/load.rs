@@ -53,8 +53,8 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    member_words_refused, names_of_export, names_of_member, names_refused, surface_words_refused,
-    words_refused,
+    calls_refused, member_words_refused, names_of_export, names_of_member, names_refused,
+    surface_words_refused, words_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -764,6 +764,7 @@ impl Capabilities<'_, '_> {
             let place = rule.place.as_ref().unwrap_or(&rule.name);
             let languages = reached(&compiled.from, &compiled.from_not);
             found.extend(names_refused(&languages, place, &names_of_member(rule)));
+            found.extend(calls_refused(&languages, place, rule));
         }
         for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {

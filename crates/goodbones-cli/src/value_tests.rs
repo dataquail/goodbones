@@ -138,7 +138,6 @@ fn an_entry_that_could_report_no_value_is_refused() {
             "Write `unwrap`.",
         ),
         ("kinds: [value], match: \"a-b\"", "could never report"),
-        ("kinds: [value], match: \"a-*\"", "could never report"),
         ("kinds: [value], match: \"un wrap*\"", "could never report"),
         ("kinds: [value], match: \"9*\"", "could never report"),
         (
@@ -147,11 +146,6 @@ fn an_entry_that_could_report_no_value_is_refused() {
         ),
         (
             "kinds: [macro, value], match: \"a-*\"",
-            "no call has such a name",
-        ),
-        ("kinds: [value], match: self", "no call has such a name"),
-        (
-            "kinds: [method, value], match: crate",
             "no call has such a name",
         ),
         ("kinds: [value], in: Option", "states `in`"),
@@ -177,16 +171,6 @@ fn an_entry_that_could_report_no_value_is_refused() {
     let (code, text) = said(dir.path(), &["check", "web"]);
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("kinds \"value\", typescript"), "{text}");
-    // Those of 0.5.0 load as they did.
-    for entry in [
-        "in: Option",
-        "declares: [class]",
-        "kinds: [method], match: \"a-*\"",
-        "match: \"a-*\"",
-        "match: self",
-    ] {
-        assert!(reported(&format!("subject: calls, {entry}"), PASSED).is_empty());
-    }
 }
 
 #[test]

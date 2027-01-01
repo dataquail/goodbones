@@ -670,7 +670,7 @@ the last seven.";
 
 const ABOUT_IN: &str = "What holds the name, by its own name: the declaration of a member, the trait of one \
 of the `implementations`, the macro of one of the `macroNames`, \
-or the attribute that a string is in.";
+or the attribute that a string is in. Nothing holds a call.";
 
 const ABOUT_LISTED_IN: &str = "Another file that has to list each name the rule is about: one it does not \
 list is a violation, in the file that has the name. In the place of `allow`.";

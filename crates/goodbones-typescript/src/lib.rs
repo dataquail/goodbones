@@ -17,6 +17,8 @@ use goodbones_core::ports::{
     ExportFix, FactExtractor, Language, ModuleResolver, NameOf, ResolveScope,
 };
 
+use oxc_syntax::identifier::is_identifier_name;
+
 pub use extract::{
     EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
     TypescriptFactExtractor, facts_of_text, parses, read_text, source_facts_of,
@@ -119,7 +121,8 @@ impl Language for TypescriptLanguage {
         let is_first = |one: char| matches!(one, '_' | '$') || one.is_alphabetic();
         match of {
             NameOf::Member | NameOf::Export => true,
-            NameOf::Call | NameOf::CallOrValue | NameOf::Holder => {
+            NameOf::Call => is_identifier_name(name),
+            NameOf::Holder => {
                 name.starts_with(is_first)
                     && name
                         .chars()

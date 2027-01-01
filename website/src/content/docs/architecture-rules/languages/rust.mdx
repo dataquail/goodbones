@@ -272,8 +272,12 @@ cfg_if::cfg_if! {
 - **Only one whose file is there counts.** Another is a limit in `facts` and fails nothing, since it may be of another
   platform, or no module.
 - **`#[path = "…"] mod x;`** does not resolve, as outside a macro. Name it in `ignoreUnresolved`.
-- **A crate of the same name keeps it.** Beside a `mod libc;` in a macro, `libc::c_int` is of the crate, and
-  `self::libc::c_int` of the module. A `use` that binds the name keeps it too.
+- **A crate of the same name keeps it,** since it is not known which arm of the macro holds. Beside a `mod libc;` in a
+  macro, `libc::c_int` is read as of the crate, and `self::libc::c_int` as of the module. A `use` that binds the name
+  keeps it too, and so does a glob that is seen to give it. Where the module is always there, rustc may take the module:
+  write `self::` to say so. In a child, after `use super::*;`, the name is of the module.
+- **A path into a `mod y { … }` in the macro** is a lost import, unless it leads to a module with a file. What else the
+  braces hold is not read.
 - **Not read** is one in a `quote!` or a `stringify!`, in a `macro_rules!`, or in a function, and `mod $x;`.
 
 A macro that puts the module elsewhere, or drops it, is not seen to: where a file is at the usual place, it counts as

@@ -30,6 +30,9 @@ pub enum NameKind {
 /// How many `use`s a name is followed through.
 const MAX_STEPS: usize = 16;
 
+/// How many names are followed to tell whether one of them is a module.
+const MAX_NAMES: usize = 64;
+
 /// A module of one target's tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Module {
@@ -275,8 +278,11 @@ impl<'i> Search<'i> {
                     .index
                     .extern_prelude(Some(at.krate), Some(at.target), node.test, first)
                     .is_empty();
-            let is_bound =
-                node.names.by_macro.contains(first) && node.names.uses.contains_key(first);
+            let is_bound = node.names.by_macro.contains(first)
+                && node.names.uses.get(first).is_some_and(|held| {
+                    let above = self.path_of(at);
+                    !held.iter().all(|one| one.goes_through(first, &above))
+                });
             if node.children.contains_key(first) && !is_a_crate && !is_bound {
                 return own(&chained(&self.path_of(at), path));
             }
@@ -495,6 +501,31 @@ impl<'i> Search<'i> {
 }
 
 impl Search<'_> {
+    /// Whether one of these places is the module `to` of the viewer's crate, also by a re-export or a glob.
+    fn leads_to(
+        &self,
+        places: Vec<Spot>,
+        viewer: &Viewer,
+        to: &[String],
+        seen: &mut Vec<Followed>,
+    ) -> bool {
+        places.into_iter().any(|spot| match spot {
+            Spot::Module(at) => {
+                at.krate == viewer.krate && at.target == viewer.target && self.path_of(at) == to
+            }
+            Spot::Name(at, name) => {
+                let step = (at, name.clone());
+                if seen.len() >= MAX_NAMES || seen.contains(&step) {
+                    return false;
+                }
+                seen.push(step);
+                let next = self.through_uses(at, &[name], 0, &[], true);
+                self.leads_to(next, viewer, to, seen)
+            }
+            Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => false,
+        })
+    }
+
     /// Whether a `use` written in `file` binds the name in the module `at`, or in one of the file
     /// that the module's globs are over, where `viewer` sees it.
     fn binds(
@@ -561,6 +592,18 @@ impl WorkspaceIndex {
             Spot::Module(at) => search.binds(at, name, viewer, file, &mut Vec::new()),
             Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => false,
         })
+    }
+
+    /// Whether a crate-absolute path ends at the module `to` of the viewer's own crate, by whatever name.
+    pub fn leads_to(
+        &self,
+        viewer: &Viewer,
+        (of, path): (&CrateRef, &[String]),
+        to: &[String],
+    ) -> bool {
+        let search = Search::new(self);
+        let places = search.reach(viewer.krate, viewer.target, of, path, 0, &[]);
+        search.leads_to(places, viewer, to, &mut Vec::new())
     }
 
     /// The namespace of the name a crate-absolute path ends at.

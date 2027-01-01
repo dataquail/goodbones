@@ -121,6 +121,10 @@ fn a_mod_in_a_macro_is_what_it_is_as_code() {
             "mod x;",
         ),
         ("m! { #[cfg(test)] a: M<K, V<W, C>>, mod x; }", "mod x;"),
+        // A `fn` that is no function.
+        ("m! { handler: fn go, mod x; }", "mod x;"),
+        ("m! { fn go => 1, mod x; }", "mod x;"),
+        ("m! { fn go<T>(_: T) { mod gone; } mod x; }", "mod x;"),
         (
             "#[cfg(test)] mod y { m! { mod x; } }",
             "#[cfg(test)] mod y { mod x; }",
@@ -235,7 +239,8 @@ fn what_is_in_doubt_is_no_edge_and_no_lost_import() {
     assert!(facts.limits.iter().any(said), "{:?}", facts.limits);
 }
 
-/// rustc refuses a `use` that could be of either (E0659), so where the module is there, the code is of the crate.
+/// Which arm holds is not known, and the crate is there in the others. Where the module is always there, rustc takes
+/// it for a path outside a `use`, which is a limit of this.
 #[test]
 fn a_crate_keeps_its_name_beside_a_module_that_a_macro_declares() {
     let declares = "mod crate::log * - log";
@@ -280,4 +285,197 @@ fn a_use_keeps_its_name_beside_a_module_that_a_macro_declares() {
     let text = "m! { mod x; } use log as x; fn f(_: x::Record) {}";
     let all = pulled(&read(&files(text, &[]), ROOT));
     assert!(all.contains(&"log Record - -".to_owned()), "{all:?}");
+}
+
+/// `app`, which depends on `other`, whose `sys` and `inner` are modules with files.
+fn beside_other(root: &str, more: &[(&str, &str)]) -> FileSystemFake {
+    let mut files = vec![
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"app\", \"other\"]\n",
+        ),
+        (
+            "app/Cargo.toml",
+            "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nother = { path = \"../other\" }\n",
+        ),
+        ("app/src/lib.rs", root),
+        ("app/src/sys.rs", "pub fn go() {}\n"),
+        (
+            "other/Cargo.toml",
+            "[package]\nname = \"other\"\nedition = \"2021\"\n",
+        ),
+        (
+            "other/src/lib.rs",
+            "pub mod sys;\npub mod hidden { mod sys {} }\npub mod again { pub use crate::sys; }\n",
+        ),
+        ("other/src/sys.rs", "pub fn go() {}\n"),
+    ];
+    files.extend(more);
+    FileSystemFake::new(Vec::<String>::new(), &files)
+}
+
+#[test]
+fn a_glob_that_gives_the_name_keeps_it_beside_a_module_that_a_macro_declares() {
+    let macro_of_one_arm = "cfg_if! { if #[cfg(windows)] { mod sys; } else {} }";
+    let to = |rest: &str, specifier: &str| {
+        let text = format!("{macro_of_one_arm} {rest}");
+        let all = pulled(&read(&beside_other(&text, &[]), "app/src/lib.rs"));
+        let found = all
+            .iter()
+            .any(|one| one.starts_with(&format!("{specifier} go ")));
+        assert!(found, "{text}\n{all:?}");
+        let both = ["crate::sys go ", "other::sys go "]
+            .map(|one| usize::from(all.iter().any(|found| found.starts_with(one))));
+        assert_eq!(both.iter().sum::<usize>(), 1, "{text}\n{all:?}");
+    };
+    for rest in [
+        "#[cfg(not(windows))] use other::*; fn f() { sys::go(); }",
+        "#[cfg(not(windows))] use other::*; use sys::go;",
+        "#[cfg(not(windows))] use other::sys; fn f() { sys::go(); }",
+    ] {
+        to(rest, "other::sys");
+    }
+    // By a re-export, the glob's own edge stands for what is behind it, as where there is no such module.
+    let rest = "use other::again::*; fn f() { sys::go(); }";
+    let of = |root: &str| pulled(&read(&beside_other(root, &[]), "app/src/lib.rs"));
+    let mut with = of(&format!("m! {{ mod sys; }} {rest}"));
+    with.retain(|one| !one.starts_with("mod "));
+    assert_eq!(with, of(rest));
+    for rest in [
+        "fn f() { sys::go(); }",
+        // These are sure to be of the module.
+        "use other::*; fn f() { self::sys::go(); }",
+        "use other::*; use crate::sys::go;",
+        // Nothing seen to give the name.
+        "use other::hidden::*; fn f() { sys::go(); }",
+        "use foreign::*; fn f() { sys::go(); }",
+        // What gives the module itself.
+        "use sys::*; fn f() { sys::go(); }",
+        "mod z { pub use super::sys; } use z::*; fn f() { sys::go(); }",
+        "mod z { pub use super::*; } use z::*; fn f() { sys::go(); }",
+        "mod z { pub use crate::w::*; } mod w { pub use crate::sys; } use z::*; fn f() { sys::go(); }",
+        "mod z { pub use super::w::*; } mod w { pub use super::z::*; pub use super::sys; } use z::*; fn f() { sys::go(); }",
+    ] {
+        to(rest, "crate::sys");
+    }
+}
+
+/// The last is through a glob over the module that the `use` is in, and is of the module: a known limit.
+#[test]
+fn a_use_through_the_module_itself_leaves_it_the_name() {
+    let helper = [("src/x.rs", "pub use log::g as x;\npub fn helper() {}\n")];
+    for rest in [
+        "pub use x::x;",
+        "pub use self::x::x;",
+        "pub use crate::x::x;",
+    ] {
+        for call in [
+            "fn f() { x::helper(); }",
+            "fn f() { x(); }",
+            "mod q { use super::*; fn f() { x::helper(); } }",
+        ] {
+            let of = |declares: &str| {
+                let text = format!("{declares} {rest} {call}");
+                let mut all = pulled(&read(&files(&text, &helper), ROOT));
+                all.retain(|one| !one.starts_with("lost"));
+                all
+            };
+            assert_eq!(of("m! { mod x; }"), of("mod x;"), "{rest} {call}");
+        }
+    }
+    // A crate of the name has one of its own.
+    let text = "m! { mod log; } pub use log::log; fn f() { log::log::f(); }";
+    let all = pulled(&read(&files(text, &[]), ROOT));
+    assert!(
+        !all.iter().any(|one| one.starts_with("crate::log ")),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn of_several_declarations_the_widest_visibility_counts() {
+    let user = "use crate::a::*;\nfn g() { x::f(); }\n";
+    let seen = |a: &str| {
+        let more = [
+            ("src/a.rs", a),
+            ("src/a/x.rs", "pub fn f() {}\n"),
+            ("src/z.rs", user),
+        ];
+        let all = pulled(&read(&files("mod a; mod z;", &more), "src/z.rs"));
+        all.iter().any(|one| one.starts_with("crate::a::x f "))
+    };
+    for a in [
+        "cfg_if! { if #[cfg(windows)] { mod x; } else { pub mod x; } }",
+        "cfg_if! { if #[cfg(windows)] { pub mod x; } else { mod x; } }",
+        "mod x; m! { pub mod x; }",
+        "m! { pub mod x; } mod x;",
+        "pub mod x; m! { mod x; }",
+        "m! { mod x; } m! { pub(crate) mod x; }",
+        "#[cfg(windows)] mod x; #[cfg(not(windows))] pub mod x;",
+    ] {
+        assert!(seen(a), "{a}");
+    }
+    for a in [
+        "cfg_if! { if #[cfg(windows)] { mod x; } else { mod x; } }",
+        "mod x; m! { mod x; }",
+    ] {
+        assert!(!seen(a), "{a}");
+    }
+}
+
+/// What a macro writes in the braces of a module is not read but for the modules with a file, so a path to anything
+/// else there is lost, as one into the macro's body was.
+#[test]
+fn a_path_into_what_a_macro_writes_in_a_module_is_lost() {
+    let declares = "mod k { pub fn c() {} } m! { mod y { pub mod x; mod v { mod x; } pub use crate::k as z; } }";
+    let more = [("src/y/v/x.rs", "pub struct S;\n")];
+    let all = |rest: &str| pulled(&read(&files(&format!("{declares} {rest}"), &more), ROOT));
+    let is_lost = |rest: &str| all(rest).iter().any(|one| one.starts_with("lost"));
+    for rest in [
+        "use y::z::c;",
+        "use y::z;",
+        "use y as w;",
+        "use y::*;",
+        "use y::v::Q;",
+        "use y::v::*;",
+        "fn f() { y::z::c(); }",
+        "fn f() { use y::z::c; }",
+        "use y as w; fn f() { w::z::c(); }",
+    ] {
+        assert!(is_lost(rest), "{rest} {:?}", all(rest));
+    }
+    for (rest, edge) in [
+        ("", "mod crate::y::x "),
+        ("use y::x::S;", "crate::y::x S "),
+        ("use y::v::x::S;", "crate::y::v::x S "),
+        ("use y::x;", "crate::y::x * "),
+        ("use y::x::*;", "crate::y::x * "),
+        ("use self::y::x::S;", "crate::y::x S "),
+        ("mod y { pub use log as z; } use y::z::c;", "log c "),
+    ] {
+        assert!(!is_lost(rest), "{rest} {:?}", all(rest));
+        let found = all(rest).iter().any(|one| one.starts_with(edge));
+        assert!(found, "{rest} {:?}", all(rest));
+    }
+    // What goes through such a `use` is still seen.
+    for rest in [
+        "use y::*; fn f(_: x::S) {}",
+        "use y as w; fn f(_: w::x::S) {}",
+    ] {
+        let found = all(rest)
+            .iter()
+            .any(|one| one.starts_with("crate::y::x S "));
+        assert!(found, "{rest} {:?}", all(rest));
+    }
+    // A crate of the name, or a `use`, is what the path is of.
+    for rest in [
+        "m! { mod log { mod x; } } use log::S;",
+        "use log as y; use y::S;",
+    ] {
+        let more = [("src/log/x.rs", "")];
+        let text = format!("m! {{ mod y {{ mod x; }} }} {rest}");
+        let all = pulled(&read(&files(&text, &more), ROOT));
+        assert!(!all.iter().any(|one| one.starts_with("lost")), "{all:?}");
+        assert!(all.iter().any(|one| one.starts_with("log S ")), "{all:?}");
+    }
 }

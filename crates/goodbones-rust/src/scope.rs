@@ -67,6 +67,22 @@ pub struct UseBinding {
     pub absolute: bool,
 }
 
+impl UseBinding {
+    /// Whether the path goes through the module `name`, where that and the `use` are in the module `above`. A crate
+    /// of the name is not asked for.
+    pub(crate) fn goes_through(&self, name: &str, above: &[String]) -> bool {
+        let Some((first, rest)) = self.path.split_first().filter(|_| !self.absolute) else {
+            return false;
+        };
+        let is_it = |one: Option<&String>| one.is_some_and(|one| one == name);
+        match first.as_str() {
+            "crate" => rest.starts_with(above) && is_it(rest.get(above.len())),
+            "self" => is_it(rest.first()),
+            _ => first == name && !rest.is_empty(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scope {
     /// What each name a `use` binds here may stand for, in the order written: one name can be

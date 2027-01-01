@@ -134,6 +134,17 @@ fn is_brace(token: &TokenTree) -> bool {
     matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace)
 }
 
+/// Whether what follows a `fn` is a name and what a function has next. `handler: fn go,` has none.
+fn is_a_function(after: &[TokenTree]) -> bool {
+    match after {
+        [TokenTree::Ident(_), TokenTree::Punct(one), ..] => one.as_char() == '<',
+        [TokenTree::Ident(_), TokenTree::Group(held), ..] => {
+            held.delimiter() == Delimiter::Parenthesis
+        }
+        _ => false,
+    }
+}
+
 fn is_semicolon(token: &TokenTree) -> bool {
     matches!(token, TokenTree::Punct(one) if one.as_char() == ';')
 }
@@ -217,9 +228,7 @@ impl Reader {
                 }
                 TokenTree::Ident(_) if is_a_name(before.last()) => {}
                 // No module in a body has a file.
-                TokenTree::Ident(word)
-                    if word == "fn" && matches!(after.first(), Some(TokenTree::Ident(_))) =>
-                {
+                TokenTree::Ident(word) if word == "fn" && is_a_function(after) => {
                     let end = after
                         .iter()
                         .position(|one| is_brace(one) || is_semicolon(one));

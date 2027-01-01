@@ -188,6 +188,13 @@ fn variants<'b>(bindings: impl Iterator<Item = &'b UseBinding>) -> Vec<&'b UseBi
         .collect()
 }
 
+fn unread(written: &[String]) -> Class {
+    Class::Limit(format!(
+        "`{}` goes into a module that a macro writes in braces, of which only the modules with a file are read",
+        written.join("::")
+    ))
+}
+
 /// How a path reads in the file holding it.
 enum Split {
     /// Its module is held in this very file.
@@ -493,7 +500,7 @@ impl Reader<'_, '_> {
             let bindings: Vec<&UseBinding> = if rest.is_empty() {
                 scope.uses.get(first).into_iter().flatten().collect()
             } else {
-                scope.starting(first).collect()
+                self.starting(scope, &self.module_at(at), first)
             };
             if !bindings.is_empty() && !excluded.contains(&key) {
                 let mut seen = excluded.to_vec();
@@ -501,6 +508,14 @@ impl Reader<'_, '_> {
                 if let Some(classes) = self.through_alias(&bindings, segments, at, &seen, globs) {
                     return classes;
                 }
+            }
+            // Where the arm of a macro does not hold that has the module, a glob may give the name.
+            if globs != Globs::Off
+                && scope.by_macro.contains(first)
+                && self.cx.prelude(first).is_empty()
+                && let Some(classes) = self.through_globs(segments, at, excluded)
+            {
+                return classes;
             }
             if let Some(class) = self.declared_at(scope, at, segments) {
                 return vec![class];
@@ -548,6 +563,44 @@ impl Reader<'_, '_> {
         }
     }
 
+    /// What the `use`s of a name in the module `above` may start a longer path by. Beside a module that a macro
+    /// declares, one that goes through the module itself leaves it the name.
+    fn starting<'s>(&self, scope: &'s Scope, above: &[String], name: &str) -> Vec<&'s UseBinding> {
+        let gives_way = scope.by_macro.contains(name) && self.cx.prelude(name).is_empty();
+        let bindings = scope.starting(name);
+        bindings
+            .filter(|one| !gives_way || !one.goes_through(name, above))
+            .collect()
+    }
+
+    /// Whether a path from the module `at` ends in a module that a macro writes in braces. What that holds beside
+    /// modules with a file is not read.
+    fn is_unread(&self, scope: &Scope, at: usize, segments: &[String]) -> bool {
+        let is_by_macro = segments.first().is_some_and(|first| {
+            scope.by_macro.contains(first) && !scope.modules.contains_key(first)
+        });
+        let mut path = self.module_at(at);
+        path.extend(segments.iter().cloned());
+        is_by_macro
+            && self.cx.tree().is_some_and(|tree| {
+                let found = tree.node(tree.walk(&path).0);
+                found.is_some_and(|one| one.kind == ModKind::Inline && one.file == self.cx.file)
+            })
+    }
+
+    /// An import of such a module itself, or of all that it holds.
+    fn unread_import(&self, classes: &[Class], written: &[String]) -> Option<Class> {
+        let at = self.scopes.iter().rposition(|one| one.module.is_some())?;
+        let mut path = self.module_at(at);
+        path.extend(written.iter().cloned());
+        let is_it = classes.iter().all(|one| match one {
+            Class::Internal => true,
+            Class::Edge(of) => of.krate == CrateRef::Own && of.path == path,
+            Class::Doubt { .. } | Class::Limit(_) => false,
+        });
+        (is_it && self.is_unread(&self.scopes.get(at)?.names, at, written)).then(|| unread(written))
+    }
+
     /// A path whose first segment an item of the scope `at` declares.
     fn declared_at(&self, scope: &Scope, at: usize, segments: &[String]) -> Option<Class> {
         let (first, rest) = segments.split_first()?;
@@ -556,6 +609,17 @@ impl Reader<'_, '_> {
             return None;
         }
         let module = self.module_at(at);
+        if self.is_unread(scope, at, segments) {
+            let mut path = module.clone();
+            path.extend(segments.iter().cloned());
+            if self
+                .cx
+                .tree()
+                .is_some_and(|tree| tree.walk(&path).1 < path.len())
+            {
+                return Some(unread(segments));
+            }
+        }
         let below = |mut path: Vec<String>| {
             path.extend(segments.iter().cloned());
             Class::Edge(Absolute {
@@ -613,8 +677,20 @@ impl Reader<'_, '_> {
         let globs = &self.scopes.get(at)?.globs;
         let viewer = self.viewer(at)?;
         let declared = !self.cx.prelude(first).is_empty();
+        // A glob that only brings back the module which a macro declares here gives no other.
+        let mut beside = self.module_at(at);
+        beside.push(first.clone());
+        let by_macro = self.scopes.get(at)?.by_macro.contains(first);
+        let brings_back = |of: &Absolute| {
+            let mut path = of.path.clone();
+            path.push(first.clone());
+            by_macro
+                && (of.krate == CrateRef::Own && of.path.starts_with(&beside)
+                    || self.cx.index.leads_to(&viewer, (&of.krate, &path), &beside))
+        };
         let supplying = variants(globs.iter().filter(|glob| {
-            self.globbed(glob, at, excluded).iter().any(|of| {
+            let over = self.globbed(glob, at, excluded);
+            over.iter().filter(|of| !brings_back(of)).any(|of| {
                 match self.supplied(&viewer, of, first) {
                     NameKind::Type => true,
                     NameKind::Crate => !declared,
@@ -834,7 +910,8 @@ impl Reader<'_, '_> {
             for (scope, _) in scopes.filter(|(_, taken)| *taken == depth) {
                 let is_declared =
                     scope.types.contains_key(segment) || scope.modules.contains_key(segment);
-                if is_declared && scope.starting(segment).next().is_some() {
+                let above = scope.module.as_deref().unwrap_or_default();
+                if is_declared && !self.starting(&scope, above, segment).is_empty() {
                     out.extend(self.through_scope(scope, depth, of, trail));
                 }
             }
@@ -876,7 +953,9 @@ impl Reader<'_, '_> {
         } else {
             let is_value =
                 |one: &&UseBinding| self.alias_kind(one, at, &seen, Globs::Last) == NameKind::Value;
-            names.starting(first).filter(|one| !is_value(one)).collect()
+            let mut starting = self.starting(&names, &self.module_at(at), first);
+            starting.retain(|one| !is_value(one));
+            starting
         };
         let classes = if !bindings.is_empty() {
             let bindings = variants(bindings.into_iter());
@@ -2075,13 +2154,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .map(|bound| (here, bound.clone()))
                 .collect();
             let globs = if leaf.glob { Globs::Off } else { Globs::Last };
-            let classes = self.classify(
+            let mut classes = self.classify(
                 &leaf.path,
                 item.leading_colon.is_some(),
                 here,
                 &excluded,
                 globs,
             );
+            classes.extend(self.unread_import(&classes, &leaf.path));
             self.record(
                 classes,
                 &leaf.path,

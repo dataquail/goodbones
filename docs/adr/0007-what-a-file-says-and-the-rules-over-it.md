@@ -1112,27 +1112,38 @@ paths through the module, from the file, from the module and from what it declar
 - **Any macro that is called where an item stands counts,** whatever its name, in any brackets, and one within another:
   `cfg_if!`, `cfg_select!`, and a `cfg_rt!` of one's own. What tells is that the file is there.
 - **`mod y { mod x; }` in the arguments is `y/x.rs`.** `y` is a module of the tree only where a file is below it.
-- **Several arms that declare it** are one file and one module, as two `mod x;` under two `cfg`s are. The first counts.
+- **Several arms that declare it** are one file and one module, as two `mod x;` under two `cfg`s are. The first counts, and the widest
+  visibility of them all.
 - **Under `#[cfg(test)]` it is still an edge,** and the file is test code: by the attribute on the `mod`, around it or on
   the macro, and by an arm that asks for test.
 - **`#[path = ".."] mod x;` is an unresolved import,** as in ordinary code.
 - **The index and the facts ask one function,** which reads each token once, parses no body and does not recurse.
 
-**What is in doubt is no edge and no lost import.** It differs from ordinary code in two things:
+**What is in doubt is no edge and no lost import.** It differs from ordinary code in three things:
 
 - **A `mod x;` whose file is not there, or is there twice,** is no module. `facts` has a limit, and nothing fails. In
   ordinary code it is a lost import, which an `allowed` fails on. Here it may be another platform's arm, or a syntax of
   the macro's own.
-- **A crate or a `use` of the same name keeps the name.** With `mod libc;` in one arm, `libc::c_int` is of the crate.
-  Which arm holds is not known, and in ordinary code under a `cfg` the module would take the name. rustc refuses
-  `use libc::c_int;` beside such a module as ambiguous (E0659), so where that compiles, it is of the crate. `self::libc`
-  and `crate::libc` are of the module.
+- **A crate, a `use` or a glob that gives the same name keeps it.** With `mod libc;` in one arm, `libc::c_int` is of the
+  crate. Which arm holds is not known, and this is what 0.5.0 answers, so no finding is lost by it. In ordinary code
+  under a `cfg` the module would take the name. A glob keeps it only where the index sees that it gives the name, so not
+  one over a published crate. `self::libc` and `crate::libc` are of the module, and so is the name where the `use` or the
+  glob only leads through the module itself, as `pub use x::x;`.
+- **A path into the braces of a `mod y { … }` in the arguments is a lost import,** unless it leads to a module with a file.
+  The rest of what the braces hold is not read. It was lost before too, so an `allowed` does not hold over it.
 
 **What is not read:** a `mod x;` in a `quote!` and its family, in a `stringify!`, in a `macro_rules!`, in a function, where
 rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, and what is in more than 64 `mod`s, each in the other.
 
-**What it cannot tell** is where the macro puts the module. One that puts it elsewhere, or drops it, gets an edge where a
-file happens to be at the usual place, and `orphans` does not report that file.
+**What it cannot tell:**
+
+- **Where the macro puts the module.** One that puts it elsewhere, or drops it, gets an edge where a file happens to be
+  at the usual place, and `orphans` does not report that file.
+- **That the module is always there.** Beside a `m! { mod dep; }` of no `cfg`, rustc takes the module for a path outside a
+  `use`, as `dep::f()`, in the edition 2015 for a `use dep::f;` too, and for `use alloc::S;` beside a `mod alloc;`. Here
+  each is of the crate. `self::dep` says which is meant.
+- **What the other arm gives through a glob over the module that holds both.** After `use super::*;` in a child, a
+  `sys::f()` is of the module, as in ordinary code, also where a `use other::sys;` stands beside the macro.
 
 **What can fail by it** is each thing listed for #377 above, and these:
 
@@ -1143,6 +1154,8 @@ file happens to be at the usual place, and `orphans` does not report that file.
 - **A `#[path]` in a macro,** by `unresolved: error`. Name its specifier in `ignoreUnresolved`, as `^crate::x$`.
 - **A file that does not parse** ([ADR 6](0006-a-file-that-does-not-parse.md)). The index reads what the module tree
   reaches, also outside the roots of `check`, and it reaches more files. Mend the file.
+- **A path through `use super::*;`** to a name that a macro's module and a `use` beside it both have. It was one of the
+  parent, and is now one of the module's file. Allow that file, or name the `use`'s own path.
 - **A finding that stops:** an orphan, and a path `crate::$x` in a macro, where the module is the first of the crate with a
   file of its own. Write the baseline again.
 

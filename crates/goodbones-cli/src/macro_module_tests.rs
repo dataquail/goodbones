@@ -187,3 +187,111 @@ fn an_expectation_over_it_changes() {
         assert_eq!(found, code, "{lib} {verdict}\n{text}");
     }
 }
+
+/// Which arm holds is not known, and off Windows the path is of `other`.
+#[test]
+fn a_finding_through_a_glob_of_the_other_arm_stays() {
+    let manifest = tree(
+        "lib.rs: { imports: { message: m, unrestricted: true, deny: [{ id: no-sys, message: m, match: crates/other/src/sys.rs }] } }",
+    );
+    let dir = |lib: &str| {
+        let dir = over(&manifest, lib, "");
+        write(dir.path(), "crates/app/src/sys.rs", "pub fn go() {}\n");
+        write(dir.path(), "crates/other/src/lib.rs", "pub mod sys;\n");
+        write(dir.path(), "crates/other/src/sys.rs", "pub fn go() {}\n");
+        dir
+    };
+    let arm = "cfg_if! { if #[cfg(windows)] { mod sys; } else {} }\n";
+    let glob = "#[cfg(not(windows))]\nuse other::*;\n";
+    checks(
+        &dir(&format!("{WITHOUT}{glob}fn f() {{ sys::go(); }}\n")),
+        1,
+        "no-sys",
+    );
+    checks(
+        &dir(&format!("{WITHOUT}{arm}{glob}fn f() {{ sys::go(); }}\n")),
+        1,
+        "no-sys",
+    );
+    checks(
+        &dir(&format!(
+            "{WITHOUT}{arm}{glob}fn f() {{ self::sys::go(); }}\n"
+        )),
+        0,
+        "",
+    );
+}
+
+/// An import that is lost holds no `allowed`, and one into the braces of a macro is lost.
+#[test]
+fn an_allowed_does_not_hold_over_a_path_into_what_a_macro_writes() {
+    let manifest = tree(
+        "lib.rs: { imports: { message: m, unrestricted: true, deny: [{ id: no-k, message: m, match: crates/app/src/k.rs, symbols: [c] }] } }",
+    );
+    let test = |lib: &str, verdict: &str| {
+        let dir = over(&manifest, WITHOUT, "");
+        write(dir.path(), "crates/app/src/k.rs", "pub fn c() {}\n");
+        write(dir.path(), "crates/app/src/y/x.rs", "pub struct S;\n");
+        let plant = format!(
+            "roots: [crates]\nplants:\n  - name: p\n    plant:\n      - {{ write: {LIB}, text: {lib:?} }}\n    {verdict}: [no-k]\n"
+        );
+        write(dir.path(), "architecture.test.yaml", &plant);
+        said(&dir, &["test"])
+    };
+    let module = "mod y { pub mod x; pub use crate::k as z; }";
+    for (lib, verdict, code) in [
+        (
+            format!("pub mod k;\n{module}\nuse y::z::c;\n"),
+            "refused",
+            0,
+        ),
+        (
+            format!("pub mod k;\nm! {{ {module} }}\nuse y::z::c;\n"),
+            "allowed",
+            1,
+        ),
+        (
+            format!("pub mod k;\nm! {{ {module} }}\nuse y::x::S;\n"),
+            "allowed",
+            0,
+        ),
+    ] {
+        let (found, text) = test(&lib, verdict);
+        assert_eq!(found, code, "{lib}\n{text}");
+    }
+}
+
+#[test]
+fn a_rule_sees_the_module_by_its_widest_visibility_and_beside_a_use_of_its_own() {
+    let deny = |file: &str| {
+        tree(&format!(
+            "{file}: {{ imports: {{ message: m, unrestricted: true, deny: [{{ id: d, message: m, match: {INNER}, symbols: [helper] }}] }} }}"
+        ))
+    };
+    let arms =
+        "pub mod x;\ncfg_if! { if #[cfg(windows)] { mod inner; } else { pub mod inner; } }\n";
+    let other = "crates/other/src/lib.rs";
+    let manifest = format!(
+        "tree: {{ crates/other/src/: {{ imports: {{ message: m, unrestricted: true, deny: [{{ id: d, message: m, match: {INNER}, symbols: [helper] }}] }} }} }}\n"
+    );
+    let dir = over(&manifest, arms, "pub fn helper() {}\n");
+    write(
+        dir.path(),
+        other,
+        "use app::*;\nfn f() { inner::helper(); }\n",
+    );
+    write(
+        dir.path(),
+        "crates/other/Cargo.toml",
+        "[package]\nname = \"other\"\nedition = \"2021\"\n[dependencies]\napp = { path = \"../app\" }\n",
+    );
+    write(
+        dir.path(),
+        "crates/app/Cargo.toml",
+        "[package]\nname = \"app\"\nedition = \"2021\"\n",
+    );
+    checks(&dir, 1, "[d]");
+    let own = format!("{IN_A_MACRO}pub use inner::inner;\nfn f() {{ inner::helper(); }}\n");
+    let text = "pub use other::g as inner;\npub fn helper() {}\n";
+    checks(&over(&deny("lib.rs"), &own, text), 1, "[d]");
+}

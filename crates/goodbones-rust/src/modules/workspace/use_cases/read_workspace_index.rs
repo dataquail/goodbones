@@ -409,7 +409,18 @@ impl<'a> Reader<'a> {
                         );
                     }
                     // Declared again under another `cfg`, or inside itself, which rustc refuses.
-                    if tree.declares(at, &decl.name, &found) || tree.encloses(at, &found) {
+                    let is_declared = tree.declares(at, &decl.name, &found);
+                    if is_declared || tree.encloses(at, &found) {
+                        // It is one module, which whoever sees one of the two can name.
+                        if let Some(reach) = decl.by_macro.as_ref().filter(|_| is_declared)
+                            && let Some(owner) = tree.nodes.get_mut(at)
+                        {
+                            Rc::make_mut(&mut owner.names).declare_by_macro(
+                                &decl.name,
+                                reach.clone(),
+                                false,
+                            );
+                        }
                         continue;
                     }
                     node.kind = ModKind::File;

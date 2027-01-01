@@ -5,7 +5,8 @@ import { type CheckJson, cli } from "../cli.js";
 import { rust } from "../profile.js";
 import { createRepo } from "../repo.js";
 
-// The path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import (#377).
+// The path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import (#377),
+// and so is one that begins with a name that its own item or a generic parameter has (#411).
 
 const LIB = "src/lib.rs";
 const ON_A_USE = "#[other::a]\nuse std::fmt;\n";
@@ -37,6 +38,14 @@ describe("the path of an attribute", () => {
     ["applied in a test alone", "#[cfg_attr(test, other::a)]\nuse std::fmt;\n", 0],
     ["of a tool", "#[rustfmt::skip]\nuse std::fmt;\n", 0],
     ["of the compiler", "#[allow(unused_imports)]\nuse std::fmt;\n", 0],
+    ["on a mod of that name", "#[other::a]\nmod other {}\n", 1],
+    ["on a use that binds the name", "#[other::a]\nuse std as other;\n", 1],
+    ["on a fn with a parameter of the name", "#[other::a]\nfn f<other>(_: other) {}\n", 1],
+    ["below such a parameter", "fn f<other>() {\n  #[other::a]\n  use std::fmt;\n}\n", 1],
+    ["in a derive", "#[derive(other::A)]\nstruct S<other>(other);\n", 1],
+    ["beside another use of the name", "use std as other;\n#[other::a]\nstruct S;\n", 0],
+    ["of one segment", "#[a]\nmod other {}\n", 0],
+    ["no attribute, below the parameter", "fn f<other>() {\n  other::a();\n}\n", 0],
   ];
 
   it.each(cases)("is judged: %s", (_, source, count) => {

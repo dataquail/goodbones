@@ -252,11 +252,29 @@ impl Context<'_> {
         self.place.as_ref().is_some_and(|place| place.test)
     }
 
-    fn prelude(&self, name: &str) -> Vec<CrateRef> {
-        let target = self.place.as_ref().map(|place| place.target);
-        self.index
-            .extern_prelude(self.krate, target, self.test(), name)
+    /// `root` is the scope of the file, whose `extern crate`s are in the prelude where the file is the crate root.
+    fn prelude(&self, root: Option<&Scope>, name: &str) -> Vec<CrateRef> {
+        let (place, test) = (self.place.as_ref(), self.test());
+        let target = place.map(|one| one.target);
+        let is_root = place.is_some_and(|one| one.node == Some(0));
+        match root.filter(|_| is_root) {
+            Some(root) => {
+                let bound = root.extern_crates.get(name).map_or(&[][..], Vec::as_slice);
+                self.index
+                    .crates_named(self.krate, target, test, name, bound)
+            }
+            None => self.index.extern_prelude(self.krate, target, test, name),
+        }
     }
+}
+
+/// What an item binds in the scope that holds it. An attribute macro runs before its item is there.
+struct Own {
+    /// The scope that holds the item.
+    at: usize,
+    names: Scope,
+    /// Where the last attribute of the item itself starts. Those of what is in the item come after it.
+    last: proc_macro2::LineColumn,
 }
 
 struct Reader<'c, 'i> {
@@ -267,6 +285,8 @@ struct Reader<'c, 'i> {
     /// file that no `mod` declaration reaches.
     inline: Inline,
     generics: Vec<Vec<String>>,
+    /// What the item visited last binds, where the path of one of its attributes may begin with that.
+    own: Option<Own>,
     /// What each type this file declares is declared as, for an `impl` block's members.
     declared: HashMap<String, DeclarationKind>,
     before: Before,
@@ -400,6 +420,51 @@ impl Reader<'_, '_> {
         self.scopes.len().saturating_sub(1)
     }
 
+    fn prelude(&self, name: &str) -> Vec<CrateRef> {
+        let root = self.scopes.first().map(|one| &*one.names);
+        self.cx.prelude(root, name)
+    }
+
+    fn own_of(&self, item: &Item) -> Option<Own> {
+        let attrs = item_attrs(item);
+        let is_asked = !self.in_test && attrs.iter().any(|one| !paths_of(one).is_empty());
+        let last = attrs.last().filter(|_| is_asked)?;
+        Some(Own {
+            at: self.current(),
+            names: scope_of(std::iter::once(item), &self.lines),
+            last: last.pound_token.span.start(),
+        })
+    }
+
+    /// Reads the paths of an attribute as rustc looks them up: among the items and the crates, and never among
+    /// the generic parameters. The attribute of an item does not see what the item binds, since its macro may
+    /// delete it. Another item of that name counts.
+    fn attribute_paths(&mut self, attr: &Attribute) {
+        let paths = paths_of(attr);
+        if self.in_test || paths.is_empty() {
+            return;
+        }
+        let start = attr.pound_token.span.start();
+        let generics = std::mem::take(&mut self.generics);
+        let own = self.own.take();
+        let hidden = own.as_ref().filter(|one| start <= one.last);
+        let taken = hidden.and_then(|one| {
+            let scope = self.scopes.get_mut(one.at)?;
+            Some(Rc::make_mut(&mut scope.names).take_out(&one.names))
+        });
+        for path in &paths {
+            self.read_path(path);
+        }
+        // There is no way out of this fn between the two: what follows is read in the whole scope.
+        if let (Some(one), Some(taken)) = (hidden, taken)
+            && let Some(scope) = self.scopes.get_mut(one.at)
+        {
+            Rc::make_mut(&mut scope.names).put_back(&one.names, &taken);
+        }
+        self.own = own;
+        self.generics = generics;
+    }
+
     /// A `self::` or `super::` path, from the module of scope `from`.
     fn relative(&self, segments: &[String], from: usize, written: &str) -> Class {
         let mut path = self.module_at(from);
@@ -438,7 +503,7 @@ impl Reader<'_, '_> {
             ))]
         };
         if absolute {
-            let crates = self.cx.prelude(first);
+            let crates = self.prelude(first);
             if crates.is_empty() {
                 return unattributable();
             }
@@ -504,7 +569,7 @@ impl Reader<'_, '_> {
                 break;
             }
         }
-        let crates = self.cx.prelude(first);
+        let crates = self.prelude(first);
         if !crates.is_empty() {
             let doubt = (!doubts.is_empty()).then(|| Class::Doubt {
                 crates: crates.clone(),
@@ -567,7 +632,7 @@ impl Reader<'_, '_> {
             });
         }
         // A value is what a path of one segment may name, beside a crate of the same name.
-        if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_empty() {
+        if rest.is_empty() && scope.values.contains(first) && self.prelude(first).is_empty() {
             return Some(Class::Internal);
         }
         scope.modules.contains_key(first).then(|| below(module))
@@ -594,7 +659,7 @@ impl Reader<'_, '_> {
         let first = segments.first()?;
         let globs = &self.scopes.get(at)?.globs;
         let viewer = self.viewer(at)?;
-        let declared = !self.cx.prelude(first).is_empty();
+        let declared = !self.prelude(first).is_empty();
         let supplying = variants(globs.iter().filter(|glob| {
             self.globbed(glob, at, excluded).iter().any(|of| {
                 match self.supplied(&viewer, of, first) {
@@ -1042,7 +1107,7 @@ impl Reader<'_, '_> {
         }
         // Nothing in the prelude competes with the alias. Nor does `alloc`, which rustc puts
         // there only by an `extern crate`, itself a binding in scope.
-        let mut crates = self.cx.prelude(first);
+        let mut crates = self.prelude(first);
         crates.retain(|krate| !matches!(krate, CrateRef::Builtin(name) if name == "alloc"));
         if crates.is_empty() {
             return Some(classes);
@@ -1121,7 +1186,7 @@ impl Reader<'_, '_> {
         let names = renamed(binding, &scopes);
         names
             .iter()
-            .flat_map(|name| self.cx.prelude(name))
+            .flat_map(|name| self.prelude(name))
             .any(|krate| matches!(krate, CrateRef::Builtin(_)))
     }
 
@@ -1297,7 +1362,7 @@ impl Reader<'_, '_> {
             let globs = globs.get(&one.module).map_or(&[][..], Vec::as_slice);
             let is_hidden =
                 !one.absolute && (paths.bound.contains(first) || globs.len() > MAX_GLOBS);
-            if !starts_here && (is_hidden || self.cx.prelude(first).is_empty()) {
+            if !starts_here && (is_hidden || self.prelude(first).is_empty()) {
                 continue;
             }
             let scope = scopes.entry(one.module).or_insert_with(|| Open {
@@ -1848,6 +1913,21 @@ fn is_bare(path: &syn::ExprPath) -> bool {
     path.qself.is_none() && path.path.leading_colon.is_none() && path.path.segments.len() == 1
 }
 
+/// The paths of an attribute that may be edges, of two segments or from `::`: its own, and those a `derive`
+/// lists, through any `cfg_attr`.
+fn paths_of(attr: &Attribute) -> Vec<Path> {
+    let mut out = Vec::new();
+    for meta in applied(attr).metas {
+        if meta.path().is_ident("derive") {
+            out.extend(derives_of(&meta));
+        } else {
+            out.push(meta.path().clone());
+        }
+    }
+    out.retain(|one| one.segments.len() > 1 || one.leading_colon.is_some());
+    out
+}
+
 /// The paths a `derive(…)` lists.
 fn derives_of(meta: &Meta) -> Vec<Path> {
     meta.require_list()
@@ -1874,6 +1954,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             return;
         }
         self.procedural_limits(&item_attrs(item));
+        self.own = self.own_of(item);
         visit::visit_item(self, item);
     }
 
@@ -2357,14 +2438,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     /// arguments are tokens the attribute reads, not paths.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
         self.attribute(attr);
-        for meta in &applied(attr).metas {
-            self.read_path(meta.path());
-            if meta.path().is_ident("derive") {
-                for derive in &derives_of(meta) {
-                    self.read_path(derive);
-                }
-            }
-        }
+        self.attribute_paths(attr);
     }
 
     /// The type in `<Type as Trait>::name`, visited just before the path that follows it, which
@@ -2685,6 +2759,7 @@ pub fn read_file_facts_use_case(
         }],
         inline,
         generics: Vec::new(),
+        own: None,
         declared,
         before: Before::Nothing,
         in_test: false,

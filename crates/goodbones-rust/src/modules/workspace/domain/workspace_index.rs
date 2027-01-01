@@ -427,16 +427,32 @@ impl WorkspaceIndex {
         test: bool,
         name: &str,
     ) -> Vec<CrateRef> {
-        let place = krate
+        let bound = krate
             .and_then(|id| self.krate(id))
             .zip(target)
-            .and_then(|(entry, target)| entry.targets.get(target));
-        let kind = place.map(|one| one.kind);
-        let renamed: Vec<CrateRef> = place
+            .and_then(|(entry, target)| entry.targets.get(target))
             .and_then(|one| one.tree.node(0))
             .and_then(|root| root.names.extern_crates.get(name))
-            .into_iter()
-            .flatten()
+            .map_or(&[][..], Vec::as_slice);
+        self.crates_named(krate, target, test, name, bound)
+    }
+
+    /// As [`Self::extern_prelude`], where the `extern crate`s of the crate root bind the name to `bound`.
+    pub fn crates_named(
+        &self,
+        krate: Option<CrateId>,
+        target: Option<usize>,
+        test: bool,
+        name: &str,
+        bound: &[String],
+    ) -> Vec<CrateRef> {
+        let kind = krate
+            .and_then(|id| self.krate(id))
+            .zip(target)
+            .and_then(|(entry, target)| entry.targets.get(target))
+            .map(|one| one.kind);
+        let renamed: Vec<CrateRef> = bound
+            .iter()
             .filter_map(|one| {
                 if one == "self" {
                     Some(CrateRef::Own)

@@ -230,12 +230,9 @@ rule judges it:
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
 
-The path of an attribute is not read as one into the crate `other`, and no limit says so
-([#411](https://github.com/dataquail/goodbones/issues/411)), where `other` is also:
-
-- the name that its own item declares, as in `#[other::wipe] mod other {}`. Such code compiles only where the macro
-  deletes or renames the item;
-- a generic parameter in scope, as in `fn f<other>() { #[other::a] use std::fmt; }`.
+The path of a macro call is not read where it starts at a generic parameter with the name of a crate, as in
+`fn f<other>() { other::m!(); }`, and no limit says so ([#430](https://github.com/dataquail/goodbones/issues/430)).
+The path of an attribute is.
 
 ### Paths in the arguments of a macro
 

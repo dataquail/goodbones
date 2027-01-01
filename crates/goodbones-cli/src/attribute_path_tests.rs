@@ -1,6 +1,7 @@
 //! The path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import (#377), and what
 //! that makes of a repository that passed on 0.5.0. Each case is held beside the same code without the
-//! attribute, which is what 0.5.0 read.
+//! attribute, which is what 0.5.0 read. So is one that begins with a name that its own item binds, or that a
+//! generic parameter has (#411).
 
 use goodbones_core::kernel::ordering::Collation;
 use serde_json::Value;
@@ -376,4 +377,87 @@ fn a_probe_may_be_such_an_attribute() {
         &["check", "crates"],
     );
     assert_eq!(code, 1);
+}
+
+/// `other` is the crate for each of them, which 0.5.0 took for the item or the parameter.
+const HIDDEN: [&str; 5] = [
+    "#[other::a]\nmod other {}\n",
+    "#[other::a]\nuse std as other;\n",
+    "#[other::a]\nfn f<other>(_: other) {}\n",
+    "fn f<other>() {\n    #[other::a]\n    use std::fmt;\n}\n",
+    "#[derive(other::a)]\nstruct S<other>(other);\n",
+];
+
+/// The nearest code that is no import of the crate.
+const NOT_HIDDEN: [&str; 4] = [
+    "use std as other;\n#[other::a]\nstruct S;\n",
+    "#[other::a]\nmod other {}\nuse std as other;\n",
+    "fn f<other>() { other::a(); }\n",
+    "#[a]\nmod other {}\n",
+];
+
+#[test]
+fn a_name_of_the_item_or_a_parameter_hides_no_crate() {
+    let allow = over_app("imports: { message: m, allow: [std, \"crates/app/**\"] }");
+    let deny = over_app(
+        "imports: { unrestricted: true, deny: [{ id: d, message: m, match: \"crates/other/**\", symbols: [a] }] }",
+    );
+    for text in HIDDEN {
+        assert_eq!(reported(&allow, text), ["crates-app-src/imports"], "{text}");
+        assert_eq!(reported(&deny, text), ["d"], "{text}");
+    }
+    for text in NOT_HIDDEN {
+        assert_eq!(reported(&allow, text), Vec::<String>::new(), "{text}");
+        assert_eq!(reported(&deny, text), Vec::<String>::new(), "{text}");
+    }
+}
+
+#[test]
+fn an_expectation_meets_a_hidden_one() {
+    let manifest = over_app("imports: { message: m, allow: [std, \"crates/app/**\"] }");
+    let refused = HIDDEN.iter().map(|text| (text, "refused"));
+    let allowed = NOT_HIDDEN.iter().map(|text| (text, "allowed"));
+    for (text, word) in refused.chain(allowed) {
+        let other = if word == "refused" {
+            "allowed"
+        } else {
+            "refused"
+        };
+        for (word, expected) in [(word, 0), (other, 1)] {
+            let dir = repository(&manifest, "");
+            let plant = format!(
+                "plants:\n  - name: p\n    plant: [{{ write: {APP}, text: {text:?} }}]\n    {word}: [crates-app-src/imports]\n"
+            );
+            write(dir.path(), "architecture.test.yaml", &plant);
+            let (code, said) = said(&dir, &["test"]);
+            assert_eq!(code, expected, "{word} {text}\n{said}");
+        }
+    }
+}
+
+#[test]
+fn a_probe_of_a_campaign_that_holds_a_hidden_one_changes_sides() {
+    a_probe_changes_sides("#[serde::a] mod serde {}");
+    a_probe_changes_sides("#[serde::a] fn f<serde>() {}");
+}
+
+/// 0.5.0 took the attribute for a name of the module of this crate, so the entry is written as it wrote it.
+#[test]
+fn a_finding_on_the_module_of_the_name_leaves_a_stale_baseline() {
+    let rule = "imports: { unrestricted: true, deny: [{ id: d, message: m, match: [\"crates/app/src/x/other.rs\", \"crates/other/**\"], symbols: [a] }] }";
+    let manifest = format!("baseline: baseline.json\n{}", over_app(rule));
+    let dir = repository(&manifest, "#[other::a]\nmod other;\n");
+    write(dir.path(), "crates/app/src/x/other.rs", "");
+    assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
+    let path = dir.path().join("baseline.json");
+    let now = std::fs::read_to_string(&path).unwrap();
+    let before = now.replace("crates/other/src/lib.rs#a", "crates/app/src/x/other.rs#a");
+    assert_ne!(before, now);
+    write(dir.path(), "baseline.json", &before);
+    let (code, text) = said(&dir, &["check", "crates"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("1 violations"), "{text}");
+    assert!(text.contains("1 baseline entries no longer fire"), "{text}");
+    assert_eq!(said(&dir, &["baseline", "crates"]).0, 0);
+    assert_eq!(said(&dir, &["check", "crates"]).0, 0);
 }

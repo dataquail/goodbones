@@ -868,6 +868,7 @@ held, as ADR 6 has it for a file that the scopes leave out.
 | #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths                                                                                                | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, as a campaign whose probe holds one and no longer loads, are below |
 | #409: an entry over `calls` that can never report is refused at load: with a `match` of which no pattern takes a name that a call can have in any language of the manifest, as `a-*`, or with an `in` or a `declares`                                                               | it loaded and reported nothing                                                                                                                                         | write the name that the call goes by, as `unwrap*` for `Option::unwrap*`; leave `in` and `declares` out                                                                                                     |
 | #417: the function `alloc` of `std` and `alloc` leaves the crate its name. `use alloc::alloc::{alloc, dealloc};` is `alloc::alloc::dealloc`                                                                                                                                         | the second leaf was read as `alloc::alloc::alloc::dealloc`, so a rule over `symbols` missed it. After `use std::alloc::alloc;`, a path into `alloc` was one into `std` | mend it, or allow `alloc` beside `std`. A finding on the wrong path stops, and its baseline entry is stale                                                                                                  |
+| #411: the path of an attribute is looked up without the generic parameters in scope, and without what its own item binds. `#[other::a] mod other {}` and `#[other::a] fn f<other>() {}` name the crate `other`                                                                      | it was no import there. On `mod other;` it was one of that module's file                                                                                               | allow it, or mend it. Write the baseline again where a finding on that file goes, as below                                                                                                                  |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -897,12 +898,24 @@ weaker than it reads. No key asks for the old reading, since nobody would write 
 - **Nothing changes** for an attribute of the compiler or of a tool, as `#[allow(..)]` and `#[rustfmt::skip]`, for one
   without a `::`, and for what is under `#[cfg(test)]` or in a `cfg_attr(test, ..)`. The sites of `members` are the same.
 
-**Two names hide the crate that an attribute's path begins with,** and no limit says so
-([#411](https://github.com/dataquail/goodbones/issues/411)). rustc looks past both:
+**Why #411 changes what an existing manifest finds.** ADR 3 says that a path in an attribute is an edge. rustc looks
+it up among the items and the crates, and never among the generic parameters. It runs the macro before the item is
+there, so the name that the item binds is not in the way. goodbones read both names, and a rule over `other` was silent.
+No key asks for the old reading, since nobody would write it.
 
-- the name that the attribute's own item declares. It matters only where the macro deletes or renames the item, since
-  rustc refuses the rest as ambiguous;
-- a generic parameter in scope, as in `fn f<other>() { #[other::a] use std::fmt; }`, whatever the macro does.
+- **On an item that binds the name,** as a `mod`, a type, a `trait`, a `use` or an `extern crate`, rustc accepts the
+  code only where the macro deletes or renames the item. It refuses the rest as ambiguous (E0659). Under a generic
+  parameter it accepts any macro.
+- **Another item of the name still counts,** as one under another `cfg`, and so does one that a `use` leads to.
+- **A rule can report what it did not,** and all that is said of #377 above can happen: to a baseline, a ledger, a probe
+  of a campaign, an expectation and `limits`. It changes no import in 36,714 files of crates.io
+  sources.
+- **The attribute of a field, a variant or an item of a `trait`** sees the name of the type it is in. rustc refuses a macro
+  there, or finds the same name.
+- **What follows the item sees the name too.** After `#[other::wipe] mod other {}`, `use other::a;` is read as one of the
+  module, since only the macro knows that it deletes it. `facts` has the macro as a limit.
+- **The path of a macro call is not read so:** `fn f<other>() { other::m!(); }` gives no edge
+  ([#430](https://github.com/dataquail/goodbones/issues/430)).
 
 **Why #372 changes what an existing manifest finds.** The same path was refused in a `vec![other::a()]` and
 passed in a `vec![other::a(); 3]`: the macro takes both, and only the first parses as a list of expressions.

@@ -30,7 +30,8 @@ pub enum NameKind {
 /// How many `use`s a name is followed through.
 const MAX_STEPS: usize = 16;
 
-/// How many modules are asked for a name to tell whether it is one module in all of them.
+/// How many times a module is asked for a name, to tell whether that is one module in all that a glob leads to. One
+/// that is asked from two modules counts twice, since each may see another part of it.
 const MAX_ASKED: usize = 64;
 
 /// A module of one target's tree.

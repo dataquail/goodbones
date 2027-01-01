@@ -499,8 +499,8 @@ fn a_path_into_what_a_macro_writes_in_a_module_is_lost() {
     }
 }
 
-/// Modules that all glob each other are asked once each, and no more of them than a bound. Without that, twice
-/// as many took 18 s in a release build.
+/// Modules that all glob each other are asked for a name once from each other, and no more often than a bound. Without
+/// that, twice as many took 18 s in a release build.
 #[test]
 fn modules_that_glob_each_other_cost_in_proportion() {
     let globs = |but: usize| {

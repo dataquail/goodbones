@@ -1128,8 +1128,9 @@ paths through the module, from the file, from the module and from what it declar
   the crate. Which arm holds is not known, and this is what 0.5.0 answers. In ordinary code under a `cfg` the module
   would take the name. A glob keeps it only where the index sees that it gives the name, so not one over a published
   crate. `self::libc` and `crate::libc` are of the module. So is the name where the `use` or the glob only leads to or
-  through the module itself, as `pub use x::x;`. A glob that leads to
-  another module of the name too keeps it.
+  through the module itself, as `pub use x::x;`. A glob that leads to another module of the name too keeps it. Past 64
+  steps from module to module, as of 33 modules that the root globs and that glob it back, a glob is not followed to
+  its end, and the name is what 0.5.0 answers.
 - **A path into the braces of a `mod y { … }` in the arguments is a lost import,** unless it leads to a module with a
   file. The rest of what the braces hold is not read. That is for a path that begins with the name, as `y::z::c`, in a
   module without a glob, and is as 0.5.0 has it: an `allowed` does not hold over it. `use y::*;` and a path from

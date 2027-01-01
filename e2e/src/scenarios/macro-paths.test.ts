@@ -47,6 +47,11 @@ describe("a path in the body of a macro", () => {
       1,
     ],
     [
+      "in a bound under cfg(test)",
+      "m! { #[cfg(test)] get: get<K, V, Q: other::B>(&self) -> V, len: len(&self) -> usize }\n",
+      0,
+    ],
+    [
       "in a type under cfg(test) with a -> after it",
       "m! { @ #[cfg(test)] A<B, other::T> -> f, u8 -> g }\n",
       0,

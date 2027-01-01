@@ -184,46 +184,63 @@ fn ends_in_a_type(tokens: &[TokenTree], end: usize) -> bool {
         at += arguments.unwrap_or(1);
         if at > comma {
             let next = tokens.get(comma + 1..at).unwrap_or_default();
-            return !starts_another(tokens.get(..comma).unwrap_or_default(), next)
-                || !is_compared(tokens.get(at - 1..).unwrap_or_default());
+            let one = tokens.get(..comma).unwrap_or_default();
+            let after = tokens.get(comma + 1..).unwrap_or_default();
+            return !is_compared(tokens.get(at - 1..).unwrap_or_default())
+                || !starts_another(one, next, after);
         }
     }
     false
 }
 
 /// Whether what follows a `,` can be one more of what is before it: after a field `a: b` only a field, and
-/// after an arm only one with a guard, since the tokens have a `>` in them.
-fn starts_another(one: &[TokenTree], next: &[TokenTree]) -> bool {
+/// after an arm only one with a guard, since `next` has a `>` in it. The `tokens` are `next` and all after it.
+fn starts_another(one: &[TokenTree], next: &[TokenTree], tokens: &[TokenTree]) -> bool {
     let is_field = |tokens: &[TokenTree]| {
         matches!(tokens, [TokenTree::Ident(_), rest @ ..]
             if is_punct(rest.first(), ':') && !starts_with(rest, ':', ':'))
     };
     if is_field(one.get(qualifiers(one)..).unwrap_or_default()) {
-        let next = after_shorthands(next);
-        return is_field(next.get(qualifiers(next)..).unwrap_or_default());
+        // What is too long for the parser goes by its first token.
+        return if next.len() > MAX_PARSED {
+            is_field(next)
+        } else {
+            are_fields(next, tokens)
+        };
     }
     let is_arm = (0..one.len()).any(|at| starts_with(one.get(at..).unwrap_or_default(), '=', '>'));
     !is_arm || next.iter().any(|token| is_word(Some(token), "if"))
 }
 
-/// The tokens after the attributes at the start, and after each field there that is a name alone: `b, #[c] d,`.
-/// Such a name is no sign of a field by itself, since `A<B, C, D>` has one too.
-fn after_shorthands(mut tokens: &[TokenTree]) -> &[TokenTree] {
-    loop {
-        tokens = match tokens {
-            [TokenTree::Punct(one), TokenTree::Group(held), rest @ ..]
-                if one.as_char() == '#' && held.delimiter() == Delimiter::Bracket =>
-            {
-                rest
+/// Whether a list goes on with values for fields, `b, #[c] d: e > f`, and not with the rest of a type. The parser
+/// takes each whole, to the end of the list. Where it is not given all of it, those up to past `next` are enough.
+fn are_fields(next: &[TokenTree], tokens: &[TokenTree]) -> bool {
+    let skeleton = Skeleton::of(tokens, &Fragments::new(), MAX_PARSED);
+    let is_within = |end: &&usize| **end <= next.len();
+    let within = skeleton.ends.iter().filter(is_within).count();
+    let fields = |input: ParseStream<'_>| {
+        let mut past = input.cursor();
+        for _ in 0..within {
+            past = past.token_tree().map_or(past, |(_, rest)| rest);
+        }
+        loop {
+            let is_past = input.cursor() >= past;
+            if input.is_empty() || is_past && (skeleton.is_cut || input.peek(Token![..])) {
+                break;
             }
-            [TokenTree::Ident(_), TokenTree::Punct(one), rest @ ..] if one.as_char() == ',' => rest,
-            _ => return tokens,
-        };
-    }
+            listed(input, FieldValue::parse)?;
+        }
+        if input.is_empty() && skeleton.is_cut {
+            return Err(input.error("more of it"));
+        }
+        input.parse::<TokenStream>().map(|_| ())
+    };
+    let tokens: TokenStream = skeleton.tokens.iter().cloned().collect();
+    fields.parse2(tokens).is_ok()
 }
 
 /// Whether a `>`, the first of the tokens, compares: what is right after it can be a value, and nothing else.
-/// A `::`, a `<`, a `|` and braces may follow a type too, so they are in doubt.
+/// A `::`, a `<`, a `|`, a label and braces may follow a type too, so they are in doubt.
 fn is_compared(tokens: &[TokenTree]) -> bool {
     match tokens.get(1) {
         Some(TokenTree::Literal(_)) => true,
@@ -815,6 +832,8 @@ mod tests {
             "a = A<b, c> -> d, § e = f",
             "a: A<b, c, d::E> f, § g: h f",
             "a: A<b, c, d::E> -1, § g: h",
+            "a: a<b, c, d: e>(f) -> g, § h: i(f) -> g",
+            "a: a<b, #[c] d: e> f, § g: h f",
             // Each can be a type with something after it, or two values.
             "a < b, c > { d }, § e",
             "a < b, c > ::d::E, § e",

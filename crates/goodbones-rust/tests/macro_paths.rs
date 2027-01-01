@@ -813,9 +813,60 @@ fn of_two_values_the_second_is_in_doubt_where_a_type_can_go_on() {
         ("::std::f64::MAX", &[]),
         ("<T>::N", &[]),
         ("|d| e", &[]),
+        ("'d: { 1 }", &[]),
     ] {
         let body = format!("m! {{ @ g(#[cfg(test)] a < b, log::a() > {after}) }}");
         let found = pulled(&read(&body));
         assert_eq!(found, expected, "{body}");
+    }
+}
+
+/// What has a bound in its `<…>` reads as a field there. It is one where all that follows is fields, each whole.
+#[test]
+fn a_bound_in_a_type_is_no_field() {
+    for (body, expected) in [
+        (
+            "get: get<K, V, Q: log::Borrow>(&self) -> V, len: len(&self) -> usize",
+            &[][..],
+        ),
+        ("get: get<K, Q: log::Borrow>(&self) -> V, len: len()", &[]),
+        ("get: get<K, Q: log::Borrow>(&self) -> V", &[]),
+        ("a: A<K, V, I: log::T> \"b\", c: u8 \"d\"", &[]),
+        ("a: A<K, #[x] I: log::T> b, c: u8 d", &[]),
+        ("a: A<K, I: log::T> b, c: u8 d", &[]),
+        // The `,` in the second type is no end of a field.
+        ("a: A<K, V, I: log::T> b, c: A<u8, K> d", &[]),
+        ("a: A<K, I: base::T> b, c: log::T d", &["log T"]),
+        // Each is a struct literal to its end, whatever the macro takes it for.
+        ("a: A<K, V, I: log::T> \"b\"", &["log T"]),
+        ("a: b < c, d, e: log::a() > f, g", &["log a"]),
+        ("a: b < c, d, e: log::a() > f, ..g", &["log a"]),
+        ("a: b < c, d: 1, e, f: log::a() > g, h: i", &["log a"]),
+        // And this is none, so the later end is taken.
+        ("a: b < c, d: log::a() > e, f g", &[]),
+    ] {
+        let body = format!("m! {{ @ #[cfg(test)] {body} }}");
+        assert_eq!(pulled(&read(&body)), expected, "{body}");
+    }
+    // What is too long for the parser goes by its first name.
+    let many = "b: 1, ".repeat(100);
+    let body = format!("m! {{ @ S {{ #[cfg(test)] a: b < c, {many} d: log::a() > e }} }}");
+    assert_eq!(pulled(&read(&body)), ["log a"]);
+}
+
+/// A `$x` may be the name of a field, as it is where the macro is expanded.
+#[test]
+fn a_fragment_between_two_fields_is_a_field() {
+    for (pattern, between) in [
+        ("$b:ident", "b, c:"),
+        ("$b:ident", "$b, c:"),
+        ("$b:ident", "$b:"),
+        ("$($b:ident),*", "$($b,)* c:"),
+    ] {
+        for a in ["x < y", "1"] {
+            let body = format!("S {{ #[cfg(test)] a: {a}, {between} $crate::y::S > z }}");
+            let text = format!("macro_rules! m {{ ({pattern}) => {{ {body} }} }}");
+            assert_eq!(pulled(&read(&text)), ["crate::y S"], "{text}");
+        }
     }
 }

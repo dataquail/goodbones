@@ -286,7 +286,9 @@ These are read, and may be no import:
 A `#[cfg(test)]` in the arguments, or in a `macro_rules!`, is on what it would be on in Rust. Where what follows it is no
 Rust, how far it goes is told by the `;`, the `,` and the braces, and in doubt it goes on: a path after it may not be read
 though it is no test code. The same can happen after a comparison with `<`, where a later element compares with `>`
-and braces, a `::`, a `<` or a `|` follow that: `g(#[cfg(test)] a < b, other::a() > ::c::D)`.
+and braces, a `::`, a `<`, a `|` or a label follow that, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`, or an
+element after it is no Rust. The other way round, test code is read where the last row of a list has the tokens of a
+struct literal: the `other::T` of `#[cfg(test)] a: A<K, I: other::T> "b"` is an import.
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

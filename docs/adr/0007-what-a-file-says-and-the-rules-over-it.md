@@ -959,12 +959,17 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   is cut or a syntax of the macro's own follows it: `a: Map<K, V> = x(),`. They are two values where a value follows
   the `>`, and where a field or an arm is before the `,`, another one is after it. So `a = Map<K, V> b,` ends at its first `,`, since
   its tokens are those of two values in Rust. A `<…>` of more than 1,024 tokens is not looked through.
-- **After a field, a name alone is no sign of another field,** since `a: A<K, V, T> b` has one too. So
-  `#[cfg(test)] a: x < y, b, c: other::a() > z` ends at its first `,` by the `c:`, whatever attributes and names alone are
-  before that. An associated type with a bound reads the same: `a: A<K, V, I: other::T> b,` in a syntax of the macro's
-  own ends at its first `,`, though it may be one type. None was found in 38,519 files.
-- **Of two comparisons, `a < b, c > d`, the second can be left unread** where braces, a `::`, a `<` or a `|` follow the
-  `>`, as in `#[cfg(test)] a < b, other::a() > ::d::E`. In ordinary code it is read. Each of these can follow a type too.
+- **After a field, the next is a field only where the parser takes all that follows for fields,** each whole up to its own
+  `,`. So `#[cfg(test)] a: x < y, b, #[c] d: other::a() > z` ends at its first `,`, and
+  `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self) -> V, len: len(&self) -> usize` after the `V`. Where more than 256
+  tokens follow, those up to past the `>` are enough, and where the `>` is further off, a name with a `:` right after
+  the `,` is.
+- **The last of a list can still be test code that is refused:** `#[cfg(test)] a: A<K, V, I: other::T> "b"` with nothing
+  after it. Its tokens are a whole struct literal, so `other::T` is an import. It takes a bound in the `<…>` of a syntax
+  of the macro's own, and a value after the `>`, as a word, a literal or a `(…)`. None was found in 38,519 files.
+- **Of two comparisons, `a < b, c > d`, the second can be left unread** where braces, a `::`, a `<`, a `|` or a label
+  follow the `>`, as in `#[cfg(test)] a < b, other::a() > ::d::E`. In ordinary code it is read. Each of these can follow
+  a type too. So it is where a later element is no Rust.
 - **`f(a < b, c > ::d::E)` is read as two values,** so `::d::E` is an import. `A<B, C>::d::E` as a type has the same
   tokens, but there `d` would have to be an associated type with the name of a crate. After a `#[cfg(test)]` the same
   tokens are one type, `A<B, C>::D`, since that is what a field may be of.

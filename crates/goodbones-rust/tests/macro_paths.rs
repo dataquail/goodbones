@@ -1176,6 +1176,12 @@ fn a_use_in_a_body_gives_the_name_to_its_group() {
             "use base::b as S; { use crate::y::*; } S::c",
             &["base::b * as S", "crate::y * glob"],
         ),
+        // A crate's name it gives to its own group, and puts in doubt beside that.
+        (
+            "{ use crate::y::*; log::Mine }",
+            &["crate::y * glob", "crate::y::log Mine"],
+        ),
+        ("{ use crate::y::*; } log::Mine", &["crate::y * glob"]),
         // One that does not, and one beside the `use`.
         (
             "use base::b; { use crate::y::*; b::c }",

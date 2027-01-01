@@ -403,8 +403,9 @@ not read:
   in the `select!` above, `vec![f(), x.g()]` would give `g` and not `f`;
 - a function that is passed, as `Option::unwrap`;
 - a name that is not written out, as `$x.$f()`;
-- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. Where the arguments
-  are expressions it is a call. The guard, and what follows a `=>`, are read;
+- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. It is a
+  call where that `matches!` stands in ordinary code, or in a macro whose own arguments are expressions. The guard, and what
+  follows a `=>`, are read;
 - a call in the cell of a table, between two `|`s where a value may begin, as in `| a::f(1) | 2`. It may be taken for the
   parameters of a closure, and is then missed.
 

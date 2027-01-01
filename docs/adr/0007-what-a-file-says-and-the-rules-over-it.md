@@ -1223,12 +1223,20 @@ also with a turbofish. Where the whole body parses as expressions nothing change
 - **A macro in such a body is read by the same three forms,** also where its own arguments are expressions: in
   `m! { @ vec![f(), x.g()] }` the `g` is a call and the `f` is not. Otherwise what a reader could say of a body would
   depend on each macro in it.
-- **A pattern is no call where it surely is one,** which is in four places: after `let` or `for`; a parameter of a closure;
-  one of a `fn`; and the start of an element before a single `=` or an `if`, as in `Some(Message::Text(t)) = ws.next() => …`, or
-  in the braces of a `match` also before a `=>`. The parser has to take all of it for a pattern, in 256 tokens at most.
+- **A pattern is no call where it surely is one,** which is in five places: after `let` or `for`; a parameter of a closure;
+  one of a `fn`; the second argument of a `matches!`; and the start of an element before a single `=` or an `if`, as in `Some(Message::Text(t)) = ws.next() => …`, or
+  in the braces of a `match` also before a `=>`. The parser has to take all of it for a pattern, in 256 tokens at most,
+  but in a `matches!`.
+- **The second argument of a `matches!`,** an `assert_matches!` or a `debug_assert_matches!` is a pattern up to its `if`, whatever
+  it holds. So `matches!(x, a::B(y))` gives no `B` there, where ordinary code, which reads that as an expression, gives a call `B`.
+- **A closure at the start of an element may be a row of a table,** as in `| a::B(1) | 2 |`. It is a closure only where the parser
+  takes what follows its second `|` for a body up to the end of the element, with no `|` between two values. So `|a::B(x)| x | y`
+  gives a call there. The row `| a::B(1) | 2`, which has no third `|`, is read as a closure, and its `B` is not seen.
 - **A type is no call where it surely is one:** an `Fn`, an `FnMut`, an `FnOnce` or an `AsyncFn…` after an `ops::`, or before a `->`.
 - **In doubt it is a call,** since a call that is passed over in silence is what #407 is about. `a::B(x) => …` outside a `match` is
   the key of a table as often as an arm, and is read as a call. So is a pattern with a `$x` in it, and a longer one.
+  So is a word before a `!` that is an operator of the macro's own: `requires !(a)` is a call of `requires!`, since tokens say
+  the same of `requires!(a)`.
 - **`a::B(x) = y` is a pattern at the start of an element,** though ordinary code may say it too, as an assignment that takes
   `y` apart, and there `B` is a call. In a macro it is nearly always the arm of a `select!`.
 - **What is under `#[cfg(test)]` is a call in test code,** as in ordinary code: only an entry with `tests: true` judges it.
@@ -1237,7 +1245,7 @@ also with a turbofish. Where the whole body parses as expressions nothing change
   ([#446](https://github.com/dataquail/goodbones/issues/446)).
 - **The arms of a `macro_rules!` and the body of a `quote!` stay unread,** a limit each.
 - **Against the same code outside a macro,** the files of 1,333 crates, each whole in the arguments of one, give every
-  method, path and macro call that the code gives. What they give beside it is a pattern of more than 256 tokens, and
+  method, path and macro call that the code gives, but for the second argument of a `matches!`. What they give beside it is a pattern of more than 256 tokens, and
   what is in an `include!(..)`. After `#[cfg(test)] self.a = b.c();` the macro is right and the code is not
   ([#444](https://github.com/dataquail/goodbones/issues/444)).
 

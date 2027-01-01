@@ -991,9 +991,9 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 
 **What it cannot tell:** a `$crate::$x` is not read where `$x` may be a module with a file, nor is a `::other::a`
 right after a word that is no keyword, which reads as one path with it. Nor is a path right after a `#` or a single
-`.`, nor what is in more than 64 `mod`s of one body, each in the other. `x::y` in a syntax of the
-macro's own, where `x` is a dependency or a name that a `use` binds, and a macro that quotes under another name are read
-as imports.
+`.`, nor what is in more than 64 `mod`s of one body, each in the other. A generic parameter with a crate's name,
+`x::y` in a syntax of the macro's own, where `x` is a dependency or a name that a `use` binds, and a macro that quotes
+under another name are read as imports.
 
 **What can fail by it** is each thing listed for #377 above: a finding of any rule over imports, an unresolved
 import, a stale entry of a baseline or of a campaign's ledger, a new holdout, a campaign refused for its probe, as
@@ -1175,9 +1175,12 @@ a trait or an enum as to a module. A name that a `use` binds comes before a crat
 - **The nearest that has the name gives it.** An item, a `mod` or a generic parameter of the file hides a `use` further
   out, and a `let` hides nothing. No `mod` sees what is bound outside it.
 - **A `use` in the body binds in its group,** and in those within it.
-- **A generic parameter in the body puts a bound name in doubt** in the whole group that its item stands in, since how far
+- **A name that a `use` of the file binds and that is a crate's too keeps the rules of a crate's name,** those of #372.
+  `other::read` after `use std::fs as other;` is of `std`, but what is said below of such a bound name is only of one that
+  the body binds, or that is no crate's.
+- **A generic parameter in the body puts such a bound name in doubt** in the whole group that its item stands in, since how far
   the item goes is not told. So `m::q` is not read in `fn a<m>() {} fn b() { m::q() }`. A crate's name it leaves alone.
-- **A glob in the body never gives a bound name.** Where it may give the name as well, by what the index knows or since
+- **A glob in the body never gives such a bound name.** Where it may give the name as well, by what the index knows or since
   something in another module of the body has it, the path is not read, unless the `use` stands in the glob's own group
   or nearer. A crate's name it gives only to its own group, and beside that puts it in doubt.
 - **Beside its group it is in doubt,** since the braces may be a block or an arm of a `cfg_if!`: in
@@ -1189,19 +1192,22 @@ a trait or an enum as to a module. A name that a `use` binds comes before a crat
   what another `use` binds as well.
 - **A `use` under `#[cfg(test)]` binds nothing,** as in ordinary code, and no import in inline test code is read.
 - **In a `macro_rules!`** still only `$crate` is sure.
-- **More than 64 groups that bind something around a path through a bound name, or more than 32 `use`s on its way,** leave
+- **More than 64 groups that bind something around a path through such a bound name, or more than 32 `use`s on its way,** leave
   it unread, so that the cost stays in proportion. Those of the file count, and one that is gone through twice counts
   twice. What starts at a crate is read at any depth. In ordinary code there is no such bound
   ([#443](https://github.com/dataquail/goodbones/issues/443)).
-- **No path through a bound name is unresolved.** After `use other as o;`, `o::shared::x()` may go into a `#[path]` module
+- **No path through such a bound name is unresolved.** After `use other as o;`, `o::shared::x()` may go into a `#[path]` module
   that `other` declares. In ordinary code that fails under `unresolved: error`. A macro says nothing of it, since what it
   makes of the tokens is not known and the `use` is resolved.
 
 **What it cannot tell:** a path through a `mod x;` or an item that the file declares, and one through a name that only a
-glob brings in and that is no crate, are not read. Each is under the limit of the body.
+glob brings in and that is no crate, are not read. Each is under the limit of the body. Where a `use` of the file binds
+the name of a crate, a glob in the body can give the name instead: with an `other` in `y`, `use std::fs as other;` and
+`m! { @ use crate::y::*; other::read(1) }` are an import of `crate::y::other`, and rustc takes the `use`. Such a path
+can be unresolved as well, and no bound holds for it ([#447](https://github.com/dataquail/goodbones/issues/447)).
 
-**What can fail by it** is each thing listed for #372 above, by a path that #372 did not read. No import is newly lost,
-and none newly unresolved.
+**What can fail by it** is each thing listed for #372 above, by a path that #372 did not read. None of
+those paths is an unresolved import.
 
 ### 13. Where this differs from the xtask
 

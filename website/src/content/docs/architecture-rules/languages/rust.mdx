@@ -314,6 +314,11 @@ These are not read:
 
 These are read, and may be no import:
 
+- a path that starts at a generic parameter with the name of a dependency;
+- a path through a name that a `use` of the file binds and that is a dependency's too, as `other::read` after
+  `use std::fs as other;`: it is taken from a glob beside it in the arguments that may give the name, it can be an
+  unresolved import, and it is read past the 64 braces and the 32 `use`s above
+  ([#447](https://github.com/dataquail/goodbones/issues/447));
 - `x::y` in a syntax of the macro's own, where `x` is the name of a dependency or one that a `use` binds;
 - the tokens of a macro that quotes code under another name than those above.
 

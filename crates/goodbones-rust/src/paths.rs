@@ -1,9 +1,9 @@
 //! The paths among the tokens of a macro (ADR 7, "Why #372 changes what an existing manifest finds"). A reader of
-//! tokens has no grammar, so it takes only what can start at a crate, and leaves the rest to the limit of the body.
+//! tokens has no grammar, so it takes only what can start at a crate or at a name that a `use` binds, and leaves the
+//! rest to the limit of the body.
 //!
 //! Nothing here calls itself on what is nested: a body may nest deeper than a stack goes.
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use goodbones_core::kernel::facts::SiteKind;
@@ -13,7 +13,9 @@ use crate::extent::{
     Fragments, after_repetition, extent, fragments, generics, is_one_of, is_punct, is_word,
     opened_within, opening, parameter, starts_with,
 };
+use crate::groups::{GroupId, Groups};
 use crate::kernel::{LineTable, Position};
+use crate::scope::{Reach, UseBinding};
 use crate::syntax::{arguments, holds_without_test, name_of, needs_test, never_holds};
 use crate::words::{
     Expansion, asks_test, attribute, definition, is_dollar, opens_under_test, selected_arms,
@@ -68,8 +70,8 @@ pub(crate) struct Found {
     /// It is the name after an `extern crate`.
     pub is_declared: bool,
     pub position: Position,
-    /// The module of the body that it stands in, among [`Paths::modules`].
-    pub module: usize,
+    /// The group of the body that it stands in, among [`Paths::groups`].
+    pub group: GroupId,
     /// What a `use` or an `extern crate` binds; `None` for a path of the code.
     pub leaf: Option<Leaf>,
 }
@@ -80,16 +82,11 @@ pub(crate) struct Leaf {
     pub glob: bool,
 }
 
-/// The names of the modules that a body opens around a token, the outermost first.
-type Within = Vec<String>;
-
 pub(crate) struct Paths {
     /// In the order written.
     pub found: Vec<Found>,
-    /// The first is the body itself.
-    pub modules: Vec<Within>,
-    /// The names that the body binds to something other than the crate of that name.
-    pub bound: HashSet<String>,
+    /// What the body binds, and where.
+    pub groups: Groups,
     open: Vec<Tokens>,
     /// How many tokens were looked at, each as often as it was.
     #[cfg(test)]
@@ -105,7 +102,9 @@ struct Tokens {
 /// Where the tokens of a level stand.
 #[derive(Clone, Default)]
 struct Place {
-    module: usize,
+    group: GroupId,
+    /// They are all that an `impl` or a `trait` holds, where a `type` gives no name that a path may start at.
+    is_associated: bool,
     /// They are what a macro expands to, where only `$crate` says which crate a path is of.
     expansion: bool,
     /// What each `$x` in that stands for.
@@ -127,7 +126,8 @@ impl Place {
             Rc::new(own)
         };
         Self {
-            module: self.module,
+            group: self.group,
+            is_associated: false,
             expansion: true,
             fragments,
         }
@@ -141,6 +141,10 @@ struct Level<'t> {
     place: Place,
     /// The next braces are of an `else` after an `if #[cfg(not(test))]`.
     otherwise_test: bool,
+    /// The next braces are of an `impl` or a `trait`.
+    opens_associated: bool,
+    /// Where what a `#[cfg(…)]` is on begins.
+    gated_at: Option<usize>,
 }
 
 impl<'t> Level<'t> {
@@ -150,6 +154,18 @@ impl<'t> Level<'t> {
 
     fn from(&self, by: usize) -> &'t [TokenTree] {
         self.tokens.get(self.at + by..).unwrap_or_default()
+    }
+
+    /// Whether the item whose keyword is the present token, after its `pub`, is under a `cfg`.
+    fn is_gated(&self) -> bool {
+        self.gated_at.is_some_and(|start| {
+            let visibility = self.tokens.get(start..self.at).unwrap_or_default();
+            match visibility {
+                [] => true,
+                [word] | [word, TokenTree::Group(_)] => is_word(Some(word), "pub"),
+                _ => false,
+            }
+        })
     }
 }
 
@@ -263,8 +279,7 @@ impl Paths {
     fn new() -> Self {
         Self {
             found: Vec::new(),
-            modules: vec![Vec::new()],
-            bound: HashSet::new(),
+            groups: Groups::new(),
             open: Vec::new(),
             #[cfg(test)]
             looked_at: 0,
@@ -301,13 +316,23 @@ impl Paths {
         });
     }
 
+    /// That of what is in a group at this place.
+    fn within(&mut self, place: &Place, is_associated: bool) -> Place {
+        Place {
+            group: self.groups.open(place.group),
+            is_associated,
+            ..place.clone()
+        }
+    }
+
     fn select(&mut self, arms: &TokenStream, place: &Place) {
         let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
         for (tokens, test) in selected_arms(&arms, false) {
             if !test {
+                let place = self.within(place, false);
                 self.open.push(Tokens {
                     trees: tokens,
-                    place: place.clone(),
+                    place,
                 });
             }
         }
@@ -324,12 +349,20 @@ impl Paths {
                 at: 0,
                 place: one.place,
                 otherwise_test: false,
+                opens_associated: false,
+                gated_at: None,
             };
             while level.at < level.tokens.len() {
                 self.step(&mut level, lines);
             }
         }
         self.found.sort_by_key(|one| one.position);
+        for one in &self.found {
+            if one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
+                self.groups.add_glob(one.group);
+            }
+        }
+        self.groups.settle();
         self
     }
 
@@ -359,9 +392,11 @@ impl Paths {
             TokenTree::Group(group) => {
                 let is_brace = group.delimiter() == Delimiter::Brace;
                 if !(is_brace && level.otherwise_test) {
-                    self.push(&group.stream(), &level.place);
+                    let place = self.within(&level.place, is_brace && level.opens_associated);
+                    self.push(&group.stream(), &place);
                 }
                 if is_brace {
+                    level.opens_associated = false;
                     level.otherwise_test |= is_unless_test(level);
                     level.otherwise_test &= is_word(after.first(), "else");
                 }
@@ -416,6 +451,8 @@ impl Paths {
             level.otherwise_test &= is_word(level.before(0), "else");
             return;
         }
+        let is_cfg = |one: &TokenStream| is_word(one.clone().into_iter().next().as_ref(), "cfg");
+        level.gated_at = all.iter().any(is_cfg).then_some(level.at);
         for written in all {
             self.attribute(written, level);
         }
@@ -520,7 +557,7 @@ impl Paths {
                 open: false,
                 is_declared: false,
                 position,
-                module: level.place.module,
+                group: level.place.group,
                 leaf: None,
             });
         }
@@ -540,7 +577,7 @@ impl Paths {
         let mut path = start.prefix;
         path.extend(run.segments);
         level.at += run.length;
-        let module = level.place.module;
+        let group = level.place.group;
         let absolute = start.absolute;
         let mut push = |path: Vec<String>, open, position, leaf| {
             if !path.is_empty() {
@@ -550,7 +587,7 @@ impl Paths {
                     open,
                     is_declared: false,
                     position,
-                    module,
+                    group,
                     leaf,
                 });
             }
@@ -599,7 +636,7 @@ impl Paths {
                         open: true,
                         is_declared: false,
                         position,
-                        module,
+                        group,
                         leaf: None,
                     });
                 }
@@ -628,7 +665,6 @@ impl Paths {
     fn ident(&mut self, ident: &Ident, level: &mut Level<'_>, lines: &LineTable) {
         let after = level.from(1);
         if ident == "use" {
-            level.at += 1;
             self.use_tree(level, lines);
             return;
         }
@@ -642,12 +678,21 @@ impl Paths {
             level.at += length;
             return;
         }
+        if !level.place.expansion {
+            let named = usize::from(!is_word(level.before(0), "impl"));
+            if is_word(level.before(0), "fn") || named == 0 || is_one_of(ident, &DECLARES) {
+                self.groups
+                    .add_parameters(level.place.group, level.from(1 + named));
+            }
+        }
+        level.opens_associated |=
+            ident == "trait" || ident == "impl" && starts_an_item(ident, level);
         if is_one_of(ident, &DECLARES)
             && let Some(TokenTree::Ident(name)) = after.first()
             && !starts_with(level.from(2), ':', ':')
         {
-            if !level.place.expansion {
-                self.bound.insert(name_of(name));
+            if !(level.place.expansion || level.place.is_associated && ident == "type") {
+                self.groups.declare(level.place.group, name_of(name));
             }
             level.at += 2;
             if ident == "mod"
@@ -685,20 +730,17 @@ impl Paths {
 
     fn module(&mut self, name: &str, body: &TokenStream, level: &Level<'_>) {
         let tokens: Vec<TokenTree> = body.clone().into_iter().collect();
-        let mut within = self
-            .modules
-            .get(level.place.module)
-            .cloned()
-            .unwrap_or_default();
+        let mut within = self.groups.within(level.place.group).to_vec();
         if opens_under_test(&tokens) || within.len() >= MAX_DEPTH {
             return;
         }
         within.push(name.to_owned());
-        self.modules.push(within);
+        let group = self.groups.open_module(within);
         self.open.push(Tokens {
             trees: tokens,
             place: Place {
-                module: self.modules.len() - 1,
+                group,
+                is_associated: false,
                 ..level.place.clone()
             },
         });
@@ -706,6 +748,8 @@ impl Paths {
 
     /// The tokens after a `use`, when they are a tree. The rest of the level is read on otherwise.
     fn use_tree(&mut self, level: &mut Level<'_>, lines: &LineTable) {
+        let is_gated = level.is_gated();
+        level.at += 1;
         let Some(length) = use_length(level.from(0)) else {
             return;
         };
@@ -718,7 +762,7 @@ impl Paths {
         if let Some(found) = self.leaves(branch, level, lines) {
             level.at += length;
             for one in found {
-                self.leaf(one, level);
+                self.leaf(one, level, is_gated);
             }
         }
     }
@@ -762,6 +806,7 @@ impl Paths {
 
     fn extern_crate(&mut self, level: &mut Level<'_>, lines: &LineTable) {
         let after = level.from(2);
+        let is_gated = level.is_gated();
         level.at += 2;
         let (Some(TokenTree::Ident(name)), false) = (after.first(), level.place.expansion) else {
             return;
@@ -771,7 +816,17 @@ impl Paths {
             _ => name,
         };
         level.at += 1;
+        let bound = (bound != "_").then(|| name_of(bound));
         if name == "self" {
+            if let Some(bound) = bound.filter(|one| one != "self") {
+                let own = UseBinding {
+                    path: vec!["crate".to_owned()],
+                    reach: Reach::Everywhere,
+                    gated: is_gated,
+                    absolute: false,
+                };
+                self.groups.bind(level.place.group, &bound, own);
+            }
             return;
         }
         let one = Found {
@@ -780,22 +835,23 @@ impl Paths {
             open: false,
             is_declared: true,
             position: lines.position(name.span().start()),
-            module: level.place.module,
-            leaf: Some(Leaf {
-                bound: (bound != "_").then(|| name_of(bound)),
-                glob: false,
-            }),
+            group: level.place.group,
+            leaf: Some(Leaf { bound, glob: false }),
         };
-        self.leaf(one, level);
+        self.leaf(one, level, is_gated);
     }
 
-    fn leaf(&mut self, one: Found, level: &Level<'_>) {
-        // `use a::a;` leaves the crate its name, or gives it to something of that crate.
+    fn leaf(&mut self, one: Found, level: &Level<'_>, is_gated: bool) {
         if let Some(bound) = one.leaf.as_ref().and_then(|leaf| leaf.bound.as_ref())
-            && one.path.first() != Some(bound)
             && !level.place.expansion
         {
-            self.bound.insert(bound.clone());
+            let to = UseBinding {
+                path: one.path.clone(),
+                reach: Reach::Everywhere,
+                gated: is_gated,
+                absolute: one.absolute,
+            };
+            self.groups.bind(one.group, bound, to);
         }
         self.found.push(one);
     }
@@ -928,7 +984,7 @@ impl Element<'_> {
             open: false,
             is_declared: false,
             position: self.lines.position(at.span().start()),
-            module: self.level.place.module,
+            group: self.level.place.group,
             leaf: Some(Leaf { bound, glob }),
         }
     }
@@ -1057,6 +1113,9 @@ mod tests {
             "a::b ",
             "a::b::<c::D>::e, ",
             "use a::b; ",
+            "use a::b as c; c::d ",
+            "{ use a::b; b::c } ",
+            "fn f<b, c: D<e>>() { b::c } ",
             "use a b ",
             "use use a, ",
             "mod a { a::b } ",
@@ -1079,6 +1138,8 @@ mod tests {
         for text in [
             nested("(", ")"),
             nested("mod m { self::a ", "}"),
+            nested("{ use a::b; b::c ", "}"),
+            nested("fn f<b>() { b::c ", "}"),
             nested("macro_rules! m { () => {", "} }"),
             nested("#[derive(", ")]"),
             nested("#[cfg_attr(unix, ", ")]"),

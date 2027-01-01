@@ -26,6 +26,7 @@ use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Ty
 
 use crate::cfgs::{self, Named};
 use crate::declared::{Declared, declared_by};
+use crate::groups::{GroupId, Groups};
 use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
 use crate::literals::{strings_among, strings_of};
@@ -232,6 +233,9 @@ const MAX_EXPANSION: usize = 16;
 /// with more, one that starts at the name of a crate is not read.
 const MAX_GLOBS: usize = 32;
 
+/// What stands for the rest of a path that is not written out. No name is one.
+const UNWRITTEN: &str = "$";
+
 /// The context a file is read in: where the index places it.
 struct Context<'i> {
     index: &'i WorkspaceIndex,
@@ -317,7 +321,7 @@ fn unread_body(name: &str, in_test: bool) -> String {
         )
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
         )
     }
 }
@@ -1395,13 +1399,14 @@ impl Reader<'_, '_> {
         Some(Class::Edge(Absolute { krate, path }))
     }
 
-    /// The paths among the tokens of a macro that start at a crate this file can name. What cannot be told
-    /// for sure is none, and stays under the limit of the body.
+    /// The paths among the tokens of a macro that start at a crate this file can name, or at a name that a `use`
+    /// binds. What cannot be told for sure is none, and stays under the limit of the body.
     fn read_tokens(&mut self, paths: &Paths) {
         if self.in_test {
             return;
         }
-        let mut globs: HashMap<usize, Vec<UseBinding>> = HashMap::new();
+        let groups = &paths.groups;
+        let mut globs: HashMap<GroupId, Vec<UseBinding>> = HashMap::new();
         for one in &paths.found {
             if one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
                 let glob = UseBinding {
@@ -1410,36 +1415,100 @@ impl Reader<'_, '_> {
                     gated: true,
                     absolute: one.absolute,
                 };
-                let held = globs.entry(one.module).or_default();
-                if held.len() <= MAX_GLOBS && !held.contains(&glob) {
-                    held.push(glob);
+                // Whether what is beside its group sees it is not known, so it counts for all of the module.
+                for at in [one.group, groups.root(one.group)] {
+                    let held = globs.entry(at).or_default();
+                    if held.len() <= MAX_GLOBS && !held.contains(&glob) {
+                        held.push(glob.clone());
+                    }
                 }
             }
         }
-        let mut scopes: HashMap<usize, Open> = HashMap::new();
+        let mut scopes: HashMap<GroupId, Open> = HashMap::new();
+        let here = self.scopes.len();
         for one in &paths.found {
-            let Some(first) = one.path.first() else {
+            let Some(around) = groups.around(one.group) else {
                 continue;
             };
-            let starts_here = matches!(first.as_str(), "crate" | "self" | "super");
-            let globs = globs.get(&one.module).map_or(&[][..], Vec::as_slice);
-            let is_hidden =
-                !one.absolute && (paths.bound.contains(first) || globs.len() > MAX_GLOBS);
-            if !starts_here && (is_hidden || self.cx.prelude(first).is_empty()) {
+            let root = groups.root(one.group);
+            let has_too_many = globs.get(&root).is_some_and(|all| all.len() > MAX_GLOBS);
+            if !self.can_start(one, groups, &around, has_too_many) {
                 continue;
             }
-            let scope = scopes.entry(one.module).or_insert_with(|| Open {
-                names: Rc::new(Scope {
-                    globs: globs.to_vec(),
-                    ..Scope::default()
-                }),
-                module: self
-                    .module_within(paths.modules.get(one.module).map_or(&[][..], Vec::as_slice)),
-            });
-            self.scopes.push(scope.clone());
+            for at in around {
+                let scope = scopes.entry(at).or_insert_with(|| Open {
+                    names: Rc::new(Scope {
+                        uses: groups.names(at).map_or_default(|names| names.uses.clone()),
+                        globs: globs.get(&at).cloned().unwrap_or_default(),
+                        ..Scope::default()
+                    }),
+                    module: (at == root)
+                        .then(|| self.module_within(groups.within(at)))
+                        .flatten(),
+                });
+                self.scopes.push(scope.clone());
+            }
             self.read_found(one);
-            self.scopes.pop();
+            self.scopes.truncate(here);
         }
+    }
+
+    /// Whether a path of a macro's tokens starts at the crate of this file, at another by its name, or at a name
+    /// that a `use` or an `extern crate` binds, with nothing nearer that has the name.
+    fn can_start(
+        &self,
+        one: &Found,
+        groups: &Groups,
+        around: &[GroupId],
+        has_too_many_globs: bool,
+    ) -> bool {
+        let Some(first) = one.path.first() else {
+            return false;
+        };
+        if matches!(first.as_str(), "crate" | "self" | "super") {
+            return true;
+        }
+        let is_a_crate = !self.cx.prelude(first).is_empty();
+        if one.absolute {
+            return is_a_crate;
+        }
+        if has_too_many_globs || groups.is_declared(one.group, first) {
+            return false;
+        }
+        let bound = one.leaf.as_ref().and_then(|leaf| leaf.bound.as_ref());
+        for (at, names) in around
+            .iter()
+            .rev()
+            .filter_map(|at| Some((*at, groups.names(*at)?)))
+        {
+            // No parameter starts an import.
+            if one.leaf.is_none() && names.parameters.contains(first) {
+                return false;
+            }
+            // `use a::a;` does not start at itself.
+            let is_itself = at == one.group && bound == Some(first);
+            if !is_itself && names.uses.contains_key(first) {
+                return true;
+            }
+        }
+        if groups.is_taken(one.group, first) {
+            return false;
+        }
+        is_a_crate || groups.within(one.group).is_empty() && self.is_bound_by_a_use(first)
+    }
+
+    /// Whether the nearest in scope that has this name is a `use` or an `extern crate`.
+    fn is_bound_by_a_use(&self, name: &str) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if scope.starting(name).next().is_some() {
+                return true;
+            }
+            let is_declared = scope.types.contains_key(name) || scope.modules.contains_key(name);
+            if is_declared || scope.module.is_some() {
+                return false;
+            }
+        }
+        false
     }
 
     /// The path of the module that a macro's tokens open inside others, from the present scope.
@@ -1471,13 +1540,21 @@ impl Reader<'_, '_> {
             Some(leaf) if leaf.glob => Globs::Off,
             Some(_) => Globs::Last,
         };
-        let mut classes = match one.path.as_slice() {
+        // More follows what is not written out, so what it starts at is no function.
+        let mut path = one.path.clone();
+        path.extend(one.open.then(|| UNWRITTEN.to_owned()));
+        let mut classes = match path.as_slice() {
             [name] if one.is_declared => vec![self.declared(name)],
             path => self.classify(path, one.absolute, here, &excluded, globs),
         };
         // It comes beside the edge into the crate, which ordinary code has too.
         classes.retain(|class| !matches!(class, Class::Doubt { .. }));
-        let classes = self.followed(classes, &mut Trail::default());
+        let mut classes = self.followed(classes, &mut Trail::default());
+        for class in &mut classes {
+            if let Class::Edge(of) = class {
+                of.path.pop_if(|last| last == UNWRITTEN);
+            }
+        }
         let is_sure = classes.iter().all(|class| match class {
             Class::Internal => true,
             Class::Edge(of) => match self.split(of) {

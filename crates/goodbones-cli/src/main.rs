@@ -35,6 +35,8 @@ mod macro_module_tests;
 #[cfg(test)]
 mod macro_path_tests;
 #[cfg(test)]
+mod macro_use_tests;
+#[cfg(test)]
 mod omni_parts_tests;
 #[cfg(test)]
 mod omni_tests;

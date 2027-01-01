@@ -314,6 +314,26 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "m! { #[cfg(test)] get: get<K, V, Q: crate::modules::policy::T>(&self) -> V, len: len() -> u8 }\n"
     allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that reads a file in a `select!`, through the name that a `use` gives `std`
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "use std as lib;\nfn q() { select! { _ = g(lib::fs::read(x)) => {} } }\n"
+    refused: [the-process-is-behind-a-port]
+  - name: a kernel that takes something else of `std` so
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "use std as lib;\nfn q() { select! { _ = g(lib::fmt::Error) => {} } }\n"
+    allowed: [the-process-is-behind-a-port]
+  - name: a kernel that names the policy in a macro, through the name that it gives its crate
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "extern crate self as me;\nm! { @ me::modules::policy::a }\n"
+    refused: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that names itself so, and an item of its own by that name
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "extern crate self as me;\nm! { @ me::kernel::glob::Glob }\nmod q { enum me {} m! { @ me::modules::policy::a } }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
   - name: a file that only a `mod` in the arguments of a macro declares
     plant:
       - append: crates/goodbones-core/src/kernel/mod.rs

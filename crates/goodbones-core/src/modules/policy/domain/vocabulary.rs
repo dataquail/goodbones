@@ -225,7 +225,8 @@ pub(crate) fn names_of_member(rule: &MemberRule) -> Proving<'_> {
 
 /// A rule over calls whose `match` takes no name that a call has in any language of the manifest. A file
 /// of another language may come, or be outside the roots of this run, so those that the rule `reached`
-/// refuse it alone only for what they always did: a whole name, without `kinds` (ADR 7).
+/// refuse it alone only for what they always did: a pattern without a `*` at its end, and without `kinds`
+/// (ADR 7).
 pub(crate) fn calls_refused(
     routed: &[&dyn Language],
     reached: &[&dyn Language],
@@ -236,16 +237,22 @@ pub(crate) fn calls_refused(
     if rule.subject != MemberSubject::Calls || is_proved || rule.match_written.is_empty() {
         return None;
     }
+    // Where none has the `kinds`, that is what is wrong, and it is refused for it.
+    let mut routed = routed.to_vec();
+    routed.retain(|one| has_kinds(*one, rule));
+    if routed.is_empty() {
+        return None;
+    }
     let is_dead = |languages: &[&dyn Language]| {
         let mut globs = rule.match_written.iter();
         !globs.any(|glob| may_call(languages, rule, glob))
     };
     let name = rule.probe.name.as_str();
-    let is_whole = rule.kinds.is_none() && !is_built(name);
+    let is_closed = rule.kinds.is_none() && !is_built(name);
     let has_it = |one: &&dyn Language| one.may_name(NameOf::Call, name);
-    let languages = if is_dead(routed) {
-        routed
-    } else if is_whole && !reached.iter().any(has_it) && is_dead(reached) {
+    let languages = if is_dead(&routed) {
+        routed.as_slice()
+    } else if is_closed && !reached.iter().any(has_it) && is_dead(reached) {
         reached
     } else {
         return None;
@@ -268,17 +275,27 @@ pub(crate) fn calls_refused(
     })
 }
 
-/// Whether a glob takes a name that a call of the rule's `kinds` has in one of the languages. One that
-/// does not tell kinds apart has none to a rule that states them.
+/// Whether the calls of a language have one of the kinds that a rule states, if it states any.
+fn has_kinds(language: &dyn Language, rule: &MemberRule) -> bool {
+    let Some(kinds) = &rule.kinds else {
+        return true;
+    };
+    kinds.iter().any(|kind| has_kind(language, *kind))
+}
+
+fn has_kind(language: &dyn Language, kind: SiteKind) -> bool {
+    let mut told = language.vocabulary().subjects.iter();
+    told.any(|(subject, kinds)| *subject == MemberSubject::Calls && kinds.contains(&kind))
+}
+
+/// Whether a glob takes a name that a call of the rule's `kinds` has in one of the languages.
 fn may_call(languages: &[&dyn Language], rule: &MemberRule, glob: &str) -> bool {
     languages.iter().any(|language| {
-        let subjects = language.vocabulary().subjects;
-        let mut told = subjects.iter();
-        let told = told.find(|(subject, _)| *subject == MemberSubject::Calls);
-        let has = |kind: &SiteKind| told.is_some_and(|(_, kinds)| kinds.contains(kind));
         let is_of_a_kind = |name: &str| {
             let is_macro = name.ends_with('!');
-            let is_one = |kind: &SiteKind| (*kind == SiteKind::Macro) == is_macro && has(kind);
+            let is_one = |kind: &SiteKind| {
+                (*kind == SiteKind::Macro) == is_macro && has_kind(*language, *kind)
+            };
             let kinds = rule.kinds.as_ref();
             kinds.is_none_or(|all| all.iter().any(is_one))
         };

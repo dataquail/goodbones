@@ -115,9 +115,11 @@ fn one_that_can_never_report_is_refused() {
             r#"{"kinds": ["function"], "match": "$*"}"#,
             "no call has such a name",
         ),
-        // A whole name goes by the files that are there, as on 0.5.0.
+        // A pattern without a `*` at its end goes by the files that are there, as on 0.5.0.
         ("both/rust", r#"{"match": "$x"}"#, "rust: no call"),
+        ("both/rust", r#"{"match": "$?"}"#, "rust: no call"),
         ("both/web", r#"{"match": "panic!"}"#, "typescript: no call"),
+        ("both/web", r#"{"match": "*!"}"#, "typescript: no call"),
     ] {
         let refusal = checked(folder, &[entry(more)]).expect_err(more);
         assert!(refusal.contains(why), "{folder} {more}\n{refusal}");
@@ -233,6 +235,19 @@ fn nothing_that_reports_is_refused() {
             assert!(!(is_refused && reports), "{folder} {glob}");
         }
         assert!(refused > 20 && refused < globs.len(), "{refused}");
+    }
+}
+
+/// It is refused for its `kinds` alone: `go` and `a_*` are names of calls there.
+#[test]
+fn kinds_that_no_language_has_are_all_that_is_wrong() {
+    for more in [
+        r#"{"kinds": ["function"], "match": "go"}"#,
+        r#"{"kinds": ["value"], "match": "a_*"}"#,
+    ] {
+        let refusal = checked("web", &[entry(more)]).expect_err(more);
+        assert!(refusal.contains("(kinds \""), "{refusal}");
+        assert!(!refusal.contains("no call has such a name"), "{refusal}");
     }
 }
 

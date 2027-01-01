@@ -669,8 +669,9 @@ nothing of `files`, and a pattern that no name of any language it reaches can me
 
 **Over calls that is asked of each pattern of `match`, whole:** whether any string it takes is a name that a call can
 have, in any language that `resolve.scopes` names, whatever files are there. One with an open end is no exception, so `a-*`, `un wrap*` and `a/*` are refused
-(#409). The entry loads if one of its patterns takes one. A whole name without `kinds`, as `vec!`, is also refused
-where none of the files it is about is of a language that has it, as on 0.5.0. Nothing holds a call, so an `in` or a `declares` over calls is
+(#409). The entry loads if one of its patterns takes one. A pattern without a `*` at its end, in an entry without `kinds`, goes by less, as on 0.5.0: `vec!`, `*!` and `$?` are
+refused also where no file of the run that the entry is about is of a language that has such a name. Of several patterns
+the first tells which of the two it is. Nothing holds a call, so an `in` or a `declares` over calls is
 refused too. Three things are not looked for, and such an entry loads:
 
 - what `matchNot` and `allow` leave: `match: [a-*, go]` with `allow: go` can report nothing;
@@ -987,7 +988,8 @@ that was found before is lost.
 - **Taking an entry out renames those after it,** in the baseline and in expectations, unless they have an `id`. Write
   another pattern in its place, or give them one.
 - **It goes by the languages of the manifest,** and not by the files of a run. `$*` can report in TypeScript, so where a scope
-  has that, it loads over a folder of Rust too, for each sector of a campaign, and under any roots of `check`.
+  has that, it loads over a folder of Rust too, for each sector of a campaign, and under any roots of `check`. The one
+  exception is not new: a pattern without a `*` at its end, as `*!`, is refused for a sector or a root of TypeScript alone.
 - **Some entries load that 0.5.0 refused:** one whose first pattern no call meets and whose second one does, and a name with a
   combining mark.
 

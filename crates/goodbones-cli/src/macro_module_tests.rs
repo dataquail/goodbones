@@ -222,6 +222,26 @@ fn a_finding_through_a_glob_of_the_other_arm_stays() {
     );
 }
 
+/// One glob that leads to both modules is read as both.
+#[test]
+fn a_finding_through_a_glob_of_both_stays() {
+    let manifest = tree(
+        "lib.rs: { imports: { message: m, unrestricted: true, deny: [{ id: no-sys, message: m, match: crates/other/src/sys.rs, symbols: [go] }] } }",
+    );
+    let arm =
+        "cfg_if! { if #[cfg(windows)] { mod sys; } else {} }\nuse k::*;\nfn f() { sys::go(); }\n";
+    for k in [
+        "pub use super::*; #[cfg(not(windows))] pub use other::*;",
+        "#[cfg(windows)] pub use super::sys; #[cfg(not(windows))] pub use other::sys;",
+    ] {
+        let dir = over(&manifest, &format!("{WITHOUT}{arm}mod k {{ {k} }}\n"), "");
+        write(dir.path(), "crates/app/src/sys.rs", "pub fn go() {}\n");
+        write(dir.path(), "crates/other/src/lib.rs", "pub mod sys;\n");
+        write(dir.path(), "crates/other/src/sys.rs", "pub fn go() {}\n");
+        checks(&dir, 1, "no-sys");
+    }
+}
+
 /// An import that is lost holds no `allowed`, and one into the braces of a macro is lost.
 #[test]
 fn an_allowed_does_not_hold_over_a_path_into_what_a_macro_writes() {
@@ -239,6 +259,10 @@ fn an_allowed_does_not_hold_over_a_path_into_what_a_macro_writes() {
         said(&dir, &["test"])
     };
     let module = "mod y { pub mod x; pub use crate::k as z; }";
+    // A glob over the braces loses nothing by itself.
+    let glob = "pub mod k;\nm! { mod y { pub mod x; } }\nuse y::*;\nfn f() { x::h(); }\n";
+    let (found, text) = test(glob, "allowed");
+    assert_eq!(found, 0, "{text}");
     for (lib, verdict, code) in [
         (
             format!("pub mod k;\n{module}\nuse y::z::c;\n"),

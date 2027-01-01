@@ -1124,13 +1124,15 @@ paths through the module, from the file, from the module and from what it declar
 - **A `mod x;` whose file is not there, or is there twice,** is no module. `facts` has a limit, and nothing fails. In
   ordinary code it is a lost import, which an `allowed` fails on. Here it may be another platform's arm, or a syntax of
   the macro's own.
-- **A crate, a `use` or a glob that gives the same name keeps it.** With `mod libc;` in one arm, `libc::c_int` is of the
-  crate. Which arm holds is not known, and this is what 0.5.0 answers, so no finding is lost by it. In ordinary code
-  under a `cfg` the module would take the name. A glob keeps it only where the index sees that it gives the name, so not
-  one over a published crate. `self::libc` and `crate::libc` are of the module, and so is the name where the `use` or the
-  glob only leads through the module itself, as `pub use x::x;`.
-- **A path into the braces of a `mod y { … }` in the arguments is a lost import,** unless it leads to a module with a file.
-  The rest of what the braces hold is not read. It was lost before too, so an `allowed` does not hold over it.
+- **A crate, a `use` or a glob that gives the same name keeps it.** With `mod libc;` in one arm, `libc::c_int` is of
+  the crate. Which arm holds is not known, and this is what 0.5.0 answers. In ordinary code under a `cfg` the module
+  would take the name. A glob keeps it only where the index sees that it gives the name, so not one over a published
+  crate. `self::libc` and `crate::libc` are of the module. So is the name where the `use` or the glob only leads to or
+  through the module itself, as `pub use x::x;`. A glob that leads to this module and to another is read as both.
+- **A path into the braces of a `mod y { … }` in the arguments is a lost import,** unless it leads to a module with a
+  file. The rest of what the braces hold is not read. That is for a path that begins with the name, as `y::z::c`, in a
+  module without a glob, and is as 0.5.0 has it: an `allowed` does not hold over it. `use y::*;` and a path from
+  `self::y` say nothing.
 
 **What is not read:** a `mod x;` in a `quote!` and its family, in a `stringify!`, in a `macro_rules!`, in a function, where
 rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, and what is in more than 64 `mod`s, each in the other.
@@ -1139,9 +1141,10 @@ rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, a
 
 - **Where the macro puts the module.** One that puts it elsewhere, or drops it, gets an edge where a file happens to be
   at the usual place, and `orphans` does not report that file.
-- **That the module is always there.** Beside a `m! { mod dep; }` of no `cfg`, rustc takes the module for a path outside a
-  `use`, as `dep::f()`, in the edition 2015 for a `use dep::f;` too, and for `use alloc::S;` beside a `mod alloc;`. Here
-  each is of the crate. `self::dep` says which is meant.
+- **That the module is always there.** Beside a `m! { mod dep; }` of no `cfg`, rustc takes the module for a path
+  outside a `use`, as `dep::f()`, in the edition 2015 for a `use dep::f;` too, and for `use alloc::S;` beside a `mod
+  alloc;`. Here each is of the crate. rustc takes it before a glob too: of `m! { mod sys; } use super::*;`, `sys::f()`
+  is of the module, and here of what the glob gives. `self::` says which is meant.
 - **What the other arm gives through a glob over the module that holds both.** After `use super::*;` in a child, a
   `sys::f()` is of the module, as in ordinary code, also where a `use other::sys;` stands beside the macro.
 

@@ -188,13 +188,6 @@ fn variants<'b>(bindings: impl Iterator<Item = &'b UseBinding>) -> Vec<&'b UseBi
         .collect()
 }
 
-fn unread(written: &[String]) -> Class {
-    Class::Limit(format!(
-        "`{}` goes into a module that a macro writes in braces, of which only the modules with a file are read",
-        written.join("::")
-    ))
-}
-
 /// How a path reads in the file holding it.
 enum Split {
     /// Its module is held in this very file.
@@ -573,53 +566,32 @@ impl Reader<'_, '_> {
             .collect()
     }
 
-    /// Whether a path from the module `at` ends in a module that a macro writes in braces. What that holds beside
-    /// modules with a file is not read.
+    /// Whether a path from the module `at` leads into the braces of a module that a macro writes, and to no module there.
     fn is_unread(&self, scope: &Scope, at: usize, segments: &[String]) -> bool {
-        let is_by_macro = segments.first().is_some_and(|first| {
-            scope.by_macro.contains(first) && !scope.modules.contains_key(first)
-        });
         let mut path = self.module_at(at);
         path.extend(segments.iter().cloned());
-        is_by_macro
-            && self.cx.tree().is_some_and(|tree| {
-                let found = tree.node(tree.walk(&path).0);
-                found.is_some_and(|one| one.kind == ModKind::Inline && one.file == self.cx.file)
-            })
-    }
-
-    /// An import of such a module itself, or of all that it holds.
-    fn unread_import(&self, classes: &[Class], written: &[String]) -> Option<Class> {
-        let at = self.scopes.iter().rposition(|one| one.module.is_some())?;
-        let mut path = self.module_at(at);
-        path.extend(written.iter().cloned());
-        let is_it = classes.iter().all(|one| match one {
-            Class::Internal => true,
-            Class::Edge(of) => of.krate == CrateRef::Own && of.path == path,
-            Class::Doubt { .. } | Class::Limit(_) => false,
+        let tree = self.cx.tree().filter(|_| {
+            let first = segments.first();
+            first.is_some_and(|first| !scope.modules.contains_key(first))
         });
-        (is_it && self.is_unread(&self.scopes.get(at)?.names, at, written)).then(|| unread(written))
+        tree.is_some_and(|tree| {
+            let (node, taken) = tree.walk(&path);
+            let found = tree.node(node).filter(|_| taken < path.len());
+            found.is_some_and(|one| one.kind == ModKind::Inline && one.file == self.cx.file)
+        })
     }
 
     /// A path whose first segment an item of the scope `at` declares.
     fn declared_at(&self, scope: &Scope, at: usize, segments: &[String]) -> Option<Class> {
         let (first, rest) = segments.split_first()?;
         // Which arm of the macro holds is not known, and the crate is there in the others.
-        if scope.by_macro.contains(first) && !self.cx.prelude(first).is_empty() {
+        // What its braces hold beside modules with a file is not read, so a path there names nothing that is known.
+        if scope.by_macro.contains(first)
+            && (!self.cx.prelude(first).is_empty() || self.is_unread(scope, at, segments))
+        {
             return None;
         }
         let module = self.module_at(at);
-        if self.is_unread(scope, at, segments) {
-            let mut path = module.clone();
-            path.extend(segments.iter().cloned());
-            if self
-                .cx
-                .tree()
-                .is_some_and(|tree| tree.walk(&path).1 < path.len())
-            {
-                return Some(unread(segments));
-            }
-        }
         let below = |mut path: Vec<String>| {
             path.extend(segments.iter().cloned());
             Class::Edge(Absolute {
@@ -682,11 +654,11 @@ impl Reader<'_, '_> {
         beside.push(first.clone());
         let by_macro = self.scopes.get(at)?.by_macro.contains(first);
         let brings_back = |of: &Absolute| {
-            let mut path = of.path.clone();
-            path.push(first.clone());
+            let over = (&of.krate, of.path.as_slice());
+            let index = self.cx.index;
             by_macro
                 && (of.krate == CrateRef::Own && of.path.starts_with(&beside)
-                    || self.cx.index.leads_to(&viewer, (&of.krate, &path), &beside))
+                    || index.glob_supplies_only(&viewer, over, first, &beside))
         };
         let supplying = variants(globs.iter().filter(|glob| {
             let over = self.globbed(glob, at, excluded);
@@ -2154,14 +2126,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .map(|bound| (here, bound.clone()))
                 .collect();
             let globs = if leaf.glob { Globs::Off } else { Globs::Last };
-            let mut classes = self.classify(
+            let classes = self.classify(
                 &leaf.path,
                 item.leading_colon.is_some(),
                 here,
                 &excluded,
                 globs,
             );
-            classes.extend(self.unread_import(&classes, &leaf.path));
             self.record(
                 classes,
                 &leaf.path,

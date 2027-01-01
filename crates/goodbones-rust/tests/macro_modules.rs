@@ -335,6 +335,17 @@ fn a_glob_that_gives_the_name_keeps_it_beside_a_module_that_a_macro_declares() {
     ] {
         to(rest, "other::sys");
     }
+    // One glob that leads to both is read as both, each by its arm.
+    for rest in [
+        "mod k { pub use super::*; #[cfg(not(windows))] pub use other::*; } use k::*; fn f() { sys::go(); }",
+        "mod k { #[cfg(windows)] pub use super::sys; #[cfg(not(windows))] pub use other::sys; } use k::*; fn f() { sys::go(); }",
+    ] {
+        let text = format!("{macro_of_one_arm} {rest}");
+        let all = pulled(&read(&beside_other(&text, &[]), "app/src/lib.rs"));
+        for to in ["other::sys go ", "crate::sys go "] {
+            assert!(all.iter().any(|one| one.starts_with(to)), "{text}\n{all:?}");
+        }
+    }
     // By a re-export, the glob's own edge stands for what is behind it, as where there is no such module.
     let rest = "use other::again::*; fn f() { sys::go(); }";
     let of = |root: &str| pulled(&read(&beside_other(root, &[]), "app/src/lib.rs"));
@@ -351,6 +362,7 @@ fn a_glob_that_gives_the_name_keeps_it_beside_a_module_that_a_macro_declares() {
         "use foreign::*; fn f() { sys::go(); }",
         // What gives the module itself.
         "use sys::*; fn f() { sys::go(); }",
+        "mod k { pub use super::*; use other::*; } use k::*; fn f() { sys::go(); }",
         "mod z { pub use super::sys; } use z::*; fn f() { sys::go(); }",
         "mod z { pub use super::*; } use z::*; fn f() { sys::go(); }",
         "mod z { pub use crate::w::*; } mod w { pub use crate::sys; } use z::*; fn f() { sys::go(); }",
@@ -434,10 +446,7 @@ fn a_path_into_what_a_macro_writes_in_a_module_is_lost() {
     for rest in [
         "use y::z::c;",
         "use y::z;",
-        "use y as w;",
-        "use y::*;",
         "use y::v::Q;",
-        "use y::v::*;",
         "fn f() { y::z::c(); }",
         "fn f() { use y::z::c; }",
         "use y as w; fn f() { w::z::c(); }",
@@ -456,6 +465,16 @@ fn a_path_into_what_a_macro_writes_in_a_module_is_lost() {
         assert!(!is_lost(rest), "{rest} {:?}", all(rest));
         let found = all(rest).iter().any(|one| one.starts_with(edge));
         assert!(found, "{rest} {:?}", all(rest));
+    }
+    // A name for the module, and a glob, lose nothing by themselves. Nor does a local item of the name.
+    for rest in [
+        "use y as w;",
+        "use y::*;",
+        "use y::v::*;",
+        "use self::y::z::c;",
+        "fn f() { enum y { A } use y::A; }",
+    ] {
+        assert!(!is_lost(rest), "{rest} {:?}", all(rest));
     }
     // What goes through such a `use` is still seen.
     for rest in [
@@ -478,4 +497,29 @@ fn a_path_into_what_a_macro_writes_in_a_module_is_lost() {
         assert!(!all.iter().any(|one| one.starts_with("lost")), "{all:?}");
         assert!(all.iter().any(|one| one.starts_with("log S ")), "{all:?}");
     }
+}
+
+/// Modules that all glob each other are asked once each, and no more of them than a bound. Without that, twice
+/// as many took 18 s in a release build.
+#[test]
+fn modules_that_glob_each_other_cost_in_proportion() {
+    let globs = |but: usize| {
+        let others = (0..60).filter(|other| *other != but);
+        let globs: Vec<String> = others
+            .map(|other| format!("pub use super::g{other}::*;"))
+            .collect();
+        globs.join(" ")
+    };
+    let modules: Vec<String> = (0..60)
+        .map(|one| format!("mod g{one} {{ {} }}", globs(one)))
+        .collect();
+    let text = format!(
+        "m! {{ mod x; }} use g0::*; fn f() {{ x::f(); }}\n{}",
+        modules.join("\n")
+    );
+    let fs = files(&text, &[]);
+    let start = std::time::Instant::now();
+    let all = pulled(&read(&fs, ROOT));
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    assert!(all.iter().any(|one| one.starts_with("crate::x f ")));
 }

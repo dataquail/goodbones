@@ -83,7 +83,7 @@ describe("a path in the body of a macro", () => {
     repo.write(LIB, IN_A_BODY);
     expect(JSON.parse(cli(repo, ["facts", LIB, "--json"]).stdout)).toMatchObject({
       edges: [{ specifier: "other" }],
-      limits: [{ reason: expect.stringContaining("its calls are not") as string }],
+      limits: [{ reason: expect.stringContaining("Of its calls a bare") as string }],
     });
     expect(cli(repo, ["explain", LIB, "src"]).stdout).toContain("src/imports");
     repo.write(LIB, "");
@@ -188,6 +188,61 @@ describe("a call in a quote!", () => {
 
     repo.write("architecture.test.yaml", toYaml({ plants }));
 
+    const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
+    expect(code, stdout + stderr).toBe(0);
+  });
+});
+
+// A call in the arguments of a macro that are no expressions is one too (#407).
+describe("a call in the body of a macro", () => {
+  const repo = createRepo({
+    profile: rust,
+    files: {
+      "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\n[dependencies]\ntokio = "1"\n',
+      [LIB]: "",
+    },
+    manifest: {
+      resolve: { scopes: [rust.scope] },
+      tree: {
+        "src/": {
+          layout: "open",
+          members: [
+            {
+              id: "no-unwrap",
+              message: "No.",
+              subject: "calls",
+              match: ["unwrap", "panic!", "Text"],
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  const select = (arm: string) => `async fn f() { tokio::select! { ${arm} } }\n`;
+
+  it("is judged, and a pattern is not", () => {
+    const plants = (
+      [
+        [select("v = rx.recv() => { v.unwrap(); }"), "refused"],
+        [select("v = rx.recv() => { v.unwrap_or_default(); }"), "allowed"],
+        [select("v = rx.recv() => { Option::unwrap(v); }"), "refused"],
+        [select("_ = rx.recv() => panic!(),"), "refused"],
+        [select("Some(Message::Text(t)) = ws.next() => {}"), "allowed"],
+        [select("t = ws.next() => { send(Message::Text(t)) }"), "refused"],
+        [select("#[cfg(test)] v = rx.recv() => { v.unwrap(); }"), "allowed"],
+        ["fn f() { m! { @ quote!(v.unwrap()) } }\n", "allowed"],
+        ["macro_rules! m { ($v:expr) => { $v.unwrap() } }\n", "allowed"],
+      ] as const
+    ).map(([text, verdict]) => ({
+      name: text,
+      plant: [{ write: LIB, text }],
+      [verdict]: ["no-unwrap"],
+    }));
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
     const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
     expect(code, stdout + stderr).toBe(0);
   });

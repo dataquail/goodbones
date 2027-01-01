@@ -99,8 +99,10 @@ campaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record w
   no-raw-queries-outside-repository · billing · InvoiceService.ts#refund#4b02a9e1
       src/billing/InvoiceService.ts: Move the call behind the port.
 
-  goodbones objectives concede billing-ddd --reason "<why>"
+  goodbones objectives concede billing-ddd/no-raw-queries-outside-repository --reason "<why>" src
 ```
+
+It prints a command for each objective with a new hit, over the roots that `check` was given.
 
 ## Scalar objectives
 

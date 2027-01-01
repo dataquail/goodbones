@@ -54,6 +54,25 @@ export const cli = (
   return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr };
 };
 
+// A line that goodbones printed, run as a user does who pastes it: by `sh`,
+// with the bin under test as `goodbones`.
+export const paste = (
+  repo: Pick<Repo, "root">,
+  line: string,
+  options: Pick<CliOptions, "env"> = {},
+): CliResult => {
+  const run = spawnSync("sh", ["-c", `goodbones() { "$BIN_UNDER_TEST" "$@"; }\n${line}`], {
+    cwd: repo.root,
+    env: { ...ENV, ...options.env, BIN_UNDER_TEST: BIN },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  if (run.error !== undefined) throw run.error;
+
+  return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr };
+};
+
 // A verb that runs until it is stopped, which is the caller's to do.
 export const start = (
   repo: Pick<Repo, "root">,

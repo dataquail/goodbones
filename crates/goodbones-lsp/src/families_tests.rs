@@ -172,6 +172,14 @@ fn publishes_what_check_reports_of_campaigns_cargo_and_rust() {
         assert_eq!(old[0].severity, Some(DiagnosticSeverity::INFORMATION));
         assert_eq!(old[0].range.start.line, 1);
 
+        // The command is over the roots of the settings, as `check` prints it over its own.
+        let said = with_code(client.at(&root, "architecture.yaml"), "campaign/no-fetch");
+        let command = "goodbones objectives concede no-fetch/fetches --reason \"<why>\" src crates";
+        assert!(
+            said.iter().any(|one| one.message.contains(command)),
+            "{said:?}"
+        );
+
         // Cargo's, on the dependency's own line, and an import's on the name it takes.
         let app = client.at(&root, "crates/app/Cargo.toml");
         let mut lines: Vec<String> = with_code(app, "crates-module/cargo")

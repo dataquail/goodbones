@@ -179,7 +179,7 @@ pub(crate) struct Said {
 
 /// Each campaign `check` has something to say of beside its hits: a stale or unrecorded ledger
 /// entry, a file in two sectors, a number past its record, a notice.
-pub(crate) fn said_of(reported: &ReportedCampaigns<'_>) -> Vec<Said> {
+pub(crate) fn said_of(reported: &ReportedCampaigns<'_>, roots: &[String]) -> Vec<Said> {
     reported
         .reports
         .iter()
@@ -198,7 +198,7 @@ pub(crate) fn said_of(reported: &ReportedCampaigns<'_>) -> Vec<Said> {
                     message: &hit.violation.message,
                 })
                 .collect();
-            let message = render_campaign_reports(own, &hits).join("\n");
+            let message = render_campaign_reports(own, &hits, roots).join("\n");
             (!message.is_empty()).then(|| Said {
                 campaign: report.id.clone(),
                 fails: !campaign_failures_of(own).is_empty(),

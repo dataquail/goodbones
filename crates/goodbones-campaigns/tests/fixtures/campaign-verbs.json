@@ -3683,7 +3683,7 @@
           "check"
         ],
         "status": 1,
-        "stdout": "\n3 files, 0 violations\n\ncampaign by-export: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  legacy · packages/a · old.ts#legacyNew\n      packages/a/old.ts: h\n\n  goodbones objectives concede by-export --reason \"<why>\"\n",
+        "stdout": "\n3 files, 0 violations\n\ncampaign by-export: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  legacy · packages/a · old.ts#legacyNew\n      packages/a/old.ts: h\n\n  goodbones objectives concede by-export/legacy --reason \"<why>\" packages\n",
         "stderr": "\nunrecorded campaign growth\n",
         "wrote": {}
       }

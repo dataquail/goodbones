@@ -7517,7 +7517,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · src/todo · measured 13, recorded 9\n\n  goodbones objectives concede strangle --reason \"<why>\"\n",
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · src/todo · measured 13, recorded 9\n\n  goodbones objectives concede strangle/lines --reason \"<why>\" src\n",
         "stderr": "\nunrecorded campaign growth\n",
         "wrote": {}
       },

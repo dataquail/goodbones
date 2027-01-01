@@ -1280,56 +1280,59 @@ impl Reader<'_, '_> {
         self.record(classes, segments, None, false, position);
     }
 
-    /// The paths of an attribute, which rustc never looks up among the generic parameters.
     fn read_attribute_paths(&mut self, attr: &Attribute) {
-        let generics = std::mem::take(&mut self.generics);
         let start = attr.pound_token.span.start();
         for path in &paths_of(attr) {
             let segments = segments_of(path);
             let own = self.own.as_ref().filter(|own| start <= own.last);
-            match own.and_then(|own| self.past_its_item(own, &segments)) {
-                Some(classes) if !self.in_test => self.record_path(path, &segments, classes),
+            match self.past_its_item(own.map(|own| &own.names), &segments) {
+                Some(class) if !self.in_test => self.record_path(path, &segments, vec![class]),
                 Some(_) | None => self.read_path(path),
             }
         }
-        self.generics = generics;
     }
 
-    /// A path of an attribute that starts at the name of a crate which, in this module, only the item it is on
-    /// binds too. rustc reads it from the crate, or refuses the code. Where another item has the name, as under
-    /// another `cfg`, that may be the one meant, and this is `None`.
-    fn past_its_item(&self, own: &Own, segments: &[String]) -> Option<Vec<Class>> {
+    /// A path of an attribute that starts at the name of a crate which only a generic parameter has too, or the
+    /// item that the attribute is on, whose bindings are `own`. rustc looks past both, or refuses the code.
+    /// Where anything else may give the name, the path is read as any other, and this is `None`.
+    fn past_its_item(&self, own: Option<&Scope>, segments: &[String]) -> Option<Class> {
         let (first, rest) = segments.split_first()?;
         let bindings = |scope: &Scope| {
             scope.uses.get(first).map_or(0, Vec::len)
                 + scope.types.get(first).map_or(0, Vec::len)
                 + scope.modules.get(first).map_or(0, Vec::len)
         };
+        // An `extern crate` of the crate root gives every module the name it binds.
+        let renamed = |scope: &Scope| {
+            let crates = scope.extern_crates.get(first).into_iter().flatten();
+            crates.filter(|one| *one != first).count()
+        };
+        let cx = self.cx;
+        let of_item = own.map_or(0, bindings);
+        let is_hidden = of_item > 0 || self.generics.iter().flatten().any(|one| one == first);
         let module = self.scopes.iter().rposition(|one| one.module.is_some())?;
-        let all: usize = self
-            .scopes
-            .get(module..)?
-            .iter()
-            .map(|one| bindings(one))
-            .sum();
-        if all == 0 || all != bindings(&own.names) {
+        let open = self.scopes.get(module..)?;
+        let of_all: usize = open.iter().map(|one| bindings(one)).sum();
+        let root = cx.tree().and_then(|tree| tree.node(0));
+        let is_root =
+            self.scopes.len() == 1 && cx.place.as_ref().is_some_and(|one| one.node == Some(0));
+        let of_root = own.filter(|_| is_root).map_or(0, renamed);
+        // `alloc` is a crate only by an `extern crate`, and an optional one only with its feature.
+        let mut dependencies = cx.index.krate(cx.krate?)?.dependencies.iter();
+        if !is_hidden
+            || of_all != of_item
+            || open.iter().any(|one| !one.globs.is_empty())
+            || root.map_or(0, |root| renamed(&root.names)) != of_root
+            || first == "alloc"
+            || dependencies.any(|one| one.optional && one.name == *first)
+        {
             return None;
         }
-        // An `extern crate` of the crate root is in the prelude, under the name it binds.
-        let is_root = self.scopes.len() == 1
-            && self
-                .cx
-                .place
-                .as_ref()
-                .is_some_and(|one| one.node == Some(0));
-        let crates = if is_root && own.names.extern_crates.contains_key(first) {
-            let cx = self.cx;
-            let declared = cx.index.declared_crate(cx.krate, cx.kind, cx.test(), first);
-            declared.into_iter().collect()
-        } else {
-            self.cx.prelude(first)
-        };
-        (!crates.is_empty()).then(|| edges_into(crates, rest))
+        let krate = cx
+            .index
+            .declared_crate(cx.krate, cx.kind, cx.test(), first)?;
+        let path = rest.to_vec();
+        Some(Class::Edge(Absolute { krate, path }))
     }
 
     /// The paths among the tokens of a macro that start at a crate this file can name. What cannot be told

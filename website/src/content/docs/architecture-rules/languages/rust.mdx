@@ -232,17 +232,16 @@ rule judges it:
 
 The path of a macro call is not read where it starts at a generic parameter with the name of a crate, as in
 `fn f<other>() { other::m!(); }`, and no limit says so ([#430](https://github.com/dataquail/goodbones/issues/430)).
-The path of an attribute is.
 
-The path of an attribute can be read wrong where an item has the name of the crate that it begins with, and no limit
-says so ([#434](https://github.com/dataquail/goodbones/issues/434)):
+The path of an attribute is one into the crate `other` where only a generic parameter or its own item has that name
+too, as in `#[other::wipe] mod other {}`. It can be missed, or read as one into something else, and no limit says so
+([#434](https://github.com/dataquail/goodbones/issues/434)):
 
-- where two items in scope have the name, as `#[other::wipe] mod other {}` and another `mod other {}` under two `cfg`s;
-- where the attribute is on a glob `use` that brings the name in, as `#[other::wipe] use crate::m::*;`;
-- where it is on what is in the item, as in `#[other::rename] trait other { #[other::a] fn f(); }`.
-
-rustc accepts these only where a macro deletes or renames the item. Where its own item alone has the name, as in
-`#[other::wipe] mod other {}`, the attribute is an import of the crate.
+- where another item in scope has the name, also one under a `cfg` that is off: `#[cfg(any())] mod other {}` beside
+  `#[other::a] struct S;`;
+- where its own item or a generic parameter has the name, and there is a glob `use` in scope, which may bring it in, or an
+  `extern crate … as other;` in the crate root, or `other` is an optional dependency;
+- where it is on what is in an item of the name, as in `#[other::rename] trait other { #[other::a] fn f(); }`.
 
 ### Paths in the arguments of a macro
 

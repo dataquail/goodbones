@@ -17,7 +17,7 @@ fn read(file: &str, text: &str) -> SourceFacts {
         &[
             (
                 "Cargo.toml",
-                "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nother = \"1\"\nplain = \"1\"\n",
+                "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nother = \"1\"\nplain = \"1\"\nmaybe = { version = \"1\", optional = true }\n",
             ),
             (ROOT, "mod x;\nmod y;\n"),
             ("src/y.rs", "pub mod other {}\n"),
@@ -210,6 +210,7 @@ fn what_is_still_missed() {
         "#[cfg(all())] #[other::wipe] mod other {} #[cfg(any())] mod other {}",
         "use plain as other; fn f() { #[other::wipe] struct other; }",
         "#[other::wipe] use crate::y::*;",
+        "#[cfg(any())] mod other {} #[other::a] struct S;",
         "#[wipe] trait other { #[other::a] fn f(); }",
         "#[wipe] trait other { fn f() { #[other::a] struct S; } }",
     ] {
@@ -221,13 +222,82 @@ fn what_is_still_missed() {
     }
 }
 
-/// A glob that leads back to the module of the item does not bring the name in again.
+/// It may be the one that is meant where the crate is not in the build, so any glob in scope counts.
 #[test]
-fn a_glob_over_its_own_module_is_past_too() {
+fn a_glob_may_give_the_name() {
+    for (text, expected) in [
+        (
+            "mod m { pub use plain as alloc; } use m::*; #[alloc::a] pub use m::alloc;",
+            &["plain#*", "plain#a", "plain#*"][..],
+        ),
+        (
+            "mod m { pub use plain as other; } use m::*; #[other::a] use m::other;",
+            &["plain#*", "plain#a", "plain#*"],
+        ),
+        (
+            "mod m { pub use plain as other; } use m::*; #[other::a] use plain as other;",
+            &["plain#*", "plain#a", "plain#*"],
+        ),
+        (
+            "mod m { pub use plain as other; } use m::*; #[other::a] extern crate plain as other;",
+            &["plain#*", "plain#a", "plain#*"],
+        ),
+        (
+            "mod m { pub use plain as other; } use m::*; #[other::wipe] mod other {}",
+            &["plain#*"],
+        ),
+        (
+            "mod m { pub use plain as other; } use m::*; #[other::a] fn f<other>() {}",
+            &["plain#*"],
+        ),
+        // rustc reads past this one, which is over the module of the item.
+        (
+            "mod m { pub use super::*; } use m::*; #[other::wipe] pub mod other {}",
+            &[],
+        ),
+    ] {
+        assert_read(text, expected);
+    }
+}
+
+/// An `extern crate` of it gives every module a name, as an item does to its own.
+#[test]
+fn the_crate_root_may_give_the_name() {
+    for text in [
+        "#[cfg(any())] extern crate plain as other; mod m { #[other::a] fn f<other>() {} }",
+        "extern crate plain as other; #[other::a] fn f<other>() {}",
+    ] {
+        assert_eq!(imports(&read(ROOT, text)), ["plain#*"], "{text}");
+    }
+}
+
+/// Neither the parameter's crate nor the other item is an import there.
+#[test]
+fn a_parameter_beside_another_item_of_the_name_is_read_as_before() {
+    for text in [
+        "#[cfg(all())] #[other::a] fn h<other>() {} #[cfg(any())] use plain as other;",
+        "use plain as other; fn f<other>() { #[other::a] struct S; }",
+        "fn f<other>() { use plain as other; #[other::a] struct S; }",
+    ] {
+        assert_read(text, &["plain#*"]);
+    }
     assert_read(
-        "mod m { pub use super::*; } use m::*; #[other::wipe] pub mod other {}",
-        &[WIPE],
+        "#[cfg(any())] mod other {} #[other::a] fn f<other>() {}",
+        &[],
     );
+}
+
+/// An optional dependency is no crate of a build without its feature.
+#[test]
+fn a_crate_that_may_not_be_there_is_read_as_before() {
+    for text in [
+        "#[maybe::a] mod maybe {}",
+        "#[maybe::a] fn f<maybe>() {}",
+        "#[alloc::a] fn f<alloc>() {}",
+    ] {
+        assert_read(text, &[]);
+    }
+    assert_read("#[maybe::a] struct S;", &["maybe#a"]);
 }
 
 #[test]
@@ -235,10 +305,6 @@ fn a_name_is_looked_up_behind_a_use_without_the_item_too() {
     assert_read(
         "use other as q; #[q::wipe] use std as q;",
         &["other#*", WIPE, "std#*"],
-    );
-    assert_read(
-        "#[alloc::a] use std::alloc::alloc;",
-        &["alloc#a", "std#alloc::alloc"],
     );
     assert_read(
         "#[other::wipe] use std::{fmt, io as other};",
@@ -259,7 +325,7 @@ fn an_extern_crate_of_the_root_is_out_for_its_own_attribute_alone() {
         ),
         (
             "extern crate plain as other; mod m { #[other::a] use std as other; }",
-            &["plain#*", "plain#a", "std#*"],
+            &["plain#*", "std#a", "std#*"],
         ),
         // In another module's file it is no name of the prelude.
         (

@@ -378,7 +378,9 @@ These are read as calls, and may be none:
   parameters of a closure and of a `fn`, the arms of a `match`, and one that begins an arm or a statement before a `=` or an
   `if`.
 
-What a `#[cfg(test)]` is on counts as test code, as far as [for a path](#paths-in-the-arguments-of-a-macro).
+What a `#[cfg(test)]` is on counts as test code, as far as [for a path](#paths-in-the-arguments-of-a-macro). One on the last
+parameter of a closure takes the body of the closure with it, so neither the calls nor the paths of `b.c()` in
+`|#[cfg(test)] a: T| b.c()` are judged ([#446](https://github.com/dataquail/goodbones/issues/446)).
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

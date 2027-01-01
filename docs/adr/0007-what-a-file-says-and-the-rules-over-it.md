@@ -1233,7 +1233,8 @@ also with a turbofish. Where the whole body parses as expressions nothing change
   `y` apart, and there `B` is a call. In a macro it is nearly always the arm of a `select!`.
 - **What is under `#[cfg(test)]` is a call in test code,** as in ordinary code: only an entry with `tests: true` judges it.
   Where the attribute ends is told as for a path, so a call after it can count as test code where the end is in doubt. One
-  such place is the parameter of a closure, `|#[cfg(test)] a: T| b.c()`: what follows it there counts as test code.
+  such place is the last parameter of a closure, `|#[cfg(test)] a: T| b.c()`: what follows it there counts as test code
+  ([#446](https://github.com/dataquail/goodbones/issues/446)).
 - **The arms of a `macro_rules!` and the body of a `quote!` stay unread,** a limit each.
 - **Against the same code outside a macro,** the files of 1,333 crates, each whole in the arguments of one, give every
   method, path and macro call that the code gives. What they give beside it is a pattern of more than 256 tokens, and

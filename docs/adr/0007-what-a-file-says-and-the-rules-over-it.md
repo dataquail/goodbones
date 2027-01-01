@@ -1129,7 +1129,7 @@ paths through the module, from the file, from the module and from what it declar
   and `crate::libc` are of the module.
 
 **What is not read:** a `mod x;` in a `quote!` and its family, in a `stringify!`, in a `macro_rules!`, in a function, where
-rustc takes none, one that the macro names, as `mod $x;`, and what is in more than 64 `mod`s, each in the other.
+rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, and what is in more than 64 `mod`s, each in the other.
 
 **What it cannot tell** is where the macro puts the module. One that puts it elsewhere, or drops it, gets an edge where a
 file happens to be at the usual place, and `orphans` does not report that file.

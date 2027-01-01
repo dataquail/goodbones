@@ -249,7 +249,8 @@ expanded, and those of a `stringify!` become a string. So no import, no call, no
 member is read in them: `quote!(other::a().unwrap())` is one call, of `quote!`.
 
 - **The words in them are read:** `unsafe`, attributes, the predicates of a `cfg`, `mod`s and strings. So a rule against
-  `unsafe` also holds for what a procedural macro emits. A `#[cfg(test)]` there is on a `mod`, and on nothing else.
+  `unsafe` also holds for what a procedural macro emits. A `#[cfg(test)]` there makes no attribute test code. It does
+  make a `mod` so, [not always the right one](/goodbones/architecture-rules/manifest/members/#modules).
 - **The macro goes by the last segment of its path,** as `syn::parse_quote!`. One of your own by such a name is not
   read either. One under another name, as after `use quote::quote as q;`, is read as any macro.
 - **The span before the `=>`** of a `quote_spanned!` or a `parse_quote_spanned!` is code of the file, and its paths and

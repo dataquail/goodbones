@@ -55,7 +55,7 @@ fn what_a_proc_macro_emits_is_still_held_by_its_words() {
     }
 }
 
-/// The one finding that is new on a word: a `#[cfg(test)]` among tokens is on a `mod` alone.
+/// A `#[cfg(test)]` among tokens is on a `mod` and on no other word.
 #[test]
 fn an_attribute_under_cfg_test_in_it_is_no_test_code() {
     let rule = "members: [{ id: w, message: m, subject: attributes, match: allow }]";
@@ -63,6 +63,44 @@ fn an_attribute_under_cfg_test_in_it_is_no_test_code() {
     assert_eq!(reported(&over_app(rule), source), ["w"]);
     let code = "fn f() { #[cfg(test)] #[allow(x)] { 1 } }\n";
     assert_eq!(reported(&over_app(rule), code), Vec::<String>::new());
+}
+
+/// As among any tokens: it is on each `mod` up to the next `;` or `{ … }`. So one can gain a finding, and one
+/// can lose it.
+#[test]
+fn a_mod_by_a_cfg_test_in_it_is_read_as_where_the_body_does_not_parse() {
+    let rule = "members: [{ id: o, message: m, subject: modules, match: b }]";
+    let none: &[&str] = &[];
+    for (body, expected) in [
+        ("#[cfg(test)] g(), { mod b {} }", none),
+        ("match x { #[cfg(test)] A => 1, B => { mod b {} 1 } }", none),
+        ("{ #[cfg(test)] if a { } else { mod b {} } }", &["o"]),
+        ("{ #[cfg(test)] { mod b {} } }", none),
+        ("{ #[cfg(test)] { } mod b {} }", &["o"]),
+    ] {
+        for start in ["", "; "] {
+            let source = format!("fn f() {{ quote!({start}{body}); }}\n");
+            assert_eq!(reported(&over_app(rule), &source), expected, "{source}");
+        }
+    }
+}
+
+/// Another file's `listedIn` loses what the list wrote there.
+#[test]
+fn a_name_that_only_such_a_body_lists_is_listed_no_longer() {
+    let manifest = over_app(
+        "members: [{ id: r, message: m, subject: members, kinds: [function], declares: [interface], listedIn: { file: crates/app/src/y.rs, subject: calls } }]",
+    );
+    for (list, expected) in [
+        ("fn f() { emit(a::create()); }\n", 0),
+        ("fn f() { emit(quote!(a::create())); }\n", 1),
+    ] {
+        let dir = repository(&manifest, "pub trait T { fn create(); }\n");
+        write(dir.path(), "crates/app/src/y.rs", list);
+        let (code, text) = said(&dir, &["check", "crates"]);
+        assert_eq!(code, expected, "{text}");
+        assert_eq!(text.contains("[r] m"), expected == 1, "{text}");
+    }
 }
 
 /// A baseline that 0.5.0 wrote has the finding of the same path as code.
@@ -149,6 +187,56 @@ fn a_campaign_loses_a_holdout_and_under_a_not_gains_one() {
     assert!(left(quoted).contains("1 left"), "{}", left(quoted));
 }
 
+/// A count may rise without a `not`: that of a sector which has to hold something, and a scalar that goes up.
+#[test]
+fn a_campaign_that_wants_what_is_quoted_grows_until_it_is_conceded() {
+    let fires = format!("{{ path: {APP}, source: \"fn f() {{ serde::a(); }}\", {EDGES} }}");
+    let holdout = format!(
+        "holdout: sector\n        sector: {{ has: {USES_SERDE} }}\n        probes: {{ fires: [{fires}] }}\n"
+    );
+    let scalar = format!(
+        "measure: {{ fn: \"./m.mjs#calls\" }}\n        direction: up\n        target: 1\n        probes: {{ fires: [{fires}] }}\n"
+    );
+    for objective in [&holdout, &scalar] {
+        let manifest = format!(
+            "{OPEN}campaigns:\n  c:\n    why: w\n    how: h\n    scope: [\"crates/app/**\"]\n    perimeter: {{ glob: \"crates/*/\" }}\n\
+             \x20   objectives:\n      o:\n        intent: i\n        {objective}"
+        );
+        let dir = repository(&manifest, "fn f() { serde::a(); }\n");
+        write(
+            dir.path(),
+            "m.mjs",
+            "export const calls = ({ facts }) => facts.memberSites.filter((one) => one.name === \"a\").length;\n",
+        );
+        let run = |argv: &[&str]| said(&dir, argv);
+        let (code, text) = run(&["objectives", "clear", "crates"]);
+        assert_eq!(code, 0, "{text}");
+        let (code, text) = run(&["check", "crates"]);
+        assert_eq!(code, 0, "{text}");
+        write(dir.path(), APP, "fn f() { quote!(serde::a()); }\n");
+        let (code, text) = run(&["check", "crates"]);
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("unrecorded campaign growth"), "{text}");
+        // It takes out what is gone, and records no rise.
+        assert_eq!(run(&["objectives", "clear", "crates"]).0, 0);
+        assert_eq!(run(&["check", "crates"]).0, 1);
+        let concede = [
+            "objectives",
+            "concede",
+            "c/o",
+            "--reason",
+            "r",
+            "--by",
+            "a@b.c",
+            "crates",
+        ];
+        let (code, text) = run(&concede);
+        assert_eq!(code, 0, "{text}");
+        let (code, text) = run(&["check", "crates"]);
+        assert_eq!(code, 0, "{text}");
+    }
+}
+
 /// 0.5.0 took such a source for one that fires.
 #[test]
 fn a_probe_of_a_campaign_that_holds_one_changes_sides() {
@@ -204,6 +292,40 @@ fn an_expectation_meets_it() {
         if word == "allowed" {
             let note = "a part of what is planted was not judged";
             assert!(said.contains(note), "{said}");
+        }
+    }
+}
+
+/// An `allowed` fails where the plant makes one of the findings that are new.
+#[test]
+fn an_allowed_fails_on_a_finding_that_is_new() {
+    let attributes =
+        over_app("members: [{ id: w, message: m, subject: attributes, match: allow }]");
+    let orphans = format!(
+        "graph: {{ orphans: [{{ name: w, message: m, within: \"crates/*/src/**\", entry: \"crates/app/src/*.rs\" }}] }}\n{OPEN}"
+    );
+    for (manifest, text, expected) in [
+        (
+            &attributes,
+            "fn f() { quote!(#[cfg(test)] #[allow(x)] { 1 }); }\n",
+            1,
+        ),
+        (
+            &attributes,
+            "fn f() { #[cfg(test)] #[allow(x)] { 1 } }\n",
+            0,
+        ),
+        (&orphans, QUOTED, 1),
+    ] {
+        let dir = repository(manifest, CODE);
+        let plant = format!(
+            "plants:\n  - name: p\n    plant: [{{ write: {APP}, text: {text:?} }}]\n    allowed: [w]\n"
+        );
+        write(dir.path(), "architecture.test.yaml", &plant);
+        let (code, said) = said(&dir, &["test"]);
+        assert_eq!(code, expected, "{text}\n{said}");
+        if expected == 1 {
+            assert!(said.contains("expected w to allow"), "{said}");
         }
     }
 }

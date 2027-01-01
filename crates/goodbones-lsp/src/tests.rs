@@ -1509,6 +1509,36 @@ fn a_quote_is_silent_but_for_its_words() {
     });
 }
 
+/// In the arguments of a macro that are no expressions too, each at its name.
+#[test]
+fn a_call_in_a_macro_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    members:\n\
+         \x20     - { message: No., subject: calls, match: unwrap }\n\
+         \x20     - { message: No panic., subject: calls, match: \"panic!\" }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    let text = "fn f() {\n    select! {\n        v = é.g() => { v.unwrap(); }\n        _ = é.h() => panic!(),\n    }\n}\n";
+    write(&root, "src/a.rs", text);
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/a.rs");
+        let mut starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [(2, 25), (3, 21)]);
+    });
+}
+
 /// At the path of the attribute, and not at the `use` beneath it, which is legal.
 #[test]
 fn the_path_of_an_attribute_on_a_use_is_shown_where_it_is_written() {

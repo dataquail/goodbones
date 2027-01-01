@@ -31,6 +31,8 @@ mod listed_in_tests;
 #[cfg(test)]
 mod literal_tests;
 #[cfg(test)]
+mod macro_call_tests;
+#[cfg(test)]
 mod macro_module_tests;
 #[cfg(test)]
 mod macro_path_tests;

@@ -170,7 +170,7 @@ fn one_in_the_arguments_of_another_macro_hides_only_its_own_body() {
     assert_eq!(calls(&facts), ["vec!", "quote!", "c"]);
     assert_eq!(facts.specifiers, ["log"]);
     let facts = read("fn f() { vec![quote!(base::a()); log::n()]; }");
-    assert_eq!(calls(&facts), ["vec!"]);
+    assert_eq!(calls(&facts), ["vec!", "quote!", "n"]);
     assert_eq!(facts.specifiers, ["log"]);
 }
 

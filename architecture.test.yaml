@@ -324,6 +324,16 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "use std as lib;\nfn q() { select! { _ = g(lib::fmt::Error) => {} } }\n"
     allowed: [the-process-is-behind-a-port]
+  - name: a kernel that prints, and ends the process, in a `select!`
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn q() { select! { v = rx.recv() => { println!(\"x\"); std::process::exit(v) } } }\n"
+    refused: [no-talking]
+  - name: a kernel that calls something else there, beside a pattern of that name
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "fn q() { select! { Some(a::exit(v)) = rx.recv() => { v.unwrap_or_default(); writeln!(out) } } }\n"
+    allowed: [no-talking]
   - name: a kernel that names the policy in a macro, through the name that it gives its crate
     plant:
       - append: crates/goodbones-core/src/kernel/paths.rs

@@ -392,11 +392,11 @@ fn quoted_body(name: &str) -> String {
 fn unread_body(name: &str, in_test: bool) -> String {
     if in_test {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
+            "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read, and of its calls no bare `name(..)` is"
         )
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out. Of its calls a bare `name(..)` and a function that is passed are not, and what may be a pattern or a type is read as one. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
         )
     }
 }
@@ -1482,9 +1482,18 @@ impl Reader<'_, '_> {
         Some(Class::Edge(Absolute { krate, path }))
     }
 
-    /// The paths among the tokens of a macro that start at a crate this file can name, or at a name that a `use`
+    /// The calls among the tokens of a macro, and the paths that start at a crate this file can name, or at a name that a `use`
     /// binds. What cannot be told for sure is none, and stays under the limit of the body.
+    /// Of its calls a bare name is none, since in the macro's own syntax it need not be one.
     fn read_tokens(&mut self, paths: &Paths) {
+        for one in &paths.calls {
+            let bang = if one.kind == SiteKind::Macro { "!" } else { "" };
+            let name = format!("{}{bang}", name_of(&one.name));
+            let in_test = self.in_test || one.test;
+            let before = std::mem::replace(&mut self.in_test, in_test);
+            self.call(name, one.kind, one.name.span());
+            self.in_test = before;
+        }
         if self.in_test {
             return;
         }

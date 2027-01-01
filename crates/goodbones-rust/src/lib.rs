@@ -17,6 +17,7 @@
 //! - **Limits** (`facts --json`'s `limits`) carry a 1-based line and a 1-based column counted in
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
+mod calls;
 mod cfgs;
 mod declared;
 mod extent;

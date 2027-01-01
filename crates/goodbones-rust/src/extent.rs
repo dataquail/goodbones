@@ -360,6 +360,43 @@ pub(crate) fn value(tokens: &[TokenTree]) -> usize {
     by_the_parser(tokens, &Fragments::new(), value_of).unwrap_or_else(|| element(tokens))
 }
 
+/// How many tokens `parse` takes from the start, with every group empty.
+pub(crate) fn up_to(
+    tokens: &[TokenTree],
+    parse: impl Fn(ParseStream<'_>) -> syn::Result<()>,
+) -> Option<usize> {
+    by_the_parser(tokens, &Fragments::new(), |skeleton| skeleton.taken(&parse))
+}
+
+/// The same for a pattern, which the parser has to take with all that its groups hold too, and where `follows` takes
+/// what stands after it.
+pub(crate) fn pattern(
+    tokens: &[TokenTree],
+    parse: impl Fn(ParseStream<'_>) -> syn::Result<()>,
+    follows: impl Fn(&[TokenTree]) -> bool,
+) -> Option<usize> {
+    let length = by_the_parser(tokens, &Fragments::new(), |skeleton| {
+        let length = skeleton.taken(&parse)?;
+        follows(tokens.get(length..).unwrap_or_default()).then_some(length)
+    })?;
+    let whole = tokens.get(..length)?;
+    let mut count = 0;
+    let mut open = vec![whole.to_vec()];
+    while let Some(tokens) = open.pop() {
+        count += tokens.len();
+        if count > MAX_PARSED {
+            return None;
+        }
+        for token in tokens {
+            if let TokenTree::Group(group) = token {
+                open.push(group.stream().into_iter().take(MAX_PARSED + 1).collect());
+            }
+        }
+    }
+    parse.parse2(whole.iter().cloned().collect()).ok()?;
+    Some(length)
+}
+
 pub(crate) fn is_punct(token: Option<&TokenTree>, of: char) -> bool {
     matches!(token, Some(TokenTree::Punct(one)) if one.as_char() == of)
 }
@@ -776,7 +813,7 @@ fn type_arguments(before: Option<&TokenTree>, rest: &[TokenTree]) -> Option<usiz
 }
 
 /// Whether an operand is due after a token, so that a `|` there opens the parameters of a closure.
-fn is_operand(before: Option<&TokenTree>) -> bool {
+pub(crate) fn is_operand(before: Option<&TokenTree>) -> bool {
     match before {
         None => true,
         Some(TokenTree::Punct(one)) => !matches!(one.as_char(), '?' | '>' | '|'),

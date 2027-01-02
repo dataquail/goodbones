@@ -18,8 +18,8 @@
 #     `requires` does not see them (#224);
 #   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
 #   - a path written in a `macro_rules!`, unless it starts with `$crate`; and in the arguments of a macro that are
-#     no expressions, one through a name that a `use` binds (#414). The pack lists each as a limit:
-#     `goodbones facts <file> --json`;
+#     no expressions, one through a module or an item of the file, or a name that only a glob brings. The pack lists
+#     each such macro as a limit: `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
 #   - a file of the page that only its own test imports: the test's import counts, so
@@ -104,6 +104,7 @@ exports:
       - "@cli/literal_tests.rs"
       - "@cli/macro_module_tests.rs"
       - "@cli/macro_path_tests.rs"
+      - "@cli/macro_use_tests.rs"
       - "@cli/value_tests.rs"
       - "@cli/planted_tests.rs"
       - "@cli/quoted_tests.rs"

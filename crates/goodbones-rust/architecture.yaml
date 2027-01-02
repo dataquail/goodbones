@@ -55,6 +55,12 @@ children:
         imports:
           message: "The parser says it, over tokens."
           external: [proc-macro2, syn]
+      "groups.rs":
+        message: "What the groups among the tokens of a macro bind."
+        imports:
+          message: "A group is read off the tokens."
+          allow: ["@rust/extent.rs", "@rust/scope.rs", "@rust/syntax.rs"]
+          external: [proc-macro2]
       "items.rs":
         message: "Every top-level item of a file."
         imports:
@@ -75,7 +81,9 @@ children:
             [
               "@core/kernel/**",
               "@rust/extent.rs",
+              "@rust/groups.rs",
               "@rust/kernel.rs",
+              "@rust/scope.rs",
               "@rust/syntax.rs",
               "@rust/words.rs",
             ]
@@ -120,6 +128,7 @@ children:
                     - "@core/kernel/**"
                     - "@rust/cfgs.rs"
                     - "@rust/declared.rs"
+                    - "@rust/groups.rs"
                     - "@rust/items.rs"
                     - "@rust/kernel.rs"
                     - "@rust/literals.rs"

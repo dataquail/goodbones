@@ -872,6 +872,7 @@ held, as ADR 6 has it for a file that the scopes leave out.
 | #411: the path of an attribute is looked up without the generic parameters in scope, and past its own item, where nothing else in scope can give the name. `#[other::a] mod other {}` and `#[other::a] fn f<other>() {}` name the crate `other`                                     | it was no import there. On `mod other;` it was one of that module's file                                                                                               | allow it, or mend it. Write the baseline again where a finding on that file goes, as below                                                                                                                  |
 | #415: in the body of a `quote!`, a `quote_spanned!`, a `parse_quote!`, a `parse_quote_spanned!` or a `stringify!` no path, no call, no value and no member is read, also where it parses as expressions. `quote!(other::a())` is only a call of `quote!`                            | a body that parses as expressions was read as code of the file                                                                                                         | write the baseline again and run `goodbones objectives clear` where a finding stops. New findings, and a campaign that grows or no longer loads, are below                                                  |
 | #418: a `mod x;` in the arguments of a macro that is called among the items is an import of its file, and paths go through the module. `cfg_if! { if #[cfg(unix)] { mod x; } }` declares `x.rs`                                                                                     | the file was an orphan, a path through the module was one of the crate's root or a lost import, and what the file declares was reached by nothing                      | allow it, or mend it. A cycle with the parent, a `#[path]`, and a file that does not parse and fails `check` for the first time are below                                                                   |
+| #414: in the arguments of a macro that are no expressions, a path that starts at a name which a `use` or an `extern crate` binds is an import, as in ordinary code. After `use std::time;`, `time::SystemTime::now()` in a `tokio::select!` is `std` with `time::SystemTime::now`   | the `use` alone was an import, so a rule over `symbols`, or over a file below the one that the `use` names, missed the path                                            | allow it, or mend it. What is no finding of a rule is as for #372, below                                                                                                                                    |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -930,11 +931,10 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 
 **Only what is sure is read,** since the meaning of such tokens is the macro's.
 
-- **A path counts by its start:** `crate`, `self`, `super`, or a crate that the target can name, and two
-  segments or more. A `use` and an `extern crate` count whole, by the same start. A crate's name that the body
-  binds itself does not count anywhere in the body, nor one that a glob beside it may bring in, or that stands
-  beside more than 32 globs. A `use other::other;` does not take the name from the crate, and neither does what only
-  a test declares.
+- **A path counts by its start:** `crate`, `self`, `super`, a crate that the target can name, or a name that a `use`
+  binds (#414, below), and two segments or more. A `use` and an `extern crate` count whole, by the same start. A name
+  that an item of the body declares does not count anywhere in the same module of the body, nor does a crate's that a
+  glob beside it may bring in, or that stands beside more than 32 globs. What only a test declares takes no name.
 - **A path counts as far as it is written out.** `other::{a, b}`, `other::a::$x` and `use other::{a, b}` without its
   `;` are of `other` whatever follows, and so is each whole leaf of a `use` beside a `$x`. In this crate the end may
   matter: `crate::$x` is read only where no module below the part that is written has a file of its own, since `$x`
@@ -989,12 +989,11 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   however many globs there are. The parser before it does recurse: a file nested 20,000 deep overflows the stack of
   the bin there, as on 0.5.0, and one nested 8,000 deep is read.
 
-**What it cannot tell:** a path through a name that a `use` of the file binds is not read, which is a way
-round a rule over `symbols` (#414). Nor is a `$crate::$x` where `$x` may be a module with a file, or a `::other::a`
+**What it cannot tell:** a `$crate::$x` is not read where `$x` may be a module with a file, nor is a `::other::a`
 right after a word that is no keyword, which reads as one path with it. Nor is a path right after a `#` or a single
 `.`, nor what is in more than 64 `mod`s of one body, each in the other. A generic parameter with a crate's name,
-`x::y` in a syntax of the macro's own where `x` is a dependency, and a macro that quotes under another name are read
-as imports.
+`x::y` in a syntax of the macro's own, where `x` is a dependency or a name that a `use` binds, and a macro that quotes
+under another name are read as imports.
 
 **What can fail by it** is each thing listed for #377 above: a finding of any rule over imports, an unresolved
 import, a stale entry of a baseline or of a campaign's ledger, a new holdout, a campaign refused for its probe, as
@@ -1163,6 +1162,52 @@ alloc;`. Here each is of the crate. rustc takes it before a glob too: of `m! { m
   parent, and is now one of the module's file. Allow that file, or name the `use`'s own path.
 - **A finding that stops:** an orphan, and a path `crate::$x` in a macro, where the module is the first of the crate with a
   file of its own. Write the baseline again.
+
+**Why #414 changes what an existing manifest finds.** `time::SystemTime::now()` after `use std::time;` was refused in
+ordinary code and passed in a `tokio::select!`. The `use` itself was judged, so a rule over the whole of `std` held. One
+over `symbols` did not, and neither did one over files: after `use crate::y;`, `y::z::A` is an import of `y/z.rs`, which the
+`use` does not name. No key asks for the old reading, since nobody would write it.
+
+**A name that a `use` or an `extern crate` binds is as sure a start as a crate's,** and from there the path is read as in
+ordinary code, by the same lookup: through a `use` of another `use`, to each that a `cfg` picks between, and to a type,
+a trait or an enum as to a module. A name that a `use` binds comes before a crate of that name.
+
+- **The nearest that has the name gives it.** An item, a `mod` or a generic parameter of the file hides a `use` further
+  out, and a `let` hides nothing. No `mod` sees what is bound outside it.
+- **A `use` in the body binds in its group,** and in those within it.
+- **A name that a `use` of the file binds and that is a crate's too keeps the rules of a crate's name,** those of #372.
+  `other::read` after `use std::fs as other;` is of `std`, but what is said below of such a bound name is only of one that
+  the body binds, or that is no crate's.
+- **A generic parameter in the body puts such a bound name in doubt** in the whole group that its item stands in, since how far
+  the item goes is not told. So `m::q` is not read in `fn a<m>() {} fn b() { m::q() }`. A crate's name it leaves alone.
+- **A glob in the body never gives such a bound name.** Where it may give the name as well, by what the index knows or since
+  something in another module of the body has it, the path is not read, unless the `use` stands in the glob's own group
+  or nearer. A crate's name it gives only to its own group, and beside that puts it in doubt.
+- **Beside its group it is in doubt,** since the braces may be a block or an arm of a `cfg_if!`: in
+  `{ use a::x; } x::y` the path is not read, also where a `use` of the file gives `x`. `{ use other::other; } other::x`
+  is one of the crate, as before.
+- **An item of the body hides the name in all of its module** of the body, and in no other. The `type` of an `impl` or a
+  `trait` counts as an item, since what an `impl` begins is not sure among tokens. What a `use` takes from a hidden name
+  is in doubt with it: after `mod key; use key::Key;` in a body, `Key::new` is not read, since `key` may be a crate or
+  what another `use` binds as well.
+- **A `use` under `#[cfg(test)]` binds nothing,** as in ordinary code, and no import in inline test code is read.
+- **In a `macro_rules!`** still only `$crate` is sure.
+- **More than 64 groups that bind something around a path through such a bound name, or more than 32 `use`s on its way,** leave
+  it unread, so that the cost stays in proportion. Those of the file count, and one that is gone through twice counts
+  twice. What starts at a crate is read at any depth. In ordinary code there is no such bound
+  ([#443](https://github.com/dataquail/goodbones/issues/443)).
+- **No path through such a bound name is unresolved.** After `use other as o;`, `o::shared::x()` may go into a `#[path]` module
+  that `other` declares. In ordinary code that fails under `unresolved: error`. A macro says nothing of it, since what it
+  makes of the tokens is not known and the `use` is resolved.
+
+**What it cannot tell:** a path through a `mod x;` or an item that the file declares, and one through a name that only a
+glob brings in and that is no crate, are not read. Each is under the limit of the body. Where a `use` of the file binds
+the name of a crate, a glob in the body can give the name instead: with an `other` in `y`, `use std::fs as other;` and
+`m! { @ use crate::y::*; other::read(1) }` are an import of `crate::y::other`, and rustc takes the `use`. Such a path
+can be unresolved as well, and no bound holds for it ([#447](https://github.com/dataquail/goodbones/issues/447)).
+
+**What can fail by it** is each thing listed for #372 above, by a path that #372 did not read. None of
+those paths is an unresolved import.
 
 ### 13. Where this differs from the xtask
 

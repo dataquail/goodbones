@@ -204,11 +204,11 @@ fn a_name_that_hides_a_crate_is_not_taken_for_it() {
         seen.sort();
         assert_eq!(seen, expected, "{above}");
     }
-    // In the body, it hides the crate from the whole of the body.
+    // In the body, a `use` gives the name to its group, and hides the crate from the rest of the module.
     for (body, expected) in [
         (
             "use crate::y::log; log::Mine",
-            &["crate::y::log * as log"][..],
+            &["crate::y::log * as log", "crate::y::log Mine"][..],
         ),
         (
             "log::Mine { use crate::y::log; }",
@@ -216,7 +216,10 @@ fn a_name_that_hides_a_crate_is_not_taken_for_it() {
         ),
         ("mod log { } log::Mine", &[]),
         ("struct log; log::Mine", &[]),
-        ("extern crate base as log; log::Mine", &["base * as log"]),
+        (
+            "extern crate base as log; log::Mine",
+            &["base * as log", "base Mine"],
+        ),
         (
             "use crate::y::log; ::log::Mine",
             &["crate::y::log * as log", "log Mine"],
@@ -446,14 +449,34 @@ fn a_body_of_very_many_globs_is_read_as_far_as_it_is_sure() {
 
 /// The parser reads code, and the reader of tokens the same code in a macro. Both give the same imports,
 /// with an attribute at the `§` or none, and with a `#[cfg(test)]` there.
-#[test]
-fn what_is_read_in_a_macro_is_what_is_read_as_code() {
+#[track_caller]
+fn is_read_as_code(code: &str) {
     let imports = |code: &str| -> Vec<String> {
         let mut all = pulled(&read(code));
         all.sort();
         all.dedup();
         all
     };
+    for attribute in [
+        "",
+        "#[inline]",
+        "#[cfg(unix)]",
+        "#[cfg(test)]",
+        "#[cfg(test)] #[inline]",
+    ] {
+        let code = code.replace('§', attribute);
+        let ordinary = imports(&code);
+        assert!(
+            ordinary.iter().any(|one| one.starts_with("log"))
+                || !code.contains("log::")
+                || code.contains("mod t")
+        );
+        assert_eq!(imports(&format!("m! {{ @ {code} }}")), ordinary, "{code}");
+    }
+}
+
+#[test]
+fn what_is_read_in_a_macro_is_what_is_read_as_code() {
     for code in [
         // Items.
         "§ use base::a; use log::c;",
@@ -551,22 +574,24 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         "fn f() { return ::base::a(); }",
         "fn f() -> impl Fn(base::T) -> ::log::T { &mut ::log::a }",
     ] {
-        for attribute in [
-            "",
-            "#[inline]",
-            "#[cfg(unix)]",
-            "#[cfg(test)]",
-            "#[cfg(test)] #[inline]",
-        ] {
-            let code = code.replace('§', attribute);
-            let ordinary = imports(&code);
-            assert!(
-                ordinary.iter().any(|one| one.starts_with("log"))
-                    || !code.contains("log::")
-                    || code.contains("mod t")
-            );
-            assert_eq!(imports(&format!("m! {{ @ {code} }}")), ordinary, "{code}");
-        }
+        is_read_as_code(code);
+    }
+}
+
+#[test]
+fn what_is_read_through_a_use_in_a_macro_is_what_is_read_as_code() {
+    for code in [
+        "use base::b; § use b::c; use log::d; fn f() { d::e(b::g()) }",
+        "use base::{b as c, T}; § fn f() -> c::A { T::new() } impl T { type E = log::E; fn g() { T::E() } }",
+        "use log::E; § impl A for B { type F = E; fn f() { E::new() } } trait C { type G; fn f() { E::a() } }",
+        "fn f() { use base::b; § b::c(); } fn g() { use log as b; b::c() }",
+        "mod m { use base::b; § fn f() { b::c() } } mod n { use log as b; fn f() { b::c() } }",
+        "#[cfg(unix)] use base::b as i; #[cfg(windows)] use log as i; § fn f() { i::c() }",
+        "use base::b; use log::c; § fn f<b: c::A>() { b::d() } fn g() { c::B::e() }",
+        "use crate::y; § fn f() { y::log::Mine::new() } fn g() { log::a() }",
+        "use log::{log, E}; § fn f() { E::new() } fn g() { log::a() }",
+    ] {
+        is_read_as_code(code);
     }
 }
 
@@ -581,7 +606,7 @@ fn a_crate_is_hidden_by_what_binds_its_name_and_by_nothing_else() {
         ),
         (
             "use base::b as base; base::T",
-            &["base::b * as base", "base T"],
+            &["base::b * as base", "base::b T"],
         ),
         ("struct base::T { a: u8 } base::a()", &["base T", "base a"]),
         (
@@ -592,7 +617,36 @@ fn a_crate_is_hidden_by_what_binds_its_name_and_by_nothing_else() {
         ("#[cfg(test)] struct base; base::a", &["base a"]),
         ("#[cfg(test)] use crate::y as base; base::a", &["base a"]),
         ("mod base {} base::a", &[]),
-        ("use crate::y as base; base::S", &["crate::y * as base"]),
+        (
+            "use crate::y as base; base::S",
+            &["crate::y * as base", "crate::y S"],
+        ),
+        // The same in another module of the body is in no way.
+        ("mod m { struct base; } base::a", &["base a"]),
+        (
+            "mod m { use crate::y as base; } base::a",
+            &["crate::y * as base", "base a"],
+        ),
+        ("struct base; mod m { base::a }", &["base a"]),
+        // A parameter hides none, since how far its item goes is not told.
+        ("fn f<base>() {} fn g() { base::a }", &["base a"]),
+        ("fn f() -> A<base::T> { base::a }", &["base T", "base a"]),
+        // Any `type` is one of the module.
+        ("fn f() -> &mut impl A { type base = u8; base::a }", &[]),
+        ("trait X = A; fn f() { type base = u8; base::a }", &[]),
+        ("impl A for B { type base = u8; fn f() { base::a } }", &[]),
+        // What a glob may bring in from the body is not known to the index.
+        (
+            "use crate::y::base; mod k { use super::*; base::a }",
+            &["crate::y base as base"],
+        ),
+        ("struct base; mod k { use super::*; base::a }", &[]),
+        (
+            "mod q { pub mod base {} } mod k { use super::q::*; base::a }",
+            &[],
+        ),
+        ("impl A for B { fn f() { type base = u8; } } base::a", &[]),
+        ("trait A { } { type base = u8; } base::a", &[]),
     ] {
         holds(body, expected);
     }
@@ -906,5 +960,342 @@ fn a_fragment_beside_a_field_does_not_hide_it() {
             let text = format!("macro_rules! m {{ ({pattern}) => {{ {body} }} }}");
             assert_eq!(pulled(&read(&text)), ["crate::y a"], "{text}");
         }
+    }
+}
+
+/// Each row is code of the file, the body of a macro in a function after it, and what the body imports. What is read
+/// is what the same code outside the macro is.
+#[test]
+fn a_path_through_a_name_that_a_use_binds_is_read_as_in_code() {
+    for (above, body, expected) in [
+        (
+            "use std::time;",
+            "time::SystemTime::now()",
+            &["std time time::SystemTime::now"][..],
+        ),
+        (
+            "use std::{fs as files};",
+            "files::read(x)",
+            &["std fs fs::read"],
+        ),
+        ("use base::b::{self as c};", "c::c()", &["base::b c"]),
+        ("use base::b::{self};", "b::c()", &["base::b c"]),
+        ("extern crate base as c;", "c::T", &["base T"]),
+        ("extern crate self as me;", "me::y::S", &["crate::y S"]),
+        // Another file than the `use` is of.
+        ("use crate::y;", "y::log::Mine", &["crate::y::log Mine"]),
+        (
+            "use crate::y as z; use z::log as w;",
+            "w::Mine",
+            &["crate::y::log Mine"],
+        ),
+        // A type, a trait or an enum.
+        ("use crate::y::S;", "S::new()", &["crate::y S S::new"]),
+        (
+            "use serde::Serialize;",
+            "<A as Serialize>::f()",
+            &["serde Serialize Serialize::f"],
+        ),
+        (
+            "use serde::Serialize;",
+            "Serialize::f()",
+            &["serde Serialize Serialize::f"],
+        ),
+        // Each that a `cfg` picks between.
+        (
+            "#[cfg(unix)] use base::b as i; #[cfg(windows)] use crate::y as i;",
+            "i::f()",
+            &["base::b f", "crate::y f"],
+        ),
+        ("#[cfg(test)] use base::b;", "b::c()", &[]),
+        ("use base::b as _;", "b::c()", &[]),
+        // What is nearer, or has the name too.
+        ("use std::time; struct time;", "time::A", &[]),
+        ("use base::b; mod b { pub fn c() {} }", "b::c()", &[]),
+        ("use base::b; fn b() {}", "b::c()", &["base::b c"]),
+        // By something else than a `use`, in code only the first is an import.
+        ("struct Own;", "Own::f()", &[]),
+        // A `use` of a module that is not there loses nothing.
+        ("use gone::b;", "b::c()", &[]),
+        // The name of a crate is the one the `use` binds.
+        ("use base::b as log;", "log::c()", &["base::b c"]),
+        (
+            "use std::alloc; extern crate alloc as a;",
+            "alloc::dealloc()",
+            &["std alloc alloc::dealloc"],
+        ),
+    ] {
+        let of = |text: &str| {
+            let (mut all, before) = (pulled(&read(text)), pulled(&read(above)));
+            all.retain(|one| !before.contains(one));
+            all.sort();
+            all
+        };
+        let wrapped = format!("{above} fn f() {{ m! {{ @ {body} }} }}");
+        assert_eq!(of(&wrapped), expected, "{wrapped}");
+        assert_eq!(
+            of(&format!("{above} fn f() {{ {body}; }}")),
+            expected,
+            "{above} {body}"
+        );
+        assert_eq!(
+            of(&format!("{above} m! {{ @ {body} }}")),
+            expected,
+            "{above} {body}"
+        );
+        // A module and a macro's expansion see none of it, and the lost imports are those of the file above.
+        for hidden in [
+            format!("{above} mod n {{ m! {{ @ {body} }} }}"),
+            format!("{above} macro_rules! n {{ () => {{ {body} }} }}"),
+        ] {
+            let crates = ["log::", "alloc::"].iter().any(|one| body.starts_with(one));
+            if !crates || hidden.contains("macro_rules") {
+                assert_eq!(of(&hidden), Vec::<String>::new(), "{hidden}");
+            }
+        }
+        let lost = |text: &str| read(text).limits.iter().filter(|one| one.lost_path).count();
+        assert_eq!(lost(&wrapped), lost(above), "{wrapped}");
+    }
+}
+
+/// What the text is an import of, in any order, and that no import is lost.
+#[track_caller]
+fn same(text: &str, expected: &[&str]) {
+    let facts = read(text);
+    let (mut seen, mut expected) = (pulled(&facts), expected.to_vec());
+    seen.sort();
+    expected.sort_unstable();
+    assert_eq!(seen, expected, "{text}");
+    assert!(facts.limits.iter().all(|one| !one.lost_path), "{text}");
+}
+
+#[test]
+fn the_nearest_scope_around_a_macro_gives_the_name() {
+    for (text, expected) in [
+        // Before the macro or after it, and in a block around it.
+        (
+            "fn f() { m! { @ b::c } use base::b; }",
+            &["base::b * as b", "base::b c"][..],
+        ),
+        (
+            "fn f() { use base::b; { m! { @ b::c } } }",
+            &["base::b * as b", "base::b c"],
+        ),
+        (
+            "fn f() { { use base::b; } m! { @ b::c } }",
+            &["base::b * as b"],
+        ),
+        (
+            "use base::b; fn f() { use crate::y as b; m! { @ b::S } }",
+            &["base::b * as b", "crate::y * as b", "crate::y S"],
+        ),
+        (
+            "mod n { use base::b; fn f() { m! { @ b::c } } }",
+            &["base::b * as b", "base::b c"],
+        ),
+        // What hides a `use` further out. A `let` does not.
+        (
+            "use base::b; fn f() { struct b; m! { @ b::c } }",
+            &["base::b * as b"],
+        ),
+        (
+            "use base::b; fn f<b>() { m! { @ b::c } }",
+            &["base::b * as b"],
+        ),
+        (
+            "use base::b; fn f() { let b = 1; m! { @ b::c } }",
+            &["base::b * as b", "base::b c"],
+        ),
+        // A module of the file, and what only a glob brings, are not read.
+        ("use crate::y::*; m! { @ S::c }", &["crate::y * glob"]),
+        // In a file that is test code as a whole a `use` binds, save one that is gated by itself.
+        (
+            "#![cfg(test)] use base::b; m! { @ b::c }",
+            &["base::b * as b", "base::b c"],
+        ),
+        ("#![cfg(test)] #[cfg(test)] use base::b; m! { @ b::c }", &[]),
+        // No import of inline test code is read, in a macro or out of it.
+        ("#[cfg(test)] mod t { use base::b; m! { @ b::c } }", &[]),
+        ("#[cfg(test)] mod t { use base::b; fn f() { b::c } }", &[]),
+    ] {
+        same(text, expected);
+    }
+    let through_a_module = pulled(&read("mod b; m! { @ b::c }"));
+    assert_eq!(through_a_module, Vec::<String>::new());
+}
+
+#[test]
+fn a_use_in_a_body_gives_the_name_to_its_group() {
+    for (body, expected) in [
+        (
+            "{ use base::b; b::c (b::d) }",
+            &["base::b * as b", "base::b c", "base::b d"][..],
+        ),
+        ("{ b::c use base::b; }", &["base::b c", "base::b * as b"]),
+        (
+            "use base::b; use b::c;",
+            &["base::b * as b", "base::b c as c"],
+        ),
+        (
+            "mod m { use base::b; fn f() { b::c } self::b::d }",
+            &["base::b * as b", "base::b c", "base::b d"],
+        ),
+        ("extern crate self as me; me::y::S", &["crate::y S"]),
+        // Its braces may be a block or an arm, so whether what is beside it sees it is not known.
+        ("{ use base::b; } b::c", &["base::b * as b"]),
+        ("{ use base::b as log; } log::c", &["base::b * as log"]),
+        ("{ use log::log; } log::c", &["log log as log", "log c"]),
+        // No module sees into another.
+        ("use base::b; mod m { b::c }", &["base::b * as b"]),
+        // The nearest.
+        (
+            "use base::b; { use crate::y as b; b::S }",
+            &["base::b * as b", "crate::y * as b", "crate::y S"],
+        ),
+        ("use base::b; fn f<b>() { b::c }", &["base::b * as b"]),
+        (
+            "fn f<b>() { use base::b; b::c }",
+            &["base::b * as b", "base::b c"],
+        ),
+        ("use base::b; { struct b; } b::c", &["base::b * as b"]),
+        // A parameter puts a bound name in doubt beside its item too, and a crate's name nowhere.
+        (
+            "use base::T; struct W<T>(T); fn f() { T::new() }",
+            &["base T as T"],
+        ),
+        (
+            "use log::log; fn f<log>() { log::c }",
+            &["log log as log", "log c"],
+        ),
+        // A glob that gives the name too, in the group of the path or beside it.
+        (
+            "use base::b as S; { use crate::y::*; S::c }",
+            &["base::b * as S", "crate::y * glob"],
+        ),
+        (
+            "use base::b as S; { use crate::y::*; } S::c",
+            &["base::b * as S", "crate::y * glob"],
+        ),
+        // A crate's name it gives to its own group, and puts in doubt beside that.
+        (
+            "{ use crate::y::*; log::Mine }",
+            &["crate::y * glob", "crate::y::log Mine"],
+        ),
+        ("{ use crate::y::*; } log::Mine", &["crate::y * glob"]),
+        // One that does not, and one beside the `use`.
+        (
+            "use base::b; { use crate::y::*; b::c }",
+            &["base::b * as b", "crate::y * glob", "base::b c"],
+        ),
+        (
+            "use base::b as S; use crate::y::*; S::c",
+            &["base::b * as S", "crate::y * glob", "base::b c"],
+        ),
+        // What leads through a name that the body declares is no more known than the name.
+        (
+            "mod key { } use base::key; use key::Key; Key::new",
+            &["base key as key"],
+        ),
+        ("mod log { } use log::a; use a::b; a::c b::d", &[]),
+        (
+            "mod log { } use ::log::a; a::c",
+            &["log a as a", "log a a::c"],
+        ),
+        (
+            "mod m { mod log { } } use log::a; a::c",
+            &["log a as a", "log a a::c"],
+        ),
+        ("#[cfg(test)] use base::b; b::c", &[]),
+        // Each that a `cfg` picks between.
+        (
+            "#[cfg(unix)] pub(crate) use base::b; #[cfg(windows)] use crate::y as b; b::S",
+            &[
+                "base::b * as b",
+                "crate::y * as b",
+                "base::b S",
+                "crate::y S",
+            ],
+        ),
+        // #437: a name that a `use` binds comes before the crate.
+        (
+            "use alloc::alloc; alloc::dealloc",
+            &["alloc alloc as alloc", "alloc alloc alloc::dealloc"],
+        ),
+        (
+            "use base::b; b::{c, d} b::#x",
+            &["base::b * as b", "base::b c", "base::b d", "base::b *"],
+        ),
+        // No function is below the part that is written.
+        (
+            "use alloc::alloc::alloc; alloc::#x",
+            &["alloc alloc alloc::alloc", "alloc *"],
+        ),
+    ] {
+        same(&format!("m! {{ @ {body} }}"), expected);
+    }
+    let arms = "cfg_select! { unix => { use base::b; b::c } _ => { use crate::y as b; b::S } }";
+    let expected = [
+        "base::b * as b",
+        "base::b c",
+        "crate::y * as b",
+        "crate::y S",
+    ];
+    same(arms, &expected);
+}
+
+/// What is in this crate and not written out may be in the file of a module below.
+#[test]
+fn an_open_path_through_a_use_is_read_as_far_as_it_is_sure() {
+    for (body, expected) in [
+        ("y::#x", &["crate::y * as y"][..]),
+        ("y::log::#x", &["crate::y * as y", "crate::y::log *"]),
+        (
+            "y::{S, log::Mine}",
+            &["crate::y * as y", "crate::y S", "crate::y::log Mine"],
+        ),
+    ] {
+        same(&format!("use crate::y; m! {{ @ {body} }}"), expected);
+    }
+}
+
+/// Past the bounds nothing is read, and below them all is.
+#[test]
+fn names_that_very_many_uses_bind_are_read_as_far_as_it_is_sure() {
+    let found = |text: &str| {
+        let all = pulled(&read(text)).into_iter();
+        all.filter(|one| one.ends_with("end")).count()
+    };
+    let many = |count: usize| {
+        let one = |at: usize| format!("#[cfg(a{at})] use crate::y::m{at} as b;");
+        format!(
+            "m! {{ @ {} b::end }}",
+            (0..count).map(one).collect::<String>()
+        )
+    };
+    assert_eq!((found(&many(32)), found(&many(33))), (32, 0));
+    // Those of the file count as well, and one that is gone through twice counts twice.
+    let of_the_file = |count: usize| {
+        let one = |at: usize| format!("#[cfg(a{at})] use crate::y::m{at} as b;");
+        let uses = (0..count).map(one).collect::<String>();
+        format!("{uses} m! {{ @ b::end }}")
+    };
+    assert_eq!((found(&of_the_file(32)), found(&of_the_file(33))), (32, 0));
+    let chain = |links: usize| {
+        let one = |at: usize| {
+            let next = at + 1;
+            format!("#[cfg(a)] use n{next}::p as n{at}; #[cfg(b)] use n{next}::q as n{at};")
+        };
+        let uses = (0..links).map(one).collect::<String>();
+        format!("m! {{ @ use crate::y as n{links}; {uses} n0::end }}")
+    };
+    assert_eq!((found(&chain(1)), found(&chain(200))), (2, 0));
+    let deep = |count: usize, path: &str| {
+        let open = "{ use base::b; ".repeat(count);
+        format!("m! {{ @ {open} {path}::end {} }}", "}".repeat(count))
+    };
+    assert_eq!((found(&deep(64, "b")), found(&deep(65, "b"))), (1, 0));
+    // What starts at a crate is read at any depth.
+    for path in ["base", "::base", "crate::y"] {
+        assert_eq!(found(&deep(65, path)), 1, "{path}");
     }
 }

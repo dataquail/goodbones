@@ -12,8 +12,8 @@
 //! `#[cfg(test)] mod x;` is the exception: the declaration is still an edge, and the file's own
 //! items are read, with the package's dev-dependencies in its extern prelude.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -26,6 +26,7 @@ use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Ty
 
 use crate::cfgs::{self, Named};
 use crate::declared::{Declared, declared_by};
+use crate::groups::{GroupId, Groups, MAX_USES};
 use crate::items::{implementation_of, item_sites, macro_names};
 use crate::kernel::{LineTable, Position};
 use crate::literals::{strings_among, strings_of};
@@ -232,6 +233,9 @@ const MAX_EXPANSION: usize = 16;
 /// with more, one that starts at the name of a crate is not read.
 const MAX_GLOBS: usize = 32;
 
+/// What stands for the rest of a path that is not written out. No name is one.
+const UNWRITTEN: &str = "$";
+
 /// The context a file is read in: where the index places it.
 struct Context<'i> {
     index: &'i WorkspaceIndex,
@@ -268,6 +272,78 @@ struct Own {
     last: proc_macro2::LineColumn,
 }
 
+/// Where a path in a macro is looked up.
+struct Start {
+    /// The groups of the body, the one of its module first.
+    scopes: Vec<GroupId>,
+    /// Globs of the body that may give the first name too.
+    rivals: Vec<UseBinding>,
+    /// It starts at what a `use` binds, and at no crate's name.
+    is_bound: bool,
+}
+
+/// The globs of a macro's body.
+struct BodyGlobs {
+    of_group: HashMap<GroupId, Vec<UseBinding>>,
+    /// Each of a module with the groups that have it: whether what is beside its group sees it is not known.
+    of_module: HashMap<GroupId, Vec<(UseBinding, HashSet<GroupId>)>>,
+}
+
+impl BodyGlobs {
+    fn of(paths: &Paths) -> Self {
+        let mut out = Self {
+            of_group: HashMap::new(),
+            of_module: HashMap::new(),
+        };
+        for one in &paths.found {
+            if !one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
+                continue;
+            }
+            let glob = UseBinding {
+                path: one.path.clone(),
+                reach: Reach::Everywhere,
+                gated: true,
+                absolute: one.absolute,
+            };
+            let root = paths.groups.root(one.group);
+            let of_module = out.of_module.entry(root).or_default();
+            if let Some((_, at)) = of_module.iter_mut().find(|(held, _)| *held == glob) {
+                at.insert(one.group);
+            } else if of_module.len() <= MAX_GLOBS {
+                of_module.push((glob.clone(), HashSet::from([one.group])));
+            }
+            let of_group = out.of_group.entry(one.group).or_default();
+            if of_group.len() <= MAX_GLOBS && !of_group.contains(&glob) {
+                of_group.push(glob);
+            }
+        }
+        out
+    }
+}
+
+/// Which of the groups around a path gives its first name by a `use`, and whether one nearer has a parameter of it.
+fn binding_group(one: &Found, groups: &Groups, around: &[GroupId]) -> (Option<usize>, bool) {
+    let Some(first) = one.path.first() else {
+        return (None, false);
+    };
+    let bound = one.leaf.as_ref().and_then(|leaf| leaf.bound.as_ref());
+    for (at, group) in around.iter().enumerate().rev() {
+        let Some(names) = groups.names(*group) else {
+            continue;
+        };
+        // No parameter starts an import.
+        if one.leaf.is_none() && names.parameters.contains(first) {
+            return (None, true);
+        }
+        // `use a::a;` does not start at itself.
+        let is_itself = *group == one.group && bound == Some(first);
+        if !is_itself && names.uses.contains_key(first) {
+            return (Some(at), false);
+        }
+    }
+    (None, false)
+}
+
 struct Reader<'c, 'i> {
     cx: &'c Context<'i>,
     lines: LineTable,
@@ -289,6 +365,9 @@ struct Reader<'c, 'i> {
     literals: Literals,
     /// Which modules of the crate hold one with a file of its own, by their nodes, as far as was asked.
     files_below: RefCell<HashMap<usize, bool>>,
+    /// Within a path in a macro that starts at a bound name: how many more `use`s it may be looked up by, and none
+    /// once that was too many.
+    uses_left: Cell<Option<usize>>,
     out: ReadFacts,
 }
 
@@ -317,7 +396,7 @@ fn unread_body(name: &str, in_test: bool) -> String {
         )
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
         )
     }
 }
@@ -926,6 +1005,9 @@ impl Reader<'_, '_> {
             let is_value =
                 |one: &&UseBinding| self.alias_kind(one, at, &seen, Globs::Last) == NameKind::Value;
             let mut starting = self.starting(&names, &self.module_at(at), first);
+            if !self.takes(starting.len()) {
+                starting.clear();
+            }
             starting.retain(|one| !is_value(one));
             starting
         };
@@ -1081,6 +1163,11 @@ impl Reader<'_, '_> {
         globs: Globs,
     ) -> Option<Vec<Class>> {
         let (first, rest) = segments.split_first()?;
+        if !self.takes(bindings.len()) {
+            return Some(vec![Class::Limit(format!(
+                "`{first}` is bound by too many `use`s"
+            ))]);
+        }
         // A binding's own path is an import's.
         let globs = if globs == Globs::Off {
             Globs::Off
@@ -1395,51 +1482,138 @@ impl Reader<'_, '_> {
         Some(Class::Edge(Absolute { krate, path }))
     }
 
-    /// The paths among the tokens of a macro that start at a crate this file can name. What cannot be told
-    /// for sure is none, and stays under the limit of the body.
+    /// The paths among the tokens of a macro that start at a crate this file can name, or at a name that a `use`
+    /// binds. What cannot be told for sure is none, and stays under the limit of the body.
     fn read_tokens(&mut self, paths: &Paths) {
         if self.in_test {
             return;
         }
-        let mut globs: HashMap<usize, Vec<UseBinding>> = HashMap::new();
+        let groups = &paths.groups;
+        let globs = BodyGlobs::of(paths);
+        let mut scopes: HashMap<GroupId, Open> = HashMap::new();
+        let here = self.scopes.len();
         for one in &paths.found {
-            if one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
-                let glob = UseBinding {
-                    path: one.path.clone(),
-                    reach: Reach::Everywhere,
-                    gated: true,
-                    absolute: one.absolute,
-                };
-                let held = globs.entry(one.module).or_default();
-                if held.len() <= MAX_GLOBS && !held.contains(&glob) {
-                    held.push(glob);
-                }
-            }
-        }
-        let mut scopes: HashMap<usize, Open> = HashMap::new();
-        for one in &paths.found {
-            let Some(first) = one.path.first() else {
+            let Some(start) = self.start(one, groups, &globs) else {
                 continue;
             };
-            let starts_here = matches!(first.as_str(), "crate" | "self" | "super");
-            let globs = globs.get(&one.module).map_or(&[][..], Vec::as_slice);
-            let is_hidden =
-                !one.absolute && (paths.bound.contains(first) || globs.len() > MAX_GLOBS);
-            if !starts_here && (is_hidden || self.cx.prelude(first).is_empty()) {
-                continue;
+            let root = groups.root(one.group);
+            for at in start.scopes {
+                let scope = scopes.entry(at).or_insert_with(|| Open {
+                    names: Rc::new(Scope {
+                        uses: groups.names(at).map_or_default(|names| names.uses.clone()),
+                        globs: globs.of_group.get(&at).cloned().unwrap_or_default(),
+                        ..Scope::default()
+                    }),
+                    module: (at == root)
+                        .then(|| self.module_within(groups.within(at)))
+                        .flatten(),
+                });
+                self.scopes.push(scope.clone());
             }
-            let scope = scopes.entry(one.module).or_insert_with(|| Open {
-                names: Rc::new(Scope {
-                    globs: globs.to_vec(),
-                    ..Scope::default()
-                }),
-                module: self
-                    .module_within(paths.modules.get(one.module).map_or(&[][..], Vec::as_slice)),
-            });
-            self.scopes.push(scope.clone());
-            self.read_found(one);
-            self.scopes.pop();
+            self.uses_left.set(start.is_bound.then_some(MAX_USES + 1));
+            if !self.may_be_globbed(one, start.rivals, start.is_bound) {
+                self.read_found(one, start.is_bound);
+            }
+            self.uses_left.set(None);
+            self.scopes.truncate(here);
         }
+    }
+
+    /// Where a path of a macro's tokens is to be looked up, if it is sure what its first name is: the crate of this
+    /// file, another by its name, or what a `use` or an `extern crate` binds.
+    fn start(&self, one: &Found, groups: &Groups, globs: &BodyGlobs) -> Option<Start> {
+        let first = one.path.first()?;
+        let root = groups.root(one.group);
+        let is_own = matches!(first.as_str(), "crate" | "self" | "super");
+        let is_a_crate = !self.cx.prelude(first).is_empty();
+        if is_own || one.absolute {
+            return (is_own || is_a_crate).then(|| Start {
+                scopes: vec![root],
+                rivals: Vec::new(),
+                is_bound: false,
+            });
+        }
+        let globs = globs.of_module.get(&root).map_or(&[][..], Vec::as_slice);
+        if globs.len() > MAX_GLOBS || groups.is_declared(one.group, first) {
+            return None;
+        }
+        let around = groups.around(one.group);
+        let (bound_at, is_a_parameter) = around
+            .as_ref()
+            .map_or((None, false), |around| binding_group(one, groups, around));
+        let is_bound = bound_at.is_some() || !is_a_crate;
+        if bound_at.is_none() {
+            let may_be_of_the_file =
+                around.is_some() && !is_a_parameter && groups.within(one.group).is_empty();
+            let is_known = is_a_crate || may_be_of_the_file && self.is_bound_by_a_use(first);
+            if groups.is_taken(one.group, first) || !is_known {
+                return None;
+            }
+        }
+        let scopes = around.unwrap_or_else(|| vec![root]);
+        // A glob beside a `use` or around it does not take the name. Any other may.
+        let bound = bound_at.and_then(|at| scopes.get(at).copied());
+        let sure = bound_at.map_or(&[][..], |at| scopes.get(..=at).unwrap_or_default());
+        let is_rival = |at: &HashSet<GroupId>| at.iter().any(|group| !sure.contains(group));
+        // The index knows nothing of what the body itself has in a module.
+        if globs.iter().any(|(_, at)| is_rival(at)) && groups.is_named_beside(first, bound) {
+            return None;
+        }
+        // A crate's name is one that a glob in scope gives first.
+        let is_out_of_scope =
+            |at: &HashSet<GroupId>| !scopes.iter().any(|group| at.contains(group));
+        let rivals = globs.iter().filter(|(_, at)| {
+            if is_bound {
+                is_rival(at)
+            } else {
+                one.leaf.is_none() && is_out_of_scope(at)
+            }
+        });
+        Some(Start {
+            rivals: rivals.map(|(glob, _)| glob.clone()).collect(),
+            scopes,
+            is_bound,
+        })
+    }
+
+    /// Whether one of these globs gives the first name of a path as well, from the present scope.
+    fn may_be_globbed(&mut self, one: &Found, globs: Vec<UseBinding>, is_bound: bool) -> bool {
+        let Some(first) = one.path.first().filter(|_| !globs.is_empty()) else {
+            return false;
+        };
+        self.scopes.push(Open {
+            names: Rc::new(Scope {
+                globs,
+                ..Scope::default()
+            }),
+            module: None,
+        });
+        let at = self.current();
+        let is_given = self.through_globs(&one.path, at, &[]).is_some()
+            || is_bound && !self.globbed_here(first, at, &[]).is_empty();
+        self.scopes.pop();
+        is_given
+    }
+
+    /// Counts the `use`s that a path in a macro is looked up by. Whether there is room for these.
+    fn takes(&self, uses: usize) -> bool {
+        let left = self.uses_left.get().map(|left| left.saturating_sub(uses));
+        self.uses_left.set(left);
+        left != Some(0)
+    }
+
+    /// Whether the nearest in scope that has this name is a `use` or an `extern crate`.
+    fn is_bound_by_a_use(&self, name: &str) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if scope.starting(name).next().is_some() {
+                return true;
+            }
+            let is_declared = scope.types.contains_key(name) || scope.modules.contains_key(name);
+            if is_declared || scope.module.is_some() {
+                return false;
+            }
+        }
+        false
     }
 
     /// The path of the module that a macro's tokens open inside others, from the present scope.
@@ -1456,7 +1630,9 @@ impl Reader<'_, '_> {
         Some(path)
     }
 
-    fn read_found(&mut self, one: &Found) {
+    /// One that starts at a bound name is left alone where it leads to a module that is not followed: the `use` may
+    /// well be resolved, and no run is to fail by what only a macro says.
+    fn read_found(&mut self, one: &Found, is_bound: bool) {
         let here = self.current();
         let (bound, glob) = one
             .leaf
@@ -1471,15 +1647,24 @@ impl Reader<'_, '_> {
             Some(leaf) if leaf.glob => Globs::Off,
             Some(_) => Globs::Last,
         };
-        let mut classes = match one.path.as_slice() {
+        // More follows what is not written out, so what it starts at is no function.
+        let mut path = one.path.clone();
+        path.extend(one.open.then(|| UNWRITTEN.to_owned()));
+        let mut classes = match path.as_slice() {
             [name] if one.is_declared => vec![self.declared(name)],
             path => self.classify(path, one.absolute, here, &excluded, globs),
         };
         // It comes beside the edge into the crate, which ordinary code has too.
         classes.retain(|class| !matches!(class, Class::Doubt { .. }));
-        let classes = self.followed(classes, &mut Trail::default());
+        let mut classes = self.followed(classes, &mut Trail::default());
+        for class in &mut classes {
+            if let Class::Edge(of) = class {
+                of.path.pop_if(|last| last == UNWRITTEN);
+            }
+        }
         let is_sure = classes.iter().all(|class| match class {
             Class::Internal => true,
+            Class::Edge(of) if is_bound && self.is_not_followed(of) => false,
             Class::Edge(of) => match self.split(of) {
                 Some(Split::Missing(_)) => false,
                 // What is not written out may be in the file of a module below.
@@ -1490,9 +1675,16 @@ impl Reader<'_, '_> {
             },
             Class::Doubt { .. } | Class::Limit(_) => false,
         });
-        if is_sure {
+        if is_sure && self.uses_left.get() != Some(0) {
             self.record(classes, &one.path, bound, glob, one.position);
         }
+    }
+
+    /// Whether a path goes through a module that names its file with `#[path]`.
+    fn is_not_followed(&self, of: &Absolute) -> bool {
+        let tree = self.tree_of(&of.krate);
+        let node = tree.and_then(|tree| tree.node(tree.walk(&of.path).0));
+        node.is_some_and(|one| one.kind == ModKind::PathAttribute)
     }
 
     /// The crate that `extern crate` finds by a name, whatever another one renames to it.
@@ -2921,6 +3113,7 @@ pub fn read_file_facts_use_case(
         in_pattern: false,
         literals,
         files_below: RefCell::default(),
+        uses_left: Cell::new(None),
         out,
         lines,
     };

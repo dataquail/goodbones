@@ -90,6 +90,66 @@ describe("a path in the body of a macro", () => {
   });
 });
 
+// A path through a name that a `use` of the file binds is an import in a macro too (#414).
+describe("a path in the body of a macro, through a use", () => {
+  const repo = createRepo({
+    profile: rust,
+    files: { "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\n', [LIB]: "" },
+    manifest: {
+      resolve: { scopes: [rust.scope] },
+      tree: {
+        "src/": {
+          layout: "open",
+          imports: {
+            message: "No.",
+            unrestricted: true,
+            deny: [
+              {
+                id: "no-std",
+                message: "No.",
+                builtin: ["std"],
+                symbols: ["time::SystemTime", "fs::read"],
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  it("is judged by what the use names", () => {
+    const plants = (
+      [
+        [
+          "use std::time;\nfn f() { select! { _ = g(time::SystemTime::now()) => {} } }\n",
+          "refused",
+        ],
+        ["use std::time;\nfn f() { select! { _ = g(time::Instant::now()) => {} } }\n", "allowed"],
+        ["use std::{fs as fs_alias};\nfn f() { m! { @ fs_alias::read(x) } }\n", "refused"],
+        ["use std::{fs as fs_alias};\nfn f() { m! { @ fs_alias::write(x) } }\n", "allowed"],
+        ["fn f() { m! { @ { use std::time; time::SystemTime::now() } } }\n", "refused"],
+        ["use std::time;\nfn f() { enum time {} m! { @ time::SystemTime } }\n", "allowed"],
+        ["use std::time;\nfn f<time>() { m! { @ time::SystemTime } }\n", "allowed"],
+        [
+          "use std::env;\n#[cfg(test)]\nuse std::time;\nfn f() { m! { @ time::SystemTime } }\n",
+          "allowed",
+        ],
+        ["use std::time;\nmacro_rules! m { () => { time::SystemTime::now() } }\n", "allowed"],
+      ] as const
+    ).map(([text, verdict]) => ({
+      name: text,
+      plant: [{ write: LIB, text }],
+      [verdict]: ["no-std"],
+    }));
+
+    repo.write("architecture.test.yaml", toYaml({ plants }));
+    const { code, stderr, stdout } = cli(repo, ["test", "--json"]);
+    expect(code, stdout + stderr).toBe(0);
+  });
+});
+
 // What is quoted is code for where it is expanded, whether or not it parses as expressions (#415).
 describe("a call in a quote!", () => {
   const repo = createRepo({

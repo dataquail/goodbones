@@ -39,7 +39,7 @@ use crate::modules::workspace::domain::names::{NameKind, Viewer, shipped_kind};
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModTree, Place, TargetKind, WorkspaceIndex,
 };
-use crate::paths::{Found, Paths, is_quote};
+use crate::paths::{Found, Paths, STRINGIFY, is_quote};
 use crate::scope::{Reach, Scope, UseBinding, renamed, scope_of, use_leaves};
 use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
@@ -298,18 +298,22 @@ const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expr
 const VERBATIM: &str =
     "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
 
+/// What the arguments of a macro that quotes record, whether or not they parse.
+fn quoted_body(name: &str) -> String {
+    let becomes = if name == STRINGIFY {
+        "becomes a string"
+    } else {
+        "is code for where it is expanded"
+    };
+    format!("the body of `{name}!` {becomes}, so the paths and the calls in it are not read")
+}
+
 /// What a macro's arguments record that are no expressions. In test code no path is read.
 fn unread_body(name: &str, in_test: bool) -> String {
     if in_test {
         format!(
             "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
         )
-    } else if is_quote(name) {
-        format!(
-            "the body of `{name}!` is code for where it is expanded, so the paths in it are not read"
-        )
-    } else if name == "stringify" {
-        format!("the body of `{name}!` becomes a string, so the paths in it are not read")
     } else {
         format!(
             "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super` or a crate are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
@@ -2539,6 +2543,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             self.written_tokens(&mac.tokens);
             return;
         }
+        // Not parsed, so that the same tokens say the same whether or not they are expressions.
+        if is_quote(&name) {
+            self.written_tokens(&mac.tokens);
+            if !mac.tokens.is_empty() {
+                self.limit(quoted_body(&name), position);
+            }
+            return;
+        }
         let around = std::mem::replace(&mut self.in_macro, true);
         if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
             // `matches!(x, a::B)` parses as two expressions, and the second is a pattern. What an assertion
@@ -2573,9 +2585,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.read_tokens(&Paths::of_select(&mac.tokens, &self.lines));
             } else {
                 self.written_tokens(&mac.tokens);
-                if !is_quote(&name) && name != "stringify" {
-                    self.read_tokens(&Paths::of_call(&mac.tokens, &self.lines));
-                }
+                self.read_tokens(&Paths::of_call(&mac.tokens, &self.lines));
             }
             self.limit(unread_body(&name, self.in_test), position);
         }

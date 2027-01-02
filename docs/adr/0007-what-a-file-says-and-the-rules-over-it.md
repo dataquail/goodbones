@@ -93,7 +93,7 @@ fingerprint moves, and what `facts` printed is still there beside the new key.
 | Subject           | `name`                                                                                 | `in`                                                                         | `kind`                                                                                                                                                                                    | In macro bodies                                                                             |
 | ----------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `members`, as now | as now                                                                                 | as now                                                                       | function, field, type, constant                                                                                                                                                           | no                                                                                          |
-| `calls`, as now   | as now; a value by its last segment                                                    | none                                                                         | function (`f()`), method (`x.f()`), path (`a::f()`), macro; and value, a path that is no callee (#405)                                                                                    | where the body parses, as now                                                               |
+| `calls`, as now   | as now; a value by its last segment                                                    | none                                                                         | function (`f()`), method (`x.f()`), path (`a::f()`), macro; and value, a path that is no callee (#405)                                                                                    | where the body parses, as now, but not in a `quote!` (#415)                                 |
 | `keywords`        | `unsafe`, `async`                                                                      | none                                                                         | function, block, closure, impl, trait, extern, type, attribute, macro                                                                                                                     | `unsafe`, as tokens, of kind macro. In the arguments of an attribute too, of kind attribute |
 | `attributes`      | the path as written; `doc` for a doc comment; `cfg_attr`, and each it applies          | none                                                                         | inner, outer                                                                                                                                                                              | as tokens, but not in the pattern of a `macro_rules!`                                       |
 | `cfg`             | the name of each predicate, through `not`, `all` and `any`                             | none                                                                         | predicate, macro                                                                                                                                                                          | see below                                                                                   |
@@ -869,6 +869,7 @@ held, as ADR 6 has it for a file that the scopes leave out.
 | #409: an entry over `calls` that can never report is refused at load: with a `match` of which no pattern takes a name that a call can have in any language of the manifest, as `a-*`, or with an `in` or a `declares`                                                               | it loaded and reported nothing                                                                                                                                         | write the name that the call goes by, as `unwrap*` for `Option::unwrap*`; leave `in` and `declares` out                                                                                                     |
 | #417: the function `alloc` of `std` and `alloc` leaves the crate its name. `use alloc::alloc::{alloc, dealloc};` is `alloc::alloc::dealloc`                                                                                                                                         | the second leaf was read as `alloc::alloc::alloc::dealloc`, so a rule over `symbols` missed it. After `use std::alloc::alloc;`, a path into `alloc` was one into `std` | mend it, or allow `alloc` beside `std`. A finding on the wrong path stops, and its baseline entry is stale                                                                                                  |
 | #411: the path of an attribute is looked up without the generic parameters in scope, and past its own item, where nothing else in scope can give the name. `#[other::a] mod other {}` and `#[other::a] fn f<other>() {}` name the crate `other`                                     | it was no import there. On `mod other;` it was one of that module's file                                                                                               | allow it, or mend it. Write the baseline again where a finding on that file goes, as below                                                                                                                  |
+| #415: in the body of a `quote!`, a `quote_spanned!`, a `parse_quote!`, a `parse_quote_spanned!` or a `stringify!` no path, no call, no value and no member is read, also where it parses as expressions. `quote!(other::a())` is only a call of `quote!`                            | a body that parses as expressions was read as code of the file                                                                                                         | write the baseline again and run `goodbones objectives clear` where a finding stops. New findings, and a campaign that grows or no longer loads, are below                                                  |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -942,8 +943,7 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   ordinary code.
 - **In a `macro_rules!` only `$crate` is sure.** Any other path is resolved where the macro is called. The
   patterns are not read, and neither is a `$$crate`.
-- **The `quote!` family and `stringify!` are not read,** whose tokens are code for elsewhere, or text. A body
-  of theirs that parses as expressions is read as before (#415).
+- **The `quote!` family and `stringify!` are not read,** whose tokens are code for elsewhere, or text. #415 is below.
 - **What is under `#[cfg(test)]` in the body is not read,** and neither is the arm of a `cfg_select!` or a
   `cfg_if!` that asks for a test. The attribute is on what it would be on in code: an item, a statement, or one
   element of a list, with the other attributes of that. An item whose braces open with a `#![cfg(test)]` is test code
@@ -1046,6 +1046,46 @@ and without `alloc`. A finding that stops leaves a stale entry of a baseline or 
 term can gain a holdout or lose one, and is refused at load where a probe of it changes sides, as
 `use std::alloc::alloc; use alloc::vec::Vec;` in `ignores` under a term over `alloc`. An `allowed` or a `refused` can
 fail. `limits` does not move by a crate that the compiler ships, whose allowance is no slack.
+
+**Why #415 changes what an existing manifest finds.** `quote! { other::a(); }` was a limit, and `quote!(other::a())` an
+import and a call of the file that writes it. The tokens are the same, and the code runs where the macro is
+expanded, in another crate. So a rule over a proc-macro crate refused code that is not its own, and only where it happened to be
+a list of expressions. No key asks for the old reading.
+
+- **The body is never parsed,** so the same tokens say the same whether or not they parse. The macro is a call, as
+  before.
+- **Words are still read,** from the tokens: `unsafe`, attributes, the predicates of a `cfg`, `mod`s and strings. What
+  a proc macro emits is what a rule such as `no-unsafe-code` is there for, and no file has it in another form.
+- **A word can change its side of a `#[cfg(test)]`,** as it stood already in a body that is not parsed.
+  - No attribute is test code by it. The `allow` of `quote!(#[cfg(test)] #[allow(x)] { 1 })` was for a rule with
+    `tests: true`, and is now for each.
+  - A `mod` is, by a `#[cfg(test)]` before it with no `;` and no `{ … }` between, or around it. That is not always what
+    the attribute is on. In `quote!(#[cfg(test)] g(), { mod b {} })` the `mod` is test code now, and a finding on it
+    stops. In `quote!({ #[cfg(test)] if a { } else { mod b {} } })` it is no longer, and can be a finding
+    ([#436](https://github.com/dataquail/goodbones/issues/436)).
+- **The macro goes by the last segment of its path,** as it did where the body did not parse: the pack cannot follow
+  a `use` to a foreign macro. So a `quote!` or a `stringify!` of the user's own is not read either.
+- **`facts` has a limit for each such body** that is not empty.
+
+**What it cannot tell:** the span before the `=>` of a `quote_spanned!` is code of the file, and is not read, as on 0.5.0
+([#433](https://github.com/dataquail/goodbones/issues/433)). To read it would add findings, and this only takes
+code away that is not the file's. A `quote!` that a `use` renames is read as any macro.
+
+**What can fail by it:**
+
+- **A finding that stops** leaves a stale entry of a baseline or of a campaign's ledger.
+- **A new finding:** of `orphans` for a file that only such a path imported; of `cycles`, where a cycle gets smaller and so
+  has other members; of `members` with `listedIn`, where the list wrote the name in such a body; and of `attributes` and
+  `modules`, as above.
+- **A campaign can grow,** where it wants what is quoted: under a `not`, with `holdout: sector`, or as a scalar that goes
+  up. `goodbones objectives clear` does not help, since it records no rise. Record it with `goodbones objectives concede`, or write the code
+  outside the macro.
+- **A campaign is refused at load** where a probe of `fires` holds such a body alone, or under a `not` one of `ignores`.
+  Write the code without the `quote!`, which loads in both versions. The `probe` of a rule is the same.
+- **An allowance that nothing else used** raises `limits.conformance.slack`. Take it out. `concentration` can move too.
+- **A `refused` of `architecture.test.yaml`** fails on such a plant. An `allowed` of a rule over imports or calls holds,
+  with the note that a part was not judged. One fails where the plant makes a finding that is new, as of `attributes` or
+  `orphans`.
 
 ### 13. Where this differs from the xtask
 

@@ -43,6 +43,8 @@ mod planted;
 mod planted_tests;
 mod ports;
 #[cfg(test)]
+mod quoted_tests;
+#[cfg(test)]
 mod required_text_tests;
 mod run;
 #[cfg(test)]

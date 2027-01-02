@@ -214,6 +214,11 @@ module around it, and in `cfg_select!` by its arm: `test => { … }`, or one aft
 any other: in the `else` of a `cfg_if!`, say, in the arguments of `stringify!`, and in the pattern of
 a `macro_rules! $name` that another macro writes.
 
+Such a `#[cfg(test)]` counts up to the next `;` or `{ … }`, which is not always what it is on. In
+`quote!(#[cfg(test)] g(), { mod b {} })` the `mod` passes for test code, and in
+`quote!({ #[cfg(test)] if a { } else { mod b {} } })` it does not
+([#436](https://github.com/dataquail/goodbones/issues/436)).
+
 ## Implementations
 
 `subject: implementations` is about each type that a file implements a trait for, by the type's own name.

@@ -24,6 +24,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
+use crate::calls::MATCHES;
 use crate::cfgs::{self, Named};
 use crate::declared::{Declared, declared_by};
 use crate::groups::{GroupId, Groups, MAX_USES};
@@ -392,11 +393,11 @@ fn quoted_body(name: &str) -> String {
 fn unread_body(name: &str, in_test: bool) -> String {
     if in_test {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
+            "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read, and of its calls no bare `name(..)` is"
         )
     } else {
         format!(
-            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out, and its calls are not. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
+            "the body of `{name}!` does not parse as comma-separated expressions: of its paths only those that start with `crate`, `self`, `super`, a crate or a name that a `use` binds are read, each as far as it is written out. Of its calls a bare `name(..)` and a function that is passed are not, and what may be a pattern or a type is read as one. A `#[cfg(test)]` in it before what is no Rust, or before a comparison with `<`, may leave more unread than it is on"
         )
     }
 }
@@ -1482,9 +1483,18 @@ impl Reader<'_, '_> {
         Some(Class::Edge(Absolute { krate, path }))
     }
 
-    /// The paths among the tokens of a macro that start at a crate this file can name, or at a name that a `use`
+    /// The calls among the tokens of a macro, and the paths that start at a crate this file can name, or at a name that a `use`
     /// binds. What cannot be told for sure is none, and stays under the limit of the body.
+    /// Of its calls a bare name is none, since in the macro's own syntax it need not be one.
     fn read_tokens(&mut self, paths: &Paths) {
+        for one in &paths.calls {
+            let bang = if one.kind == SiteKind::Macro { "!" } else { "" };
+            let name = format!("{}{bang}", name_of(&one.name));
+            let in_test = self.in_test || one.test;
+            let before = std::mem::replace(&mut self.in_test, in_test);
+            self.call(name, one.kind, one.name.span());
+            self.in_test = before;
+        }
         if self.in_test {
             return;
         }
@@ -2880,14 +2890,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             return;
         }
         let around = std::mem::replace(&mut self.in_macro, true);
+        let has_pattern = is_of_std && MATCHES.contains(&name.as_str());
         if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
             // `matches!(x, a::B)` parses as two expressions, and the second is a pattern. What an assertion
             // has after it is its message.
-            let has_pattern = is_of_std
-                && matches!(
-                    name.as_str(),
-                    "matches" | "assert_matches" | "debug_assert_matches"
-                );
             for (at, expr) in exprs.iter().enumerate() {
                 if has_pattern && at == 1 {
                     self.within_pattern(|me| me.visit_expr(expr));
@@ -2913,7 +2919,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.read_tokens(&Paths::of_select(&mac.tokens, &self.lines));
             } else {
                 self.written_tokens(&mac.tokens);
-                self.read_tokens(&Paths::of_call(&mac.tokens, &self.lines));
+                let of = if has_pattern {
+                    Paths::of_matches
+                } else {
+                    Paths::of_call
+                };
+                self.read_tokens(&of(&mac.tokens, &self.lines));
             }
             self.limit(unread_body(&name, self.in_test), position);
         }

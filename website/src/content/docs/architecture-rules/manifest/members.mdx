@@ -276,7 +276,8 @@ Without `CreateTodo` in that macro, `create.rs` has a violation, which ends in
 
 - **`subject: macroNames`** is each name in a macro called at the top level of a file, `in` the macro. The
   macro goes by its last name without the `!`: `command_group`. A name in a string or a comment is none, and
-  neither is one in a `macro_rules!`. Only Rust has it.
+  neither is one in a `macro_rules!`. Only Rust has it. One that is called there, as in `group! { a => b::create() }`, is a
+  name of `calls` too.
 - **A file that is not there lists nothing,** so every name is reported, and the message says that the file is
   missing. So does one that does not parse. It need not be under a root you check.
 - **A list under `#[cfg(test)]`** lists only for names that are themselves under it.

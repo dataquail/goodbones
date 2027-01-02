@@ -852,7 +852,7 @@ fn a_macro_in_test_code_that_is_not_read_is_a_limit_as_elsewhere() {
         in_test,
         [
             "an item under `#[cfg(test)]` is read only by a rule with `tests: true`",
-            "the body of `select!` does not parse as comma-separated expressions, so the paths in it are not read",
+            "the body of `select!` does not parse as comma-separated expressions, so the paths in it are not read, and of its calls no bare `name(..)` is",
             "`include!` in test code is not followed",
             "`macro_rules! m` is a pattern: what its arms name is not read",
         ]

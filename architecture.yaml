@@ -102,6 +102,7 @@ exports:
       - "@cli/families_tests.rs"
       - "@cli/listed_in_tests.rs"
       - "@cli/literal_tests.rs"
+      - "@cli/macro_call_tests.rs"
       - "@cli/macro_module_tests.rs"
       - "@cli/macro_path_tests.rs"
       - "@cli/macro_use_tests.rs"

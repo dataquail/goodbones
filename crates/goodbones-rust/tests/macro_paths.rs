@@ -64,7 +64,7 @@ fn pulled(facts: &SourceFacts) -> Vec<String> {
     facts.specifiers.iter().flat_map(of).collect()
 }
 
-/// What the body of a macro, itself in a function, is an import of. It keeps a limit, and nothing else changes.
+/// What the body of a macro, itself in a function, is an import of. It keeps a limit.
 #[track_caller]
 fn holds(body: &str, expected: &[&str]) {
     let is_a_limit = |facts: &SourceFacts| match facts.limits.as_slice() {
@@ -82,8 +82,9 @@ fn holds(body: &str, expected: &[&str]) {
         let facts = read(&text);
         assert_eq!(pulled(&facts), expected, "{text}");
         assert!(is_a_limit(&facts), "{text}\n{:?}", facts.limits);
-        let calls = facts.member_sites.iter().map(|one| one.name.as_str());
-        assert_eq!(calls.collect::<Vec<_>>(), ["m!"], "{text}");
+        // What else is a call is for `macro_calls.rs`.
+        let first = facts.member_sites.first();
+        assert_eq!(first.map(|one| one.name.as_str()), Some("m!"), "{text}");
     }
 }
 

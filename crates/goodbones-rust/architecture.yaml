@@ -31,6 +31,12 @@ children:
           message: "A scope is read off the syntax."
           allow: ["@rust/kernel.rs", "@rust/syntax.rs"]
           external: [syn]
+      "calls.rs":
+        message: "Which names among the tokens of a macro are calls."
+        imports:
+          message: "A call is read off the tokens, and the parser says what a pattern is."
+          allow: ["@core/kernel/**", "@rust/extent.rs", "@rust/words.rs"]
+          external: [proc-macro2, syn]
       "cfgs.rs":
         message: "The predicates that a `cfg` names, among tokens."
         imports:
@@ -74,12 +80,13 @@ children:
           allow: ["@core/kernel/**", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
       "paths.rs":
-        message: "The paths among the tokens of a macro."
+        message: "The paths and the calls among the tokens of a macro."
         imports:
           message: "A path is read off the tokens."
           allow:
             [
               "@core/kernel/**",
+              "@rust/calls.rs",
               "@rust/extent.rs",
               "@rust/groups.rs",
               "@rust/kernel.rs",
@@ -126,6 +133,7 @@ children:
                   message: "The reader names the workspace's domain, to tell a crate from a module."
                   allow:
                     - "@core/kernel/**"
+                    - "@rust/calls.rs"
                     - "@rust/cfgs.rs"
                     - "@rust/declared.rs"
                     - "@rust/groups.rs"

@@ -114,7 +114,8 @@ To refuse a part of a crate and not all of it, name it below its target:
 - **Members** are a struct's named fields, a trait's items and an `impl` block's items. Enum variants
   are not members.
 - **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`. Those in the arguments of a
-  macro are read where these are expressions, but not [in a `quote!`](#what-a-macro-quotes).
+  macro are read too, where these are no expressions [but for some](#calls-in-the-arguments-of-a-macro), and not
+  [in a `quote!`](#what-a-macro-quotes).
 
 ### Functions that are passed
 
@@ -216,8 +217,8 @@ rule judges it:
 - the paths and the calls [in a `quote!`](#what-a-macro-quotes) and its like, and in a `stringify!`;
 - the other paths in macro arguments that are not expressions separated by commas, such as `vec![A::b; 3]`, and
   [what a path there can be mistaken for](#paths-in-the-arguments-of-a-macro). The pattern and the guard of a
-  `matches!` are read whole. The calls and the functions passed in such arguments are not seen either
-  ([#407](https://github.com/dataquail/goodbones/issues/407));
+  `matches!` are read whole;
+- a bare call, as `f()`, and a function that is passed [in such arguments](#calls-in-the-arguments-of-a-macro);
 - the calls and the functions passed in the arguments of an attribute, as in `#[arg(value_parser = Option::unwrap)]`.
   `facts` lists no limit for these;
 - the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
@@ -230,6 +231,10 @@ rule judges it:
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
+
+What is right of the `=` in a statement under `#[cfg(test)]`, as in `#[cfg(test)] self.a = b.unwrap();`, is judged as
+production code, though not in the arguments of a macro that are no expressions
+([#444](https://github.com/dataquail/goodbones/issues/444)).
 
 The path of a macro call is not read where it starts at a generic parameter with the name of a crate, as in
 `fn f<other>() { other::m!(); }`, and no limit says so ([#430](https://github.com/dataquail/goodbones/issues/430)).
@@ -339,6 +344,49 @@ macro's own can have, and a word, a literal or a `(…)` follows the `>`
 - the bound is right after the first `,`: the `other::T` of `#[cfg(test)] a: A<K, Q: other::T> b` is an import;
 - it is further on, after an attribute, or has a `$x` for its name, and a `(…)`, a `[…]` or a literal ends it, and all that
   follows reads as fields too, as in `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`.
+
+### Calls in the arguments of a macro
+
+Where the arguments are no expressions, as in a `tokio::select!`, a call is read by its form:
+
+| In the arguments        | Its `kind` |
+| ----------------------- | ---------- |
+| `x.f()`, `x.f::<T>()`   | `method`   |
+| `a::f()`, `a::f::<T>()` | `path`     |
+| `f!(…)`, `a::f![…]`     | `macro`    |
+
+```rust
+tokio::select! {
+    Some(Message::Text(text)) = socket.next() => { send(text).unwrap(); }
+    _ = stop.recv() => panic!("stopped"),
+}
+```
+
+The calls here are `next`, `unwrap`, `recv` and `panic!`. `Message::Text` is a pattern, and `send` is a bare call. These are
+not read:
+
+- a bare call, as `f()`, since in a syntax of the macro's own it may be anything. So it is in a macro within the arguments:
+  in the `select!` above, `vec![f(), x.g()]` would give `g` and not `f`;
+- a function that is passed, as `Option::unwrap`;
+- a name that is not written out, as `$x.$f()`;
+- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. Where the arguments
+  are expressions it is a call. The guard, and what follows a `=>`, are read;
+- a call in the cell of a table, between two `|`s where a value may begin, as in `| a::f(1) | 2`. It may be taken for the
+  parameters of a closure, and is then missed.
+
+These are read as calls, and may be none:
+
+- `a::B(x)` before a `=>` outside the braces of a `match`, which may be a pattern;
+- a pattern that has a `$x` in it, or is longer than 256 tokens;
+- a word before a `!` that is an operator of the macro: `requires !(a)` is a call of `requires!`;
+- a pattern among the parameters of a closure that begins an element and could be cells of a table, as `|a::B(x)| x | y`;
+- `a::B(x)` as a pattern or a type in a syntax of the macro's own. Known for patterns are those after `let` and `for`, the
+  parameters of a closure and of a `fn`, the arms of a `match`, the pattern of a `matches!`, and one that begins an arm or a statement
+  before a `=` or an `if`.
+
+What a `#[cfg(test)]` is on counts as test code, as far as [for a path](#paths-in-the-arguments-of-a-macro). One on the last
+parameter of a closure takes the body of the closure with it, so neither the calls nor the paths of `b.c()` in
+`|#[cfg(test)] a: T| b.c()` are judged ([#446](https://github.com/dataquail/goodbones/issues/446)).
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module

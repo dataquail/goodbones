@@ -1,6 +1,6 @@
-//! The paths among the tokens of a macro (ADR 7, "Why #372 changes what an existing manifest finds"). A reader of
-//! tokens has no grammar, so it takes only what can start at a crate or at a name that a `use` binds, and leaves the
-//! rest to the limit of the body.
+//! The paths and the calls among the tokens of a macro (ADR 7, "Why #372 changes what an existing manifest finds"). A
+//! reader of tokens has no grammar, so it takes only the paths that can start at a crate or at a name that a `use`
+//! binds, and leaves the rest to the limit of the body. Which name is a call is told in `calls`.
 //!
 //! Nothing here calls itself on what is nested: a body may nest deeper than a stack goes.
 
@@ -9,6 +9,7 @@ use std::rc::Rc;
 use goodbones_core::kernel::facts::SiteKind;
 use proc_macro2::{Delimiter, Group, Ident, TokenStream, TokenTree};
 
+use crate::calls::{Called, Role, kind_of_call, roles};
 use crate::extent::{
     Fragments, after_repetition, extent, fragments, generics, is_one_of, is_punct, is_word,
     opened_within, opening, parameter, starts_with,
@@ -87,7 +88,13 @@ pub(crate) struct Paths {
     pub found: Vec<Found>,
     /// What the body binds, and where.
     pub groups: Groups,
+    /// Those in no arm of a `macro_rules!`, in the order written.
+    pub calls: Vec<Called>,
     open: Vec<Tokens>,
+    /// What is under test: only its calls are read.
+    tests: Vec<Tokens>,
+    /// All of it is under test, so no attribute is asked for that.
+    in_test: bool,
     /// How many tokens were looked at, each as often as it was.
     #[cfg(test)]
     looked_at: usize,
@@ -97,6 +104,8 @@ pub(crate) struct Paths {
 struct Tokens {
     trees: Vec<TokenTree>,
     place: Place,
+    /// What each stands in, where that is known.
+    roles: Option<Vec<Role>>,
 }
 
 /// Where the tokens of a level stand.
@@ -107,6 +116,7 @@ struct Place {
     expansion: bool,
     /// What each `$x` in that stands for.
     fragments: Rc<Fragments>,
+    role: Role,
 }
 
 impl Place {
@@ -127,6 +137,7 @@ impl Place {
             group: self.group,
             expansion: true,
             fragments,
+            role: Role::Code,
         }
     }
 }
@@ -135,6 +146,10 @@ impl Place {
 struct Level<'t> {
     tokens: &'t [TokenTree],
     at: usize,
+    /// Up to where the calls are read, or what is there has none.
+    called: usize,
+    /// What each token stands in.
+    roles: Vec<Role>,
     place: Place,
     /// The next braces are of an `else` after an `if #[cfg(not(test))]`.
     otherwise_test: bool,
@@ -149,6 +164,10 @@ impl<'t> Level<'t> {
 
     fn from(&self, by: usize) -> &'t [TokenTree] {
         self.tokens.get(self.at + by..).unwrap_or_default()
+    }
+
+    fn role(&self, at: usize) -> Role {
+        self.roles.get(at).copied().unwrap_or_default()
     }
 
     /// Whether the item whose keyword is the present token, after its `pub`, is under a `cfg`.
@@ -275,7 +294,10 @@ impl Paths {
         Self {
             found: Vec::new(),
             groups: Groups::new(),
+            calls: Vec::new(),
             open: Vec::new(),
+            tests: Vec::new(),
+            in_test: false,
             #[cfg(test)]
             looked_at: 0,
         }
@@ -285,6 +307,17 @@ impl Paths {
     pub(crate) fn of_call(tokens: &TokenStream, lines: &LineTable) -> Self {
         let mut out = Self::new();
         out.push(tokens, &Place::default());
+        out.read(lines)
+    }
+
+    /// Those in the arguments of a `matches!`.
+    pub(crate) fn of_matches(tokens: &TokenStream, lines: &LineTable) -> Self {
+        let mut out = Self::new();
+        let place = Place {
+            role: Role::Matches,
+            ..Place::default()
+        };
+        out.push(tokens, &place);
         out.read(lines)
     }
 
@@ -308,13 +341,15 @@ impl Paths {
         self.open.push(Tokens {
             trees: tokens.clone().into_iter().collect(),
             place: place.clone(),
+            roles: None,
         });
     }
 
     /// That of what is in a group at this place.
-    fn within(&mut self, place: &Place) -> Place {
+    fn within(&mut self, place: &Place, role: Role) -> Place {
         Place {
             group: self.groups.open(place.group),
+            role,
             ..place.clone()
         }
     }
@@ -322,33 +357,55 @@ impl Paths {
     fn select(&mut self, arms: &TokenStream, place: &Place) {
         let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
         for (tokens, test) in selected_arms(&arms, false) {
-            if !test {
-                let place = self.within(place);
+            if test && !self.in_test {
+                self.under_test(tokens, place, Role::Code, None);
+            } else {
+                let place = self.within(place, Role::Code);
                 self.open.push(Tokens {
                     trees: tokens,
                     place,
+                    roles: None,
                 });
             }
         }
     }
 
+    /// What is under test, for another reader: what it binds is bound for no path. In the arm of a macro no call is
+    /// read.
+    fn under_test(
+        &mut self,
+        trees: Vec<TokenTree>,
+        place: &Place,
+        role: Role,
+        roles: Option<Vec<Role>>,
+    ) {
+        if !place.expansion {
+            self.tests.push(Tokens {
+                trees,
+                place: Place {
+                    role,
+                    ..Place::default()
+                },
+                roles,
+            });
+        }
+    }
+
     fn read(mut self, lines: &LineTable) -> Self {
-        while let Some(one) = self.open.pop() {
+        self.walk(lines);
+        if !self.tests.is_empty() {
+            let mut tests = Self::new();
+            tests.in_test = true;
+            tests.open = std::mem::take(&mut self.tests);
+            tests.walk(lines);
+            self.calls.append(&mut tests.calls);
             #[cfg(test)]
             {
-                self.looked_at += one.trees.len();
-            }
-            let mut level = Level {
-                tokens: &one.trees,
-                at: 0,
-                place: one.place,
-                otherwise_test: false,
-                gated_at: None,
-            };
-            while level.at < level.tokens.len() {
-                self.step(&mut level, lines);
+                self.looked_at += tests.looked_at;
             }
         }
+        self.calls
+            .sort_by_cached_key(|one| lines.position(one.name.span().start()));
         self.found.sort_by_key(|one| one.position);
         for one in &self.found {
             if one.leaf.as_ref().is_some_and(|leaf| leaf.glob) {
@@ -357,6 +414,53 @@ impl Paths {
         }
         self.groups.settle();
         self
+    }
+
+    fn walk(&mut self, lines: &LineTable) {
+        while let Some(one) = self.open.pop() {
+            #[cfg(test)]
+            {
+                self.looked_at += one.trees.len();
+            }
+            let mut level = Level {
+                tokens: &one.trees,
+                at: 0,
+                called: 0,
+                roles: if one.place.expansion {
+                    Vec::new()
+                } else {
+                    one.roles
+                        .unwrap_or_else(|| roles(&one.trees, one.place.role))
+                },
+                place: one.place,
+                otherwise_test: false,
+                gated_at: None,
+            };
+            while level.at < level.tokens.len() {
+                self.step(&mut level, lines);
+                self.called(&mut level);
+            }
+        }
+    }
+
+    /// The calls among the tokens that a step went past.
+    fn called(&mut self, level: &mut Level<'_>) {
+        let passed = level.called..level.at;
+        level.called = level.at;
+        if level.place.expansion {
+            return;
+        }
+        for at in passed {
+            if let Some(kind) = kind_of_call(level.tokens, &level.roles, at)
+                && let Some(TokenTree::Ident(name)) = level.tokens.get(at)
+            {
+                self.calls.push(Called {
+                    name: name.clone(),
+                    kind,
+                    test: self.in_test,
+                });
+            }
+        }
     }
 
     /// Reads what begins at one token, and goes past it.
@@ -370,6 +474,7 @@ impl Paths {
                 self.push(&arm.body, &level.place.of_arm(&arm.pattern));
             }
             level.at = level.tokens.len() - beyond.len();
+            level.called = level.at;
             return;
         }
         if attribute(token, after).is_some() {
@@ -384,8 +489,12 @@ impl Paths {
             TokenTree::Ident(ident) => self.ident(ident, level, lines),
             TokenTree::Group(group) => {
                 let is_brace = group.delimiter() == Delimiter::Brace;
-                if !(is_brace && level.otherwise_test) {
-                    let place = self.within(&level.place);
+                let role = level.role(level.at);
+                if is_brace && level.otherwise_test && !self.in_test {
+                    let held = group.stream().into_iter().collect();
+                    self.under_test(held, &level.place, role, None);
+                } else {
+                    let place = self.within(&level.place, role);
                     self.push(&group.stream(), &place);
                 }
                 if is_brace {
@@ -425,21 +534,23 @@ impl Paths {
             && let Some((kind, written, beyond)) = attribute(token, level.from(1))
         {
             let asks = asks_test(&written);
-            if asks && kind == SiteKind::Inner {
-                level.at = level.tokens.len();
+            if asks && kind == SiteKind::Inner && !self.in_test {
+                self.rest_under_test(level, level.tokens.len());
                 return;
             }
             is_test |= asks;
             all.push(written);
             level.at = level.tokens.len() - beyond.len();
+            level.called = level.at;
         }
-        if is_test || under_test_within(level.from(0)).is_some() {
-            level.at += if is_condition {
+        if !self.in_test && (is_test || under_test_within(level.from(0)).is_some()) {
+            let length = if is_condition {
                 level.from(0).len().min(1)
             } else {
                 parameter(before, level.from(0))
                     .unwrap_or_else(|| extent(level.from(0), &level.place.fragments))
             };
+            self.rest_under_test(level, level.at + length);
             level.otherwise_test &= is_word(level.before(0), "else");
             return;
         }
@@ -448,6 +559,17 @@ impl Paths {
         for written in all {
             self.attribute(written, level);
         }
+    }
+
+    /// Goes on at `end`, past what is under test.
+    fn rest_under_test(&mut self, level: &mut Level<'_>, end: usize) {
+        let held = level.tokens.get(level.at..end).unwrap_or_default();
+        // They are known by what is around it, as the `|` before a parameter.
+        let roles = level.roles.get(level.at..end).unwrap_or_default();
+        let (held, roles) = (held.to_vec(), roles.to_vec());
+        self.under_test(held, &level.place, level.place.role, Some(roles));
+        level.at = end;
+        level.called = end;
     }
 
     /// The path of an attribute, what a `derive` lists and what a `cfg_attr` applies.
@@ -482,6 +604,7 @@ impl Paths {
             self.open.push(Tokens {
                 trees: tokens,
                 place: level.place.clone(),
+                roles: None,
             });
         }
     }
@@ -664,10 +787,11 @@ impl Paths {
             self.extern_crate(level, lines);
             return;
         }
-        if starts_an_item(ident, level)
+        if !self.in_test
+            && starts_an_item(ident, level)
             && let Some(length) = under_test_within(level.from(0))
         {
-            level.at += length;
+            self.rest_under_test(level, level.at + length);
             return;
         }
         if !level.place.expansion {
@@ -721,7 +845,11 @@ impl Paths {
     fn module(&mut self, name: &str, body: &TokenStream, level: &Level<'_>) {
         let tokens: Vec<TokenTree> = body.clone().into_iter().collect();
         let mut within = self.groups.within(level.place.group).to_vec();
-        if opens_under_test(&tokens) || within.len() >= MAX_DEPTH {
+        if within.len() >= MAX_DEPTH {
+            return;
+        }
+        if opens_under_test(&tokens) && !self.in_test {
+            self.under_test(tokens, &level.place, Role::Code, None);
             return;
         }
         within.push(name.to_owned());
@@ -730,8 +858,10 @@ impl Paths {
             trees: tokens,
             place: Place {
                 group,
+                role: Role::Code,
                 ..level.place.clone()
             },
+            roles: None,
         });
     }
 
@@ -1111,9 +1241,17 @@ mod tests {
             "#[a::b] #[derive(a::C)] ",
             "cfg_select! { unix => { a::b } } ",
             "macro_rules! m { () => { $crate::a } } ",
+            "a.b::<c>(d::e(f!())); ",
+            "let a::B(c) = d; ",
+            "match a { b::C(d) => e, } ",
+            "x(|a::B(c)| d), ",
+            "#[cfg(test)] { a.b() } ",
+            "#[cfg(test)] a @ ",
         ] {
             let work = |count: usize| paths(&one.repeat(count)).looked_at;
-            assert!(work(1000) <= 100 * work(10), "{one}");
+            let (few, many) = (work(10), work(1000));
+            // What is read once more for a test is not there for the first.
+            assert!(many <= 110 * few, "{one}: {few}, {many}");
         }
     }
 
@@ -1130,6 +1268,11 @@ mod tests {
             nested("{ use a::b; b::c ", "}"),
             nested("fn f<b>() { b::c ", "}"),
             nested("macro_rules! m { () => {", "} }"),
+            nested("#[cfg(test)] { a.b(); ", "}"),
+            nested("cfg_select! { test => {", "} }"),
+            nested("match a { b::C(d) => {", "} }"),
+            nested("let a::B(", ") = c;"),
+            nested("a.b(|c::D(e)| ", ")"),
             nested("#[derive(", ")]"),
             nested("#[cfg_attr(unix, ", ")]"),
             nested("cfg_select! { unix => {", "} }"),
@@ -1183,6 +1326,9 @@ mod tests {
             "let a = ",
             "#[a] ",
             "async move || ",
+            "match ",
+            "a::B(c) | ",
+            "|a::B(c)| ",
         ] {
             for start in ["", "a: ", "let a: ", "a => ", "type A = ", "let a = "] {
                 let text = format!("#[cfg(test)] {start}{} a", one.repeat(2_000));

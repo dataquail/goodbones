@@ -9,7 +9,8 @@ schemas' owner, the crate graph (which gains `goodbones-browse`), and the policy
 `crates/`. And by [ADR 6](0006-a-file-that-does-not-parse.md): what a file that does not parse is.
 Amended by [ADR 7](0007-what-a-file-says-and-the-rules-over-it.md): what the fact model holds, what a
 pack says it can produce, which regular expressions are JavaScript's, and, in rule 2 of "Which paths are
-edges", what the function `alloc` is in the way of.
+edges", what the function `alloc` is in the way of, and that the path of an attribute is looked up past the
+generic parameters and past its own item.
 
 ## Context
 

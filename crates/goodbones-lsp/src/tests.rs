@@ -1506,6 +1506,32 @@ fn the_path_of_an_attribute_on_a_use_is_shown_where_it_is_written() {
     });
 }
 
+/// Where its item or a generic parameter has the name of the crate, too.
+#[test]
+fn the_path_of_an_attribute_that_a_name_hid_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree: { src/: { layout: open, imports: { message: No., allow: [std] } } }\n",
+    );
+    let manifest = "[package]\nname = \"a\"\n[dependencies]\nother = \"1\"\n";
+    write(&root, "Cargo.toml", manifest);
+    let text = "#[other::a]\nmod other {}\nfn f<other>() {\n    #[other::a]\n    use std::fmt;\n    other::x();\n}\n";
+    write(&root, "src/a.rs", text);
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+        let shown = client.at(&root, "src/a.rs");
+        let starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        assert_eq!(starts, [(0, 2)]);
+    });
+}
+
 /// At each path in the arguments of a macro that are no expressions, and at the `crate` of a `$crate`.
 #[test]
 fn a_path_in_the_body_of_a_macro_is_shown_where_it_is_written() {

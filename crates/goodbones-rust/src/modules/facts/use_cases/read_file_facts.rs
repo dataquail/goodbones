@@ -35,12 +35,12 @@ use crate::modules::facts::domain::read_facts::{
     Literals, ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite,
     ReadSite,
 };
-use crate::modules::workspace::domain::names::{NameKind, Viewer};
+use crate::modules::workspace::domain::names::{NameKind, Viewer, shipped_kind};
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModTree, Place, TargetKind, WorkspaceIndex,
 };
 use crate::paths::{Found, Paths, is_quote};
-use crate::scope::{Reach, Scope, UseBinding, scope_of, use_leaves};
+use crate::scope::{Reach, Scope, UseBinding, renamed, scope_of, use_leaves};
 use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
     name_of,
@@ -1088,28 +1088,41 @@ impl Reader<'_, '_> {
         seen: &[(usize, String)],
         globs: Globs,
     ) -> NameKind {
-        let Some(viewer) = self.viewer(at) else {
-            return NameKind::Unknown;
+        let viewer = self.viewer(at);
+        let name_kind = |of: &Absolute| match &viewer {
+            Some(viewer) => self.cx.index.name_kind(viewer, &of.krate, &of.path),
+            None => shipped_kind(&of.krate, &of.path),
         };
         let kind = self
             .classify(&binding.path, binding.absolute, at, seen, globs)
             .into_iter()
             .filter_map(|class| self.absolute_of(class, &binding.path, at))
-            .map(
-                |of| match self.cx.index.name_kind(&viewer, &of.krate, &of.path) {
-                    NameKind::Crate => NameKind::Type,
-                    kind @ (NameKind::Absent
-                    | NameKind::Value
-                    | NameKind::Unknown
-                    | NameKind::Type) => kind,
-                },
-            )
+            .map(|of| match name_kind(&of) {
+                NameKind::Crate => NameKind::Type,
+                kind
+                @ (NameKind::Absent | NameKind::Value | NameKind::Unknown | NameKind::Type) => kind,
+            })
             .max();
         match kind {
             // It binds something, which a macro may have written.
             None | Some(NameKind::Absent) => NameKind::Unknown,
+            Some(NameKind::Value) if self.may_be_shipped(binding, at) => NameKind::Unknown,
             Some(kind) => kind,
         }
+    }
+
+    /// Whether a `use` of a function by one segment, in the scope `at`, names one of the compiler's crates beside it: the
+    /// `use alloc as a;` of a file that has the function `alloc` too.
+    fn may_be_shipped(&self, binding: &UseBinding, at: usize) -> bool {
+        let scopes = self.scopes.get(..=at).unwrap_or_default();
+        let module = scopes.iter().rposition(|one| one.module.is_some());
+        let scopes = scopes.get(module.unwrap_or_default()..).unwrap_or_default();
+        let scopes: Vec<&Scope> = scopes.iter().map(|one| &**one).collect();
+        let names = renamed(binding, &scopes);
+        names
+            .iter()
+            .flat_map(|name| self.cx.prelude(name))
+            .any(|krate| matches!(krate, CrateRef::Builtin(_)))
     }
 
     /// Splits a crate-absolute path where its module ends: the specifier, and the rest.

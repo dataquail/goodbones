@@ -107,6 +107,7 @@ exports:
       - "@cli/planted_tests.rs"
       - "@cli/required_text_tests.rs"
       - "@cli/schema_tests.rs"
+      - "@cli/use_leaf_tests.rs"
       - "@lsp/tests.rs"
       - "@lsp/families_tests.rs"
       - "@lsp/scripts_tests.rs"

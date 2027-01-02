@@ -102,6 +102,25 @@ impl Scope {
     }
 }
 
+/// The names of one segment that a `use` leads to, its own and those of the `use`s in `scopes` that it goes
+/// through: `b` and `a` for `use b as c;` beside `use a as b;`. Each may name more than what the `use`
+/// was followed to, as `use alloc as a;` names the crate beside a function `alloc`.
+pub fn renamed<'s>(binding: &'s UseBinding, scopes: &[&'s Scope]) -> Vec<&'s str> {
+    let mut names: Vec<&str> = Vec::new();
+    let mut open = vec![binding];
+    while let Some(one) = open.pop() {
+        if let [name] = one.path.as_slice()
+            && !one.absolute
+            && !names.contains(&name.as_str())
+        {
+            names.push(name);
+            let held = scopes.iter().filter_map(|scope| scope.uses.get(name));
+            open.extend(held.flatten());
+        }
+    }
+    names
+}
+
 /// One leaf of a `use` tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UseLeaf {

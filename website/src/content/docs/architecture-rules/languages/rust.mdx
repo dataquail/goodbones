@@ -368,7 +368,7 @@ though it is no test code. The same can happen after a comparison with `<`, wher
   - what follows is more than 256 tokens, is no Rust, has a `$x` that is not one value, or is no list of fields without its
     `$(…)`, as `$($b),+, c: other::a() > d`.
 
-The other way round, test code can be read in a syntax of the macro's own. The `other::T` of each of these is an import:
+The other way round, test code can be read in a syntax of the macro's own. The `other::T` of each of these can be an import:
 
 - the type of a field has a bound in its `<…>`, as in `#[cfg(test)] a: A<K, Q: other::T> b` and
   `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8` ([#441](https://github.com/dataquail/goodbones/issues/441));

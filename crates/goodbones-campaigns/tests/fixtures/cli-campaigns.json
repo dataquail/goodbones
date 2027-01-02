@@ -179,7 +179,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  throws · scope · src/c.ts#c#3c7b0d03\n      src/c.ts: Dig.\n\n  goodbones objectives concede no-throw --reason \"<why>\"\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  throws · scope · src/c.ts#c#3c7b0d03\n      src/c.ts: Dig.\n\n  goodbones objectives concede no-throw/throws --reason \"<why>\" src\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -236,7 +236,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -330,7 +330,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts#g#447d5832\n  throws · scope · src/a.ts#g#447d5832~2\n\n  goodbones objectives clear no-throw\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\ncampaign legacy: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  declared · scope · src/a.ts#f\n  declared · scope · src/a.ts#g\n\n  goodbones objectives clear legacy\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts#g#447d5832\n  throws · scope · src/a.ts#g#447d5832~2\n\n  goodbones objectives clear no-throw\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n\ncampaign legacy: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  declared · scope · src/a.ts#f\n  declared · scope · src/a.ts#g\n\n  goodbones objectives clear legacy\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -378,7 +378,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -423,7 +423,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -468,7 +468,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -515,7 +515,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: a ledger does not add up (holdouts ≠ initial + conceded − cleared − closed; for a scalar, recorded ≠ initial + risen − improved). The ledger was edited by hand; restore it, or record the change with `objectives concede`.\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: a ledger does not add up (holdouts ≠ initial + conceded − cleared − closed; for a scalar, recorded ≠ initial + risen − improved). The ledger was edited by hand; restore it, or record the change with `objectives concede`.\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy/declared --reason \"<why>\" src\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nledger arithmetic does not hold\n"
           },
           {
@@ -1124,7 +1124,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n10 files, 0 violations\n\ncampaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  no-io · Zed · io.ts#r#fac8294c\n      src/Zed/io.ts: Dig.\n\n  goodbones objectives concede billing-ddd --reason \"<why>\"\n",
+            "stdout": "\n10 files, 0 violations\n\ncampaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  no-io · Zed · io.ts#r#fac8294c\n      src/Zed/io.ts: Dig.\n\n  goodbones objectives concede billing-ddd/no-io --reason \"<why>\" src\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -1674,7 +1674,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shared: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  shared-clean · shared · src/kit/b.ts##3c7b0d03\n      src/kit/b.ts: Dig.\n\n  goodbones objectives concede shared --reason \"<why>\"\n\ncampaign shared: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · shared · measured 3, recorded 2 — measured, not held\n\n  goodbones objectives clear shared\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shared: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  shared-clean · shared · src/kit/b.ts##3c7b0d03\n      src/kit/b.ts: Dig.\n\n  goodbones objectives concede shared/shared-clean --reason \"<why>\" src\n\ncampaign shared: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · shared · measured 3, recorded 2 — measured, not held\n\n  goodbones objectives clear shared\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -1994,7 +1994,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · a · measured 13, recorded 9\n\n  goodbones objectives concede shrink --reason \"<why>\"\n\ncampaign shrink: 3 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · b · measured 7, recorded 3 — a rise its phase grows\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  goodbones objectives clear shrink\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · a · measured 13, recorded 9\n\n  goodbones objectives concede shrink/lines --reason \"<why>\" src\n\ncampaign shrink: 3 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · b · measured 7, recorded 3 — a rise its phase grows\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  goodbones objectives clear shrink\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2138,7 +2138,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink/density --reason \"<why>\" src\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -2195,7 +2195,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink --reason \"<why>\"\n\ncampaign wiring: 1 sector where a scalar objective measured no number — a function that answered something other than a number of zero or more, or a command that did not run or printed none:\n  wired · scope\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink/density --reason \"<why>\" src\n\ncampaign wiring: 1 sector where a scalar objective measured no number — a function that answered something other than a number of zero or more, or a command that did not run or printed none:\n  wired · scope\n",
             "stderr": "\ncampaign wiring: a scalar objective measured no number\n"
           },
           {
@@ -3816,7 +3816,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign wide: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  wired · scope · measured 109155366714.84724, recorded 109155366714.74725\n\n  goodbones objectives concede wide --reason \"<why>\"\n\nnotice: campaign wide is complete, and stays as a guard.\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign wide: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  wired · scope · measured 109155366714.84724, recorded 109155366714.74725\n\n  goodbones objectives concede wide/wired --reason \"<why>\" src\n\nnotice: campaign wide is complete, and stays as a guard.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {

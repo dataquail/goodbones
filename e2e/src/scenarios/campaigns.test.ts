@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { check, cli } from "../cli.js";
+import { check, cli, paste } from "../cli.js";
 import { exports } from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
@@ -546,5 +546,88 @@ describe("a campaign with sectors and phases", { concurrent: false }, () => {
     expect(record.reached).toBe("aggregates");
     expect(record.attested).toHaveLength(1);
     expect(record.notes).toHaveLength(1);
+  });
+});
+
+// What `check` prints for new hits is run as it stands, by a shell. The roots
+// are of names a shell reads into, and `packages/`, which a command without
+// roots would walk, holds hits of its own that `check` was not asked about.
+describe("the concede commands that check prints", () => {
+  const roots = ["src", "li b", "app/[slug]", "it's"];
+  let split: Repo;
+
+  const byName = (name: string) => ({
+    holdout: "file",
+    match: { path: { file: `${name}[0-9]` } },
+    probes: { fires: [{ path: `src/${name}1.ts` }], ignores: [{ path: "src/new.ts" }] },
+  });
+
+  beforeAll(() => {
+    split = createRepo({
+      files: {
+        "src/fine.ts": exports("fine"),
+        "src/gone1.ts": exports("one"),
+        "li b/old1.ts": exports("two"),
+        "app/[slug]/fine.ts": exports("three"),
+        "it's/fine.ts": exports("four"),
+        "packages/gone9.ts": exports("nine"),
+        "packages/old9.ts": exports("ten"),
+      },
+    });
+    split.writeManifest({
+      resolve: { scopes: [split.profile.scope], unresolved: "off" },
+      campaigns: {
+        move: {
+          why: "Nothing old stays.",
+          how: "Move it.",
+          scope: ["**"],
+          objectives: { gone: byName("gone"), old: byName("old"), idle: byName("idle") },
+        },
+      },
+      tree: { "src/": { layout: "open", children: {} } },
+    });
+  });
+
+  afterAll(() => {
+    split.dispose();
+  });
+
+  it("record each new hit, and no other, when they are run as printed", () => {
+    const cleared = cli(split, ["objectives", "clear", "move", ...roots]);
+    expect(cleared.code, cleared.stderr).toBe(0);
+    expect(cli(split, ["check", ...roots]).code).toBe(0);
+
+    split.write("app/[slug]/gone2.ts", exports("five"));
+    split.write("it's/gone3.ts", exports("six"));
+    split.write("li b/old2.ts", exports("seven"));
+    const grown = cli(split, ["check", ...roots]);
+    expect(grown.code).toBe(1);
+
+    const printed = grown.stdout
+      .split("\n")
+      .filter((line) => line.startsWith("  goodbones objectives concede "));
+    // One for each objective with a new hit, however many it has.
+
+    expect(printed.map((line) => line.trim().split(" ")[3])).toEqual(["move/gone", "move/old"]);
+
+    for (const line of printed) {
+      const ran = paste(split, line.replace("<why>", "vendored until v4"), {
+        env: { GIT_AUTHOR_EMAIL: "someone@example.com" },
+      });
+
+      expect(ran.code, `${line}\n${ran.stderr}`).toBe(0);
+    }
+
+    const after = cli(split, ["check", ...roots]);
+    expect(after.code, after.stdout + after.stderr).toBe(0);
+
+    const holdouts = (objective: string) => {
+      const text = split.read(`.architecture-campaigns/move/${objective}.json`);
+
+      return (JSON.parse(text) as Ledger).sectors.scope?.holdouts;
+    };
+
+    expect(holdouts("gone")).toEqual(["app/[slug]/gone2.ts", "it's/gone3.ts", "src/gone1.ts"]);
+    expect(holdouts("old")).toEqual(["li b/old1.ts", "li b/old2.ts"]);
   });
 });

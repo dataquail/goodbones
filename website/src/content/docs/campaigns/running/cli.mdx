@@ -20,8 +20,9 @@ against its ledgers, and `explain <file>` shows a file's sector, phase and each 
 
 Every command but `history` takes optional roots to walk after its arguments, and walks `packages/`
 when given none, which fails where there is no such folder
-([#301](https://github.com/dataquail/goodbones/issues/301)). A command that `check` prints for you
-names no root either: add yours. A root that is not a path in the
+([#301](https://github.com/dataquail/goodbones/issues/301)). The `objectives concede`
+commands that `check` prints name the roots that it was given. The other commands printed for you name
+none: add yours. A root that is not a path in the
 repository is refused rather than walked; when it names a sector, the refusal points at
 `--sector`. `campaigns clear` and
 `campaigns concede` are aliases for the `objectives` verbs. `campaigns init`, `prune` and `allow`
@@ -180,6 +181,8 @@ goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [--sector
 | `--by <email>`    | author                                                                       |
 
 Name the roots that `check` names: a hit in any other is not recorded. No entry is dropped for it.
+For new hits, `check` prints the command of each objective that has one, with its roots, quoted for a
+POSIX shell. Fill in the reason and run each.
 
 Name the objective when the campaign has more than one. For a scalar objective, `concede` records
 the rise as `{ from, to }`.

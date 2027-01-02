@@ -125,7 +125,7 @@ fn campaign_lines(checked: &Checked) -> Vec<String> {
             })
         })
         .collect();
-    render_campaign_reports(&checked.campaigns, &hits)
+    render_campaign_reports(&checked.campaigns, &hits, &checked.outcome.report.roots)
 }
 
 pub(crate) fn render_text(checked: &Checked) -> String {

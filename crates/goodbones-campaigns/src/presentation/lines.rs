@@ -30,6 +30,27 @@ pub fn day(stamp: &str) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// The text as one word of a POSIX shell, for a command that is printed to be run: bare where no
+/// shell reads anything into it, and else in single quotes.
+pub fn shell_word(text: &str) -> String {
+    let is_plain = |one: char| one.is_ascii_alphanumeric() || "_./@%+:,-".contains(one);
+    if !text.is_empty() && text.chars().all(is_plain) {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', r"'\''"))
+    }
+}
+
+/// A root as an argument of a command that is printed to be run. One that starts with `--` would be
+/// read as a flag and dropped, and the command would walk other roots.
+pub fn root_word(root: &str) -> String {
+    if root.starts_with("--") {
+        shell_word(&format!("./{root}"))
+    } else {
+        shell_word(root)
+    }
+}
+
 /// What holds a campaign, as every presenter says it: the count, then each file under it.
 pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
     if unparsed.is_empty() {
@@ -41,4 +62,42 @@ pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
     )];
     out.extend(unparsed.iter().map(|file| format!("{indent}  {file}")));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{root_word, shell_word};
+
+    #[test]
+    fn a_word_is_quoted_where_a_shell_would_read_into_it() {
+        for bare in ["src", "packages/a-b_c", ".", "../x.y", "@app/a+b"] {
+            assert_eq!(shell_word(bare), bare);
+        }
+        for (text, word) in [
+            ("", "''"),
+            ("li b", "'li b'"),
+            ("src/[slug]", "'src/[slug]'"),
+            ("~", "'~'"),
+            ("=ls", "'=ls'"),
+            ("$HOME", "'$HOME'"),
+            ("it's", r"'it'\''s'"),
+            ("é", "'é'"),
+        ] {
+            assert_eq!(shell_word(text), word);
+        }
+    }
+
+    #[test]
+    fn a_root_is_never_read_as_a_flag() {
+        for (root, word) in [
+            ("--x", "./--x"),
+            ("--li b", "'./--li b'"),
+            ("./--x", "./--x"),
+            ("-x", "-x"),
+            ("src", "src"),
+            ("li b", "'li b'"),
+        ] {
+            assert_eq!(root_word(root), word);
+        }
+    }
 }

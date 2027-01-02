@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use goodbones_core::kernel::value::js_number;
 
-use super::lines::{count, count_s};
+use super::lines::{count, count_s, root_word};
 use crate::modules::ledgers::domain::services::campaign_report::{
     BY_HAND, CampaignReport, ReportedEntry, never_cleared, unrecorded_sectors_of,
 };
@@ -58,9 +58,15 @@ fn unrecorded_lines(campaign: &CampaignReport, out: &mut Vec<String>) {
     out.push(format!("  goodbones objectives clear {}", campaign.id));
 }
 
-/// The hits no ledger carries, each with the first place it fires, and the verb that records
-/// them.
-fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut Vec<String>) {
+/// The hits no ledger carries, each with the first place it fires, and the commands that record
+/// them: one for each objective, since `concede` takes one, and over the roots of this run, since
+/// over any other it records other hits.
+fn new_hit_lines(
+    campaign: &CampaignReport,
+    hits: &[PresentedHit<'_>],
+    roots: &[String],
+    out: &mut Vec<String>,
+) {
     let id = &campaign.id;
     out.push(String::new());
     out.push(format!(
@@ -84,9 +90,19 @@ fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut
         out.extend(hit.map(|hit| format!("      {}: {}", hit.file, hit.message)));
     }
     out.push(String::new());
-    out.push(format!(
-        "  goodbones objectives concede {id} --reason \"<why>\""
-    ));
+    let roots: String = roots
+        .iter()
+        .map(|root| format!(" {}", root_word(root)))
+        .collect();
+    let mut objectives: Vec<&str> = Vec::new();
+    for one in &campaign.new {
+        if !objectives.contains(&one.objective.as_str()) {
+            objectives.push(&one.objective);
+        }
+    }
+    out.extend(objectives.iter().map(|objective| {
+        format!("  goodbones objectives concede {id}/{objective} --reason \"<why>\"{roots}")
+    }));
 }
 
 /// The files that hold it, and the ways to free it.
@@ -125,7 +141,11 @@ fn held_by_lines(campaign: &CampaignReport) -> Vec<String> {
     out
 }
 
-fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<String> {
+fn campaign_lines(
+    campaign: &CampaignReport,
+    hits: &[PresentedHit<'_>],
+    roots: &[String],
+) -> Vec<String> {
     let id = &campaign.id;
     let mut out: Vec<String> = Vec::new();
     let say = |out: &mut Vec<String>, line: String| {
@@ -179,7 +199,7 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
         );
     }
     if !campaign.new.is_empty() && !campaign.missing_ledger {
-        new_hit_lines(campaign, hits, &mut out);
+        new_hit_lines(campaign, hits, roots, &mut out);
     }
     if !campaign.stale.is_empty() {
         say(
@@ -244,12 +264,14 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
     out
 }
 
+/// `roots` are those the run walked, named or not.
 pub fn render_campaign_reports(
     reports: &[CampaignReport],
     hits: &[PresentedHit<'_>],
+    roots: &[String],
 ) -> Vec<String> {
     reports
         .iter()
-        .flat_map(|campaign| campaign_lines(campaign, hits))
+        .flat_map(|campaign| campaign_lines(campaign, hits, roots))
         .collect()
 }

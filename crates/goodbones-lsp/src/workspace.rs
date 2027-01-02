@@ -2130,7 +2130,8 @@ impl<'a> Workspace<'a> {
                 .iter()
                 .map(|one| self.hit_finding(loaded, one, read))
                 .collect();
-            out.extend(said_of(&reported).into_iter().map(|said| {
+            let campaigns = said_of(&reported, &self.settings.roots);
+            out.extend(campaigns.into_iter().map(|said| {
                 let (file, notice) = self.campaign_notice(loaded, &said.campaign, said.message);
                 if !said.fails {
                     return (file, notice);

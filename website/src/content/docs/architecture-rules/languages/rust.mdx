@@ -171,10 +171,10 @@ reads these:
   it is read as one. What `cfg_attr(false, …)` holds is not read, since it never applies. A name that a `use` renames is as written.
 
 Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
-Among the tokens of a `macro_rules!`, of a `quote!` and its like, and of a macro whose arguments are no expressions, a
-`#[cfg(test)]` is not looked at for an `unsafe` or an attribute: one that follows it is read as any other. It is looked at
-there for [a path](#paths-in-the-arguments-of-a-macro), [a call](#calls-in-the-arguments-of-a-macro) and
-[a `mod`](/goodbones/architecture-rules/manifest/members/#modules).
+Among the tokens of a macro, a `#[cfg(test)]` is not looked at for an `unsafe`, a [predicate](#predicates) or a
+[string](#strings): one that follows it is read as any other. An attribute is test code by it only in arguments that are
+expressions, and not in a `quote!`. It is looked at for [a path](#paths-in-the-arguments-of-a-macro),
+[a call](#calls-in-the-arguments-of-a-macro) and [a `mod`](/goodbones/architecture-rules/manifest/members/#modules).
 
 ## Predicates
 
@@ -207,7 +207,7 @@ every string of a file by its value: a raw one, and one with escapes, as Rust re
 For the last three, `in` is the attribute: `in: error`. For `#[unsafe(link_section = "…")]` it is `link_section`, as
 for `#[link_section = "…"]`, and the kind of the first is `list`. In the tokens of a macro every string is `code`, a doc
 comment too. A byte string, a C string and an ordinary comment are not read. Strings under `#[cfg(test)]` are for
-a rule with `tests: true`.
+a rule with `tests: true`, but not [among the tokens of a macro](#keywords-and-attributes).
 
 ## What it cannot see
 
@@ -257,8 +257,7 @@ build, and a macro writes a `mod other` ([#434](https://github.com/dataquail/goo
 
 The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
 1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
-that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
-`use` itself is judged.
+that a later Rust adds, a path that begins with it can be missed where a dependency has the same name. The `use` itself is judged.
 
 After a `use` that binds the name of a crate, a path that begins with the name can be read wrong, and `facts` lists no
 limit for it:
@@ -365,17 +364,15 @@ though it is no test code. The same can happen after a comparison with `<`, wher
 
 - braces, a `::`, a `<`, a `|` or a label follow the `>`, as in `g(#[cfg(test)] a < b, other::a() > ::c::D)`;
 - the later element is a field after an attribute or a name alone, as the `c` of `S { #[cfg(test)] a: x < y, b, c: … > d }`, and
-  - anything but a call, an index or a literal stands right before its `>`, as in `c: other::N > d` and `c: other::a()? > d`; or
+  - a name, or an operator such as `?`, stands right before its `>`, as in `c: other::N > d` and `c: other::a()? > d`; or
   - what follows is more than 256 tokens, is no Rust, has a `$x` that is not one value, or is no list of fields without its
     `$(…)`, as `$($b),+, c: other::a() > d`.
 
 The other way round, test code can be read in a syntax of the macro's own. The `other::T` of each of these is an import:
 
-- the type of a field has a bound right after the first `,` of its `<…>`, and a word, a literal or a `(…)` follows the `>`, as in
-  `#[cfg(test)] a: A<K, Q: other::T> b` ([#441](https://github.com/dataquail/goodbones/issues/441));
-- the bound is further on, after an attribute, or has a `$x` for its name, a `(…)`, a `[…]` or a literal ends it, and all that
-  follows reads as fields too, as in `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8`;
-- the type is a macro call with braces, as in `#[cfg(test)] a: n! { x } other::T, b: u8 name`
+- the type of a field has a bound in its `<…>`, as in `#[cfg(test)] a: A<K, Q: other::T> b` and
+  `#[cfg(test)] a: A<K, V, F: Fn(other::T)> b, c: u8` ([#441](https://github.com/dataquail/goodbones/issues/441));
+- the type holds braces, as in `#[cfg(test)] a: n! { x } other::T, b: u8 name`
   ([#438](https://github.com/dataquail/goodbones/issues/438)).
 
 ### Calls in the arguments of a macro
@@ -403,8 +400,8 @@ not read:
   in the `select!` above, `vec![f(), x.g()]` would give `g` and not `f`;
 - a function that is passed, as `Option::unwrap`;
 - a name that is not written out, as `$x.$f()`;
-- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. It is a
-  call where that `matches!` stands in ordinary code, or in a macro whose own arguments are expressions. The guard, and what
+- a variant in the pattern of a `matches!` or an `assert_matches!`, as the `Key` of `matches!(x, a::Key(k))`. In
+  ordinary code that one reads as an expression, and is a call. The guard, and what
   follows a `=>`, are read;
 - a call in the cell of a table, between two `|`s where a value may begin, as in `| a::f(1) | 2`. It may be taken for the
   parameters of a closure, and is then missed.

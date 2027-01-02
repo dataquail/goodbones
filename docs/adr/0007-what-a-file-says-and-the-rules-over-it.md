@@ -968,13 +968,14 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
   its tokens are those of two values in Rust. A `<…>` of more than 1,024 tokens is not looked through.
 - **After a field, a `name:` right after the `,` is the next one.** After an attribute or a name alone, as in
   `#[cfg(test)] a: x < y, b, #[c] d: other::a() > z`, it is only where the parser takes all that follows for fields and
-  a call, an index or a literal stands right before the `>`. `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self), len: len(&self)`
+  no name and no operator such as `?` stands right before the `>`. `#[cfg(test)] get: get<K, V, Q: other::Borrow>(&self), len: len(&self)`
   has a name there, so it is one row.
 - **Test code can still be refused** where the `<…>` of a syntax of the macro's own has a bound
-  ([#441](https://github.com/dataquail/goodbones/issues/441)). `A<K, Q: other::T> b` has the tokens of two fields of a
-  literal, so right after the first `,` a `name:` is always taken for a field. Later on the parser is asked, and it takes a
-  bound that ends in a `(…)`, a `[…]` or a literal for the value of one. A row whose type is a macro call with braces ends at
-  the braces ([#438](https://github.com/dataquail/goodbones/issues/438)), since in `m! { a } b();` they end a statement.
+  ([#441](https://github.com/dataquail/goodbones/issues/441)). `a: A<K, Q: other::T> b` has the tokens of two fields of a
+  literal, and is read as them. Further on the parser is asked whether all that follows is fields, and it can take a bound
+  for one too, as in `a: A<K, V, F: Fn(other::T)> b, c: u8`. A row can also end at braces in its type
+  ([#438](https://github.com/dataquail/goodbones/issues/438)), as in `a: n! { x } other::T`, since in `m! { a } b();` they end
+  a statement.
 - **Code can be left unread after a comparison with `<`,** where a later element compares with `>`. In ordinary code it is
   read. What follows the `>` can follow a type too, as in `#[cfg(test)] a < b, other::a() > ::d::E`, or what stands before it
   can end a bound, as in `b, c: other::N > d`. So it is where the parser cannot take all that follows, or gets more than its
@@ -1057,8 +1058,9 @@ through, or a module of a later Rust.
 - edition 2015, where every `use` starts at the crate root, so that a module is in no way
   ([#423](https://github.com/dataquail/goodbones/issues/423)).
 
-**What can fail by it** is each thing listed for #377 above, by `symbols` above all. Three things are its own:
+**What can fail by it** is each thing listed for #377 above, by `symbols` above all. Four things are its own:
 
+- **A finding on the path as 0.5.0 read it stops,** and leaves a stale entry of a baseline or a ledger.
 - **An allowlist with `std` and without `alloc`** refuses what was read as a path of `std`.
 - **A probe changes sides** with `use std::alloc::alloc; use alloc::vec::Vec;` in `ignores` under a term over `alloc`.
 - **`limits` does not move** by a crate that the compiler ships, whose allowance is no slack.

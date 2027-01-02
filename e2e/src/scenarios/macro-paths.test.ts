@@ -41,6 +41,21 @@ describe("a path in the body of a macro", () => {
     ["in a quote! that parses as expressions", "fn f() { quote!(other::a()); }\n", 0],
     ["beside a quote!", "fn f() { vec![quote!(1), other::a()]; }\n", 1],
     ["under cfg(test)", "m! { #[cfg(test)] use other::a; }\n", 0],
+    [
+      "in a field after one under cfg(test) that compares",
+      "m! { @ S { #[cfg(test)] a: x < y, b, c: other::a() > z } }\n",
+      1,
+    ],
+    [
+      "in a bound under cfg(test)",
+      "m! { #[cfg(test)] get: get<K, V, Q: other::B>(&self) -> V, len: len(&self) -> usize }\n",
+      0,
+    ],
+    [
+      "in a type under cfg(test) with a -> after it",
+      "m! { @ #[cfg(test)] A<B, other::T> -> f, u8 -> g }\n",
+      0,
+    ],
   ];
 
   it.each(cases)("is judged: %s", (_, source, count) => {

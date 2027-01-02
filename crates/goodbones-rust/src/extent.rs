@@ -184,29 +184,51 @@ fn ends_in_a_type(tokens: &[TokenTree], end: usize) -> bool {
         at += arguments.unwrap_or(1);
         if at > comma {
             let next = tokens.get(comma + 1..at).unwrap_or_default();
-            return !starts_another(tokens.get(..comma).unwrap_or_default(), next)
-                || !is_compared(tokens.get(at - 1..).unwrap_or_default());
+            let one = tokens.get(..comma).unwrap_or_default();
+            let after = tokens.get(comma + 1..).unwrap_or_default();
+            return !is_compared(tokens.get(at - 1..).unwrap_or_default())
+                || !starts_another(one, next, after);
         }
     }
     false
 }
 
 /// Whether what follows a `,` can be one more of what is before it: after a field `a: b` only a field, and
-/// after an arm only one with a guard, since the tokens have a `>` in them.
-fn starts_another(one: &[TokenTree], next: &[TokenTree]) -> bool {
+/// after an arm only one with a guard, since `next` has a `>` in it. The `tokens` are `next` and all after it.
+fn starts_another(one: &[TokenTree], next: &[TokenTree], tokens: &[TokenTree]) -> bool {
     let is_field = |tokens: &[TokenTree]| {
         matches!(tokens, [TokenTree::Ident(_), rest @ ..]
             if is_punct(rest.first(), ':') && !starts_with(rest, ':', ':'))
     };
     if is_field(one.get(qualifiers(one)..).unwrap_or_default()) {
-        return is_field(next.get(qualifiers(next)..).unwrap_or_default());
+        return is_field(next.get(qualifiers(next)..).unwrap_or_default())
+            || are_fields(next, tokens);
     }
     let is_arm = (0..one.len()).any(|at| starts_with(one.get(at..).unwrap_or_default(), '=', '>'));
     !is_arm || next.iter().any(|token| is_word(Some(token), "if"))
 }
 
+/// Whether a list goes on with values for fields, `b, #[c] d: e() > f`, and not with the rest of a type: the parser
+/// takes all of it for fields. Of `A<B, C, D: E>(f)` it does too, so a call, an index or a literal has to stand
+/// right before the `>`.
+fn are_fields(next: &[TokenTree], tokens: &[TokenTree]) -> bool {
+    let skeleton = Skeleton::of(tokens, &Fragments::new(), MAX_PARSED);
+    let last = next.iter().rev().nth(1);
+    if skeleton.is_cut || !matches!(last, Some(TokenTree::Group(_) | TokenTree::Literal(_))) {
+        return false;
+    }
+    let fields = |input: ParseStream<'_>| {
+        while !input.is_empty() && !input.peek(Token![..]) {
+            listed(input, FieldValue::parse)?;
+        }
+        input.parse::<TokenStream>().map(|_| ())
+    };
+    let tokens: TokenStream = skeleton.tokens.into_iter().collect();
+    fields.parse2(tokens).is_ok()
+}
+
 /// Whether a `>`, the first of the tokens, compares: what is right after it can be a value, and nothing else.
-/// A `::`, a `|` and braces may follow a type too, so they are in doubt.
+/// A `::`, a `<`, a `|`, a label and braces may follow a type too, so they are in doubt.
 fn is_compared(tokens: &[TokenTree]) -> bool {
     match tokens.get(1) {
         Some(TokenTree::Literal(_)) => true,
@@ -215,7 +237,9 @@ fn is_compared(tokens: &[TokenTree]) -> bool {
         Some(TokenTree::Punct(one)) => match one.as_char() {
             // `>=` and `>>`, which a space parts from a type.
             '=' | '>' => starts_with(tokens, '>', one.as_char()),
-            of => "-!*&$".contains(of),
+            // `A<B, C> -> d` is a type.
+            '-' => !starts_with(tokens.get(1..).unwrap_or_default(), '-', '>'),
+            of => "!*&$".contains(of),
         },
         None => false,
     }
@@ -792,6 +816,17 @@ mod tests {
             "@ a, § b",
             "@ 1 if a < b => c, § 2 if d > e => f",
             "fn @ a() { b } § c",
+            "A<b, c> -> d, § e",
+            "a = A<b, c> -> d, § e = f",
+            "a: A<b, c, d::E> f, § g: h f",
+            "a: A<b, c, d::E> -1, § g: h",
+            "a: a<b, c, d: e>(f) -> g, § h: i(f) -> g",
+            "a: a<b, #[c] d: e> f, § g: h f",
+            // Each can be a type with something after it, or two values.
+            "a < b, c > { d }, § e",
+            "a < b, c > ::d::E, § e",
+            "a < b, c > <D>::E, § e",
+            "a < b, c > |d| e, § e",
         ] {
             let (own, rest) = text.split_once('§').unwrap();
             let of = |text: &str| -> Vec<TokenTree> {
@@ -854,6 +889,10 @@ mod tests {
             "A = 3, § B",
             "a: 1 << b, § c: d >> e",
             "a: b < c, § d: e",
+            "a: b < c, § d, e: f() > g",
+            "a: b < c, § #[d] e: f() > g",
+            "a: b < c, § #[d] #[e] f, g, #[h] i: j[0] > k",
+            "a < b, § c > -d",
             "a: |b, c| b, § d: e",
             "a: move |b, c| S { b }, § d: e",
             "a: b || c, § d: e || f",

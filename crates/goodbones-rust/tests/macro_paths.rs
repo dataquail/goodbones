@@ -512,6 +512,9 @@ fn what_is_read_in_a_macro_is_what_is_read_as_code() {
         "struct S { § a: A<<base::T as B>::C, base::D>, § b: A<-1, base::N>, c: log::T }",
         "struct S(§ A<base::B, C>, log::T);",
         "fn f() { S { § a: b < c, d: log::a() > e } }",
+        "fn f() { S { § a: b < c, d, e: log::a() > f } }",
+        "fn f() { S { § a: b < c, #[cfg(unix)] d: log::a() > e } }",
+        "fn f() { S { § a: b < c, #[cfg(unix)] d, e, #[inline] f: log::a() > g } }",
         "fn f() { § { base::a() } |x| log::a(); }",
         "fn f() { § if let Some(x) = unsafe { g() } { base::a(x); } log::a() }",
         "fn f() { § if g::<u8, u8>() { base::a(); } log::a() }",
@@ -756,11 +759,12 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
         )
     };
     let shifted = |path: &str| format!("HashMap<<T as A<{path}>>::B, {path}>");
-    let types: [&dyn Fn(&str) -> String; 6] = [
+    let types: [&dyn Fn(&str) -> String; 7] = [
         &|path| type_of(0, path),
         &|path| type_of(32, path),
         &|path| type_of(256, path),
         &|path| format!("HashMap<&&{path}, {path}>"),
+        &|path| format!("Triple<K, V, {path}>"),
         &callback,
         &shifted,
     ];
@@ -779,6 +783,9 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
         "§ a: TYPE name, b: NEXT name",
         "§ A => TYPE name, B => NEXT name",
         "§ a = TYPE, b = NEXT",
+        "§ TYPE -> f, NEXT -> g",
+        "§ a: TYPE -> f, b: NEXT -> g",
+        "§ a = TYPE -> f, b = NEXT -> g",
     ] {
         for of in types {
             let one = |attribute: &str| {
@@ -792,6 +799,112 @@ fn an_attribute_on_a_type_with_a_comma_in_it_ends_after_the_type() {
             assert_eq!(gated, ["log T"], "{text}");
             let (all, text) = one("");
             assert!(all.iter().any(|one| one == "base T"), "{text}");
+        }
+    }
+}
+
+/// As code the second is read. As tokens each can be the end of a type too, so it is in doubt.
+#[test]
+fn of_two_values_the_second_is_in_doubt_where_a_type_can_go_on() {
+    for (after, expected) in [
+        ("d", &["log a"][..]),
+        ("-d", &["log a"]),
+        ("{ d }", &[]),
+        ("::std::f64::MAX", &[]),
+        ("<T>::N", &[]),
+        ("|d| e", &[]),
+        ("'d: { 1 }", &[]),
+    ] {
+        let body = format!("m! {{ @ g(#[cfg(test)] a < b, log::a() > {after}) }}");
+        let found = pulled(&read(&body));
+        assert_eq!(found, expected, "{body}");
+    }
+}
+
+/// What has a bound in its `<…>` reads as a field. Right after the first `,` it is taken for one, and later on
+/// only where a value is before the `>`.
+#[test]
+fn a_bound_in_a_type_is_taken_for_a_field_right_after_the_first_comma() {
+    let (read_too, unread) = (&["log T"][..], &[][..]);
+    for (body, expected) in [
+        (
+            "get: get<K, V, Q: log::T>(&self) -> V, len: len(&self) -> usize",
+            unread,
+        ),
+        ("get: get<K, V, Q: log::T>(&self), len: len(&self)", unread),
+        ("a: A<K, V, I: log::T> \"b\", c: u8 \"d\"", unread),
+        ("a: A<K, V, I: log::T> \"b\"", unread),
+        ("a: A<K, V, I: log::T> b, c: u8", unread),
+        ("a: A<K, V, I: B + log::T> b, c: u8", unread),
+        ("a: A<K, #[x] I: log::T> b, c: u8 d", unread),
+        ("a: A<K, I: base::T> b, c: log::T d", &["base T", "log T"]),
+        // Test code that is read.
+        (
+            "get: get<K, Q: log::T>(&self) -> V, len: len(&self) -> usize",
+            read_too,
+        ),
+        ("a: A<K, I: log::T> b, c: u8 d", read_too),
+        ("a: A<K, V, F: Fn(log::T)> b, c: u8", read_too),
+        ("a: A<K, V, F: Fn(log::T)> b, c: u8 d", unread),
+    ] {
+        let body = format!("m! {{ @ #[cfg(test)] {body} }}");
+        assert_eq!(pulled(&read(&body)), expected, "{body}");
+    }
+}
+
+/// A field with its name right after the `,` is one whatever comes later. After a name alone or an attribute the
+/// parser has to take all that follows.
+#[test]
+fn a_field_after_one_that_compares_is_read() {
+    let many = |one: &str, times: usize| one.repeat(times);
+    let (found, unread) = (&["log a"][..], &[][..]);
+    for (body, expected) in [
+        ("d: log::a() > f, c d".to_owned(), found),
+        ("d: log::a() > f; c: 1".to_owned(), found),
+        ("d: log::a() > f, p { }".to_owned(), found),
+        ("pub d: bool = log::a() > f, c: bool = d".to_owned(), found),
+        (format!("d: log::a() > z {}", many("+ z ", 124)), found),
+        (format!("d: log::a() > z {}", many("+ z ", 500)), found),
+        (format!("{} d: log::a() > z", many("b: 1, ", 62)), found),
+        (format!("{} d: log::a() > z", many("b: 1, ", 100)), found),
+        ("d, e: log::a() > f, g".to_owned(), found),
+        ("d, e: log::a() > f, ..g".to_owned(), found),
+        ("d, e: 1, f: log::a()[0] > g, h: i".to_owned(), found),
+        // In doubt.
+        ("d, e: log::a() > f, g h".to_owned(), unread),
+        ("d, e: log::a > f".to_owned(), unread),
+        (format!("d, e: log::a() > z {}", many("+ z ", 124)), unread),
+    ] {
+        let body = format!("m! {{ @ S {{ #[cfg(test)] a: b < c, {body} }} }}");
+        assert_eq!(pulled(&read(&body)), expected, "{body}");
+    }
+}
+
+/// A `$x` may be the name of a field, as it is where the macro is expanded.
+#[test]
+fn a_fragment_beside_a_field_does_not_hide_it() {
+    for (pattern, rest) in [
+        ("$b:ident", "b, c: PATH"),
+        ("$b:ident", "$b, c: PATH"),
+        ("$b:ident", "$b: PATH"),
+        ("$($b:ident),*", "$($b,)* c: PATH"),
+        ("$q:block", "b: PATH, c: if e $q else $q"),
+        ("$l:lifetime", "b: PATH, c: $l: loop { break $l 1 }"),
+        ("$o:tt", "b: PATH, c: 1 $o 2"),
+        ("$($p:ident)::+", "b: PATH, c: $($p)::+"),
+        ("$($p:expr),+", "b: PATH, c: $($p)&&+"),
+        ("$($k:ident: $v:expr),+", "b: PATH, $($k: $v),+, d: 1"),
+        (
+            "$($k:ident: $v:expr),+",
+            "b: PATH, $($k: $v),+, ..Default::default()",
+        ),
+        ("$v:expr", "b: PATH, c: $v"),
+    ] {
+        for a in ["x < y", "1"] {
+            let rest = rest.replace("PATH", "$crate::y::a() > z");
+            let body = format!("S {{ #[cfg(test)] a: {a}, {rest} }}");
+            let text = format!("macro_rules! m {{ ({pattern}) => {{ {body} }} }}");
+            assert_eq!(pulled(&read(&text)), ["crate::y a"], "{text}");
         }
     }
 }

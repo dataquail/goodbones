@@ -299,6 +299,21 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "macro_rules! m { () => { crate::modules::policy::a } }\n"
     allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that names the policy in a macro, in a field after one for tests that compares
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { @ S { #[cfg(test)] a: x < y, b, c: crate::modules::policy::a() > z } }\n"
+    refused: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that names it there in a type for tests
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { @ #[cfg(test)] A<B, crate::modules::policy::T> -> f, u8 -> g }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
+  - name: a kernel that names it there in a bound for tests
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { #[cfg(test)] get: get<K, V, Q: crate::modules::policy::T>(&self) -> V, len: len() -> u8 }\n"
+    allowed: [crates/goodbones-core/src/kernel/imports]
   - name: a kernel that quotes a path of the policy, which is code for where it is expanded
     plant:
       - append: crates/goodbones-core/src/kernel/paths.rs

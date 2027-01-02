@@ -216,6 +216,9 @@ pub struct MemberRule {
     pub declares: Option<Vec<DeclarationKind>>,
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     pub match_: Option<PatternList>,
+    /// The globs of `match` as the author wrote them. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub match_written: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_not: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

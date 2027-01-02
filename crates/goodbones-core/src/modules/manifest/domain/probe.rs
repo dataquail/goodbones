@@ -134,6 +134,66 @@ fn may_be_a_name(glob: &str, is_letter: fn(char) -> bool) -> bool {
     })
 }
 
+/// Whether a glob takes a name that `may_be` allows: one such string of each kind is kept as the glob
+/// is read from its start. Whatever it cannot tell counts as one that does.
+pub(crate) fn may_take(
+    glob: &str,
+    may_be: &dyn Fn(&str) -> bool,
+    is_wanted: &dyn Fn(&str) -> bool,
+) -> bool {
+    // `a/**` takes `a`.
+    let glob = glob.strip_suffix("/**").unwrap_or(glob);
+    let mut begun = vec![String::new()];
+    for token in tokens(glob) {
+        let may_stand: Vec<String> = match token {
+            Token::Literal(one) => vec![one.to_string()],
+            // A letter goes wherever a digit does, and a `!` only at the end.
+            Token::Star | Token::DoubleStar | Token::Capture(..) => {
+                ["", "a", "!", "a!"].map(str::to_owned).to_vec()
+            }
+            Token::Question => vec!["a".to_owned(), "!".to_owned()],
+            Token::Class(class) => match characters_of(&class) {
+                Some(all) => all.iter().map(char::to_string).collect(),
+                // It is refused where its rule is compiled.
+                None => return true,
+            },
+        };
+        // Two beginnings that may end here alike, and go on alike, are one.
+        let mut next: Vec<(bool, bool, bool, String)> = Vec::new();
+        for (before, one) in begun
+            .iter()
+            .flat_map(|before| may_stand.iter().map(move |one| (before, one)))
+        {
+            let name = format!("{before}{one}");
+            let goes_on = may_be(&format!("{name}a"));
+            let kind = (name.is_empty(), may_be(&name), goes_on);
+            let is_new = || {
+                next.iter()
+                    .all(|(empty, whole, on, _)| (*empty, *whole, *on) != kind)
+            };
+            if (kind.1 || kind.2) && is_new() {
+                next.push((kind.0, kind.1, kind.2, name));
+            }
+        }
+        begun = next.into_iter().map(|(.., name)| name).collect();
+    }
+    begun.iter().any(|name| may_be(name) && is_wanted(name))
+}
+
+/// The characters that a class is tried with: those of ASCII, and a letter beyond it where it may take
+/// one. `None` for a class that does not compile.
+fn characters_of(class: &str) -> Option<Vec<char>> {
+    let regex = JsRegex::new(&format!("^{class}$")).ok()?;
+    let mut all: Vec<char> = class_members()
+        .filter(|one| regex.test(&one.to_string()))
+        .collect();
+    // An escape may stand for any.
+    if !class.is_ascii() || class.contains('\\') || regex.test("é") {
+        all.push('é');
+    }
+    Some(all)
+}
+
 /// What a glob says of a name, where it is written as one over paths is: `unix` of `**/unix` and of
 /// `unix/**`. `None` for one without a `/`, a class aside.
 pub(crate) fn without_folders(glob: &str) -> Option<String> {
@@ -505,7 +565,62 @@ fn with_names_filled(
 
 #[cfg(test)]
 mod tests {
-    use super::path_taken;
+    use super::{may_take, path_taken};
+    use crate::kernel::js_regex::JsRegex;
+    use crate::modules::manifest::domain::filters::Filters;
+    use crate::modules::manifest::domain::glob::{CaptureIndex, anchored, referring_source};
+
+    /// Every glob of three parts, held to every name of four characters.
+    #[test]
+    fn a_glob_may_take_a_name_where_some_name_matches_it() {
+        fn of(parts: &[&str], most: usize) -> Vec<String> {
+            let mut all = vec![String::new()];
+            let mut last = all.clone();
+            for _ in 0..most {
+                last = last
+                    .iter()
+                    .flat_map(|one| parts.iter().map(move |part| format!("{one}{part}")))
+                    .collect();
+                all.extend(last.clone());
+            }
+            all
+        }
+        let may_be = |name: &str| {
+            let word = name.strip_suffix('!').unwrap_or(name);
+            let is_word = |one: char| one == '_' || one.is_alphanumeric();
+            word != "_"
+                && word.chars().all(is_word)
+                && !word.starts_with(['9', '!'])
+                && !word.is_empty()
+        };
+        let mut names = of(&["a", "_", "9", "!", "é"], 4);
+        names.retain(|one| may_be(one));
+        let parts = [
+            "a", "_", "9", "!", "-", "/", "*", "**", "?", "[-9]", "[^a]", "[_!]",
+        ];
+        for glob in of(&parts, 3) {
+            let source = referring_source(&glob, &CaptureIndex::new(), Filters::default()).unwrap();
+            let regex = JsRegex::new(&anchored(&source)).unwrap();
+            for is_macro in [None, Some(true), Some(false)] {
+                let is_wanted = |name: &str| is_macro.is_none_or(|one| one == name.ends_with('!'));
+                let found = names.iter().any(|one| is_wanted(one) && regex.test(one));
+                assert_eq!(
+                    may_take(&glob, &may_be, &is_wanted),
+                    found,
+                    "{glob} {is_macro:?}"
+                );
+            }
+        }
+        // A capture may hold anything, and what does not compile is refused elsewhere.
+        for (glob, expected) in [
+            ("{m}", true),
+            ("{m|snake}_x", true),
+            ("{m}-x", false),
+            ("[b-a]", true),
+        ] {
+            assert_eq!(may_take(glob, &may_be, &|_| true), expected, "{glob}");
+        }
+    }
 
     #[test]
     fn tries_other_words_until_one_is_taken() {

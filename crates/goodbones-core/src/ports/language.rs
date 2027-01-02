@@ -79,8 +79,6 @@ impl Default for Vocabulary {
 pub enum NameOf {
     Member,
     Call,
-    /// A call, for a rule that is also about functions which are passed and not called.
-    CallOrValue,
     Export,
     /// The declaration that holds a member.
     Holder,

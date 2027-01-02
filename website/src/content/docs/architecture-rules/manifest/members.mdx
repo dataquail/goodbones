@@ -79,6 +79,10 @@ A constructor is not a call: `new EventSource(url)` is never reported
 `use[A-Z]*` matches hooks but not `user`. See
 [Patterns](/goodbones/architecture-rules/manifest/patterns/).
 
+An entry over calls that could never report, in any language of `resolve.scopes`, is refused at load. A call goes by its last name alone, so write
+`unwrap*` and not `Option::unwrap*`. Of several patterns in `match`, one that a call can meet is enough. Nothing
+holds a call, so an entry over calls takes no `in` and no `declares`.
+
 ## Kinds
 
 `kinds` narrows any subject, for a language that tells them apart, which today is Rust. A rule that
@@ -120,8 +124,7 @@ segment, and only an entry that lists `value` in its `kinds` is about one:
 ```
 
 An entry over `calls` without `kinds` is about what is called, and so is the `subject: calls` of a
-[`listedIn`](#names-that-another-file-lists). Nothing holds a value, so an entry that lists the kind takes no `in`
-and no `declares`. A name passed bare, as in `x.map(unwrap)`, is not one:
+[`listedIn`](#names-that-another-file-lists). A name passed bare, as in `x.map(unwrap)`, is not one:
 [what Rust's are](/goodbones/architecture-rules/languages/rust/#functions-that-are-passed).
 
 ## Keywords and attributes

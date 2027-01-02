@@ -132,8 +132,8 @@ value.
 
 It is a fact that only one who asks is given, so that nothing that reads calls changes. It goes to `sites` and
 never to `memberSites`, a rule without `kinds` passes it over whether it has a `match`, a `matchNot` or an `allow`, and
-a `listedIn`, which has no `kinds`, does not list it. An entry that lists `value` beside an `in` or a
-`declares`, or with a `match` that no identifier meets, could report none and is refused at load.
+a `listedIn`, which has no `kinds`, does not list it. An entry over calls that could report
+none is refused at load, whether or not it lists `value` (section 9).
 
 **The module tree is no fact of a file.** The resolver answers `is_build_target(file)`, and the edges
 hold the rest (section 7). Lines are none either: they are counted from the text, for any language.
@@ -665,8 +665,23 @@ it, so that an exact name such as `match: unwrap` fails. From now on:
 have, a pair of words that cannot be (`items: [impl]` with a `visibility`, `declares: [interface]` with `kinds: [field]`),
 keys that do not go together (`items` beside `kinds`, `declares`, `reexport` or `itemsNot`), an `except` that leaves
 nothing of `files`, and a pattern that no name of any language it reaches can meet: `target-os` for a predicate,
-`thread_local` for a macro call, or a pattern beside an `extract` that no name of its `as` can meet. One with an open end,
-as `a/*` over Rust, loads as on 0.4.0.
+`thread_local` for a macro call, or a pattern beside an `extract` that no name of its `as` can meet.
+
+**Over calls that is asked of each pattern of `match`, whole:** whether any string it takes is a name that a call can
+have, in any language that `resolve.scopes` names, whatever files are there. One with an open end is no exception, so `a-*`, `un wrap*` and `a/*` are refused
+(#409). The entry loads if one of its patterns takes one. A pattern without a `*` at its end, in an entry without `kinds`, goes by less, as on 0.5.0: `vec!`, `*!` and `$?` are
+refused also where no file of the run that the entry is about is of a language that has such a name. Of several patterns
+the first tells which of the two it is. Nothing holds a call, so an `in` or a `declares` over calls is
+refused too. Three things are not looked for, and such an entry loads:
+
+- what `matchNot` and `allow` leave: `match: [a-*, go]` with `allow: go` can report nothing;
+- what a capture holds, which counts as any text;
+- a class with an escape, or with a character beyond ASCII, which counts as taking a letter.
+
+`self`, `Self`, `super` and `crate` are names of calls. `Self(x)` is one, `self()` is where the type is a function, and a
+macro may be handed `crate(x)`. An entry with its own `probe` is proved by that.
+
+Over `members` without `kinds`, and over the exports, a pattern with an open end, as `a/*` over Rust, loads as on 0.4.0.
 
 **An end state is held to the same.** It goes by the files of the sector that the rule selects, and by the rule's probe
 where it selects none.
@@ -851,6 +866,7 @@ held, as ADR 6 has it for a file that the scopes leave out.
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | #377: the path of an attribute on a `use`, an `extern crate` or a `macro_rules!` is an import, and so is each path that a `derive` or a `cfg_attr` there names. `#[other::a] use std::fmt;` is one of `other`                                                                       | only the name of the attribute was read, and no rule over imports saw the path | allow it, which for a published crate, as `rustversion`, is its name in `external`; or mend it. What is no finding of a rule, as a campaign whose probe holds one and no longer loads, is below             |
 | #372: in the arguments of a macro that are no comma-separated expressions, a path that starts with `crate`, `self`, `super` or the name of a crate is an import, and so is a `use`. In a `macro_rules!`, one that starts with `$crate` is. `m! { x => other::a }` is one of `other` | the body was a limit in `facts`, and no rule over imports saw its paths        | allow it, by its name in `external` for a published crate; or mend it. A cycle that a `$crate` closes, and what is no finding of a rule, as a campaign whose probe holds one and no longer loads, are below |
+| #409: an entry over `calls` that can never report is refused at load: with a `match` of which no pattern takes a name that a call can have in any language of the manifest, as `a-*`, or with an `in` or a `declares`                                                               | it loaded and reported nothing                                                 | write the name that the call goes by, as `unwrap*` for `Option::unwrap*`; leave `in` and `declares` out                                                                                                     |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -958,6 +974,24 @@ one with `m! { x => serde::a }` in `ignores`, an `allowed` or a `refused`, and t
   `withinNot: "crates/*/src/lib.rs"`, or carry the finding in the baseline.
 - **An `allowed` fails on the new import only,** and not on a path that names no crate, which is no lost
   import here.
+
+**Why #409 refuses what loaded.** Such an entry reads as a rule and holds nothing, whatever a file of any language in the manifest says. An exact name that
+no call has, as `a-b`, was refused already, and the same name with a `*` behind it, or beside `kinds`, was not. So nothing
+that was found before is lost.
+
+- **Only the load can fail,** with `ConfigInvalid`, and every command that reads the manifest fails with it. No finding
+  comes or goes, so a baseline and a ledger stay as they are.
+- **An end state is held to it,** since it would read as complete. A `members` term of a campaign is not: its `fires` shows
+  that it can.
+- **`campaigns status --changed --base` reads the manifest of the base,** and fails while that holds such an entry. Mend it in
+  a change before the one that takes the new version. What to write instead loads on 0.5.0 too.
+- **Taking an entry out renames those after it,** in the baseline and in expectations, unless they have an `id`. Write
+  another pattern in its place, or give them one.
+- **It goes by the languages of the manifest,** and not by the files of a run. `$*` can report in TypeScript, so where a scope
+  has that, it loads over a folder of Rust too, for each sector of a campaign, and under any roots of `check`. The one
+  exception is not new: a pattern without a `*` at its end, as `*!`, is refused for a sector or a root of TypeScript alone.
+- **Some entries load that 0.5.0 refused:** one whose first pattern no call meets and whose second one does, and a name with a
+  combining mark.
 
 ### 13. Where this differs from the xtask
 

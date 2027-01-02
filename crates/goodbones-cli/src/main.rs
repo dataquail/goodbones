@@ -11,6 +11,8 @@ mod browse_corpus_tests;
 mod browse_live;
 #[cfg(test)]
 mod browse_tests;
+#[cfg(test)]
+mod call_tests;
 mod campaigns;
 #[cfg(test)]
 mod cargo_tests;

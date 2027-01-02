@@ -615,6 +615,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -628,6 +629,7 @@ dependencies = [
  "oxc_ast_visit",
  "oxc_parser",
  "oxc_span",
+ "oxc_syntax",
  "serde_json",
  "tempfile",
  "unrs_resolver",

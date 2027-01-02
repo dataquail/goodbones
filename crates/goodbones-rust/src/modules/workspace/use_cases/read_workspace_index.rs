@@ -11,6 +11,7 @@ use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 use syn::Item;
 
+use crate::declared::{Declared, declared_by};
 use crate::kernel::{LineTable, Position, inside, is_under, join, parent};
 use crate::modules::workspace::domain::cargo_manifest::{
     BuildScript, CargoManifest, DependencySpec, Edition, PackageSection, TargetSpec,
@@ -21,7 +22,7 @@ use crate::modules::workspace::domain::workspace_index::{
     Crate, CrateId, Dependency, DependencyTarget, IndexLimit, ModKind, ModNode, ModTree, Place,
     Target, TargetKind, WorkspaceIndex,
 };
-use crate::scope::{Scope, scope_of};
+use crate::scope::{Reach, Scope, scope_of};
 use crate::syntax::{
     forbids_unsafe, has_conditional_path, has_path_attribute, is_cfg_test, name_of, path_attribute,
 };
@@ -154,6 +155,31 @@ struct ModDecl {
     conditional_path: bool,
     test: bool,
     position: Position,
+    /// The arguments of a macro declare it, with this visibility. Where it has no file it is no module, since only
+    /// the macro knows what it is.
+    by_macro: Option<Reach>,
+}
+
+impl ModDecl {
+    fn by_macro(one: Declared, lines: &LineTable) -> Self {
+        let body = |held: Vec<Declared>| ModBody {
+            decls: held
+                .into_iter()
+                .map(|one| Self::by_macro(one, lines))
+                .collect(),
+            ..ModBody::default()
+        };
+        Self {
+            name: one.name,
+            inline: one.inline.map(|held| Rc::new(body(held))),
+            path_attribute: one.path_attribute,
+            folder: one.folder,
+            conditional_path: one.conditional_path,
+            test: one.test,
+            position: lines.position(one.span.start()),
+            by_macro: Some(one.reach),
+        }
+    }
 }
 
 #[expect(
@@ -163,8 +189,8 @@ struct ModDecl {
 fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
     let decls = items
         .iter()
-        .filter_map(|item| match item {
-            Item::Mod(module) => Some(ModDecl {
+        .flat_map(|item| match item {
+            Item::Mod(module) => vec![ModDecl {
                 name: name_of(&module.ident),
                 inline: module
                     .content
@@ -175,8 +201,13 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
                 conditional_path: has_conditional_path(&module.attrs),
                 test: is_cfg_test(&module.attrs),
                 position: lines.position(module.ident.span().start()),
-            }),
-            _ => None,
+                by_macro: None,
+            }],
+            Item::Macro(one) => declared_by(one)
+                .into_iter()
+                .map(|one| ModDecl::by_macro(one, lines))
+                .collect(),
+            _ => Vec::new(),
         })
         .collect();
     ModBody {
@@ -363,6 +394,9 @@ impl<'a> Reader<'a> {
                 if found.is_none() && node.kind == ModKind::Inline {
                     node.kind = ModKind::Missing;
                 }
+                if node.kind == ModKind::Missing && decl.by_macro.is_some() {
+                    continue;
+                }
                 if let Some(found) = found {
                     if decl.conditional_path {
                         self.limit(
@@ -375,7 +409,18 @@ impl<'a> Reader<'a> {
                         );
                     }
                     // Declared again under another `cfg`, or inside itself, which rustc refuses.
-                    if tree.declares(at, &decl.name, &found) || tree.encloses(at, &found) {
+                    let is_declared = tree.declares(at, &decl.name, &found);
+                    if is_declared || tree.encloses(at, &found) {
+                        // It is one module, which whoever sees one of the two can name.
+                        if let Some(reach) = decl.by_macro.as_ref().filter(|_| is_declared)
+                            && let Some(owner) = tree.nodes.get_mut(at)
+                        {
+                            Rc::make_mut(&mut owner.names).declare_by_macro(
+                                &decl.name,
+                                reach.clone(),
+                                false,
+                            );
+                        }
                         continue;
                     }
                     node.kind = ModKind::File;
@@ -421,6 +466,37 @@ impl<'a> Reader<'a> {
                     .push(id);
             }
             self.walk(tree, id, &nested.decls);
+            if let Some(reach) = &decl.by_macro {
+                declare_by_macro(tree, at, id, reach, decl.test);
+            }
+        }
+    }
+}
+
+/// Puts the module `id` that a macro declares among the names of the one it is in. One that is written in braces
+/// and has no module with a file below it is taken out again: what it holds is the macro's.
+fn declare_by_macro(tree: &mut ModTree, at: usize, id: usize, reach: &Reach, test: bool) {
+    let Some(node) = tree.node(id) else {
+        return;
+    };
+    let (name, is_inline) = (node.name.clone(), node.kind == ModKind::Inline);
+    let is_empty = is_inline && node.children.is_empty();
+    if is_empty {
+        tree.nodes.truncate(id);
+    }
+    let Some(owner) = tree.nodes.get_mut(at) else {
+        return;
+    };
+    if !is_empty {
+        // As in code, none under test is in scope that has no file of its own.
+        if is_inline && test {
+            return;
+        }
+        Rc::make_mut(&mut owner.names).declare_by_macro(&name, reach.clone(), is_inline);
+    } else if let Some(held) = owner.children.get_mut(&name) {
+        held.retain(|one| *one != id);
+        if held.is_empty() {
+            owner.children.shift_remove(&name);
         }
     }
 }

@@ -536,9 +536,10 @@ graph:
 
 `buildTargets` makes the root of every Cargo target an entry, `src/bin/` and build scripts included, and
 `entry` optional. It is refused where no scope's language has targets. **The rule relies on what is true today:** a plain `mod x;` is an edge from the
-parent to the child, also under `#[cfg(test)]` and in an inline module, where nothing else of a test is read;
+parent to the child, also under `#[cfg(test)]` and in an inline module, where nothing else of a test is read, and
+in the arguments of a macro that is called among the items (#418);
 and a file no tree reaches has no such edge into it. **`#[path]` stays unsupported,** and its file is an orphan,
-which is the xtask's verdict too. So is a file that only an `include!` or a `mod` in a macro names. #358 holds each of these with a
+which is the xtask's verdict too. So is a file that only an `include!` names, or a `mod` in a `macro_rules!`, in a `quote!` or in a function. #358 holds each of these with a
 test, because a change to one would break this rule in silence.
 
 `cargo: { cfg: [{ id: target-cfg-only-in-runtime, forbid: [target_arch, target_family, target_os, target_env], message: .., except: "crates/platform-worker" }] }`
@@ -870,6 +871,7 @@ held, as ADR 6 has it for a file that the scopes leave out.
 | #417: the function `alloc` of `std` and `alloc` leaves the crate its name. `use alloc::alloc::{alloc, dealloc};` is `alloc::alloc::dealloc`                                                                                                                                         | the second leaf was read as `alloc::alloc::alloc::dealloc`, so a rule over `symbols` missed it. After `use std::alloc::alloc;`, a path into `alloc` was one into `std` | mend it, or allow `alloc` beside `std`. A finding on the wrong path stops, and its baseline entry is stale                                                                                                  |
 | #411: the path of an attribute is looked up without the generic parameters in scope, and past its own item, where nothing else in scope can give the name. `#[other::a] mod other {}` and `#[other::a] fn f<other>() {}` name the crate `other`                                     | it was no import there. On `mod other;` it was one of that module's file                                                                                               | allow it, or mend it. Write the baseline again where a finding on that file goes, as below                                                                                                                  |
 | #415: in the body of a `quote!`, a `quote_spanned!`, a `parse_quote!`, a `parse_quote_spanned!` or a `stringify!` no path, no call, no value and no member is read, also where it parses as expressions. `quote!(other::a())` is only a call of `quote!`                            | a body that parses as expressions was read as code of the file                                                                                                         | write the baseline again and run `goodbones objectives clear` where a finding stops. New findings, and a campaign that grows or no longer loads, are below                                                  |
+| #418: a `mod x;` in the arguments of a macro that is called among the items is an import of its file, and paths go through the module. `cfg_if! { if #[cfg(unix)] { mod x; } }` declares `x.rs`                                                                                     | the file was an orphan, a path through the module was one of the crate's root or a lost import, and what the file declares was reached by nothing                      | allow it, or mend it. A cycle with the parent, a `#[path]`, and a file that does not parse and fails `check` for the first time are below                                                                   |
 
 **Why #377 changes what an existing manifest finds.** [ADR 3](0003-a-rust-engine.md) says that a path in an
 attribute is an edge, and names no kind of item where it is none. On every other item it was one. So the same
@@ -990,8 +992,7 @@ The body of a `tokio::select!` was a place where a rule over imports did not hol
 **What it cannot tell:** a path through a name that a `use` of the file binds is not read, which is a way
 round a rule over `symbols` (#414). Nor is a `$crate::$x` where `$x` may be a module with a file, or a `::other::a`
 right after a word that is no keyword, which reads as one path with it. Nor is a path right after a `#` or a single
-`.`, nor what is in more than 64 `mod`s of one body, each in the other. A `mod x;` in a body is no import of its file
-(#418). A generic parameter with a crate's name,
+`.`, nor what is in more than 64 `mod`s of one body, each in the other. A generic parameter with a crate's name,
 `x::y` in a syntax of the macro's own where `x` is a dependency, and a macro that quotes under another name are read
 as imports.
 
@@ -1100,6 +1101,68 @@ code away that is not the file's. A `quote!` that a `use` renames is read as any
 - **A `refused` of `architecture.test.yaml`** fails on such a plant. An `allowed` of a rule over imports or calls holds,
   with the note that a part was not judged. One fails where the plant makes a finding that is new, as of `attributes` or
   `orphans`.
+
+**Why #418 changes what an existing manifest finds.** A `mod x;` is an import of its file, and the one in a `cfg_if!` is
+compiled as any other. Yet `orphans` reported the file, `cycles` and `reach` missed the edge, and a rule over `x.rs`
+passed `crate::x::S`, which was read as a path into the crate's root. No key asks for the old reading.
+
+**It is read as the same code outside the macro would be.** A test holds each form to that: the tree, the edge, and the
+paths through the module, from the file, from the module and from what it declares.
+
+- **Any macro that is called where an item stands counts,** whatever its name, in any brackets, and one within another:
+  `cfg_if!`, `cfg_select!`, and a `cfg_rt!` of one's own. What tells is that the file is there.
+- **`mod y { mod x; }` in the arguments is `y/x.rs`.** `y` is a module of the tree only where a file is below it.
+- **Several arms that declare it** are one file and one module, as two `mod x;` under two `cfg`s are. The first counts, and the widest
+  visibility of them all.
+- **Under `#[cfg(test)]` it is still an edge,** and the file is test code: by the attribute on the `mod`, around it or on
+  the macro, and by an arm that asks for test.
+- **`#[path = ".."] mod x;` is an unresolved import,** as in ordinary code.
+- **The index and the facts ask one function,** which reads each token once, parses no body and does not recurse.
+
+**What is in doubt is no edge and no lost import.** It differs from ordinary code in three things:
+
+- **A `mod x;` whose file is not there, or is there twice,** is no module. `facts` has a limit, and nothing fails. In
+  ordinary code it is a lost import, which an `allowed` fails on. Here it may be another platform's arm, or a syntax of
+  the macro's own.
+- **A crate, a `use` or a glob that gives the same name keeps it.** With `mod libc;` in one arm, `libc::c_int` is of
+  the crate. Which arm holds is not known, and this is what 0.5.0 answers. In ordinary code under a `cfg` the module
+  would take the name. A glob keeps it only where the index sees that it gives the name, so not one over a published
+  crate. `self::libc` and `crate::libc` are of the module. So is the name where the `use` or the glob only leads to or
+  through the module itself, as `pub use x::x;`. A glob that leads to another module of the name too keeps it. Past 64
+  steps from module to module, as of 33 modules that the root globs and that glob it back, a glob is not followed to
+  its end, and the name is what 0.5.0 answers.
+- **A path into the braces of a `mod y { … }` in the arguments is a lost import,** unless it leads to a module with a
+  file. The rest of what the braces hold is not read. That is for a path that begins with the name, as `y::z::c`, in a
+  module without a glob, and is as 0.5.0 has it: an `allowed` does not hold over it. `use y::*;` and a path from
+  `self::y` say nothing.
+
+**What is not read:** a `mod x;` in a `quote!` and its family, in a `stringify!`, in a `macro_rules!`, in a function, where
+rustc takes one only with a `#[path]`, one that the macro names, as `mod $x;`, and what is in more than 64 `mod`s, each in the other.
+
+**What it cannot tell:**
+
+- **Where the macro puts the module.** One that puts it elsewhere, or drops it, gets an edge where a file happens to be
+  at the usual place, and `orphans` does not report that file.
+- **That the module is always there.** Beside a `m! { mod dep; }` of no `cfg`, rustc takes the module for a path
+  outside a `use`, as `dep::f()`, in the edition 2015 for a `use dep::f;` too, and for `use alloc::S;` beside a `mod
+alloc;`. Here each is of the crate. rustc takes it before a glob too: of `m! { mod sys; } use super::*;`, `sys::f()`
+  is of the module, and here of what the glob gives. `self::` says which is meant.
+- **What the other arm gives through a glob over the module that holds both.** After `use super::*;` in a child, a
+  `sys::f()` is of the module, as in ordinary code, also where a `use other::sys;` stands beside the macro.
+
+**What can fail by it** is each thing listed for #377 above, and these:
+
+- **A cycle from the parent to the child and back,** by a `use super::S;` in the child. As in ordinary code, leave the
+  parent out by `withinNot`, or carry the finding.
+- **The edge itself,** under an allowlist of the parent or an `importedBy` of the child. A path through the module is now
+  one of its file, and no longer one of the crate's root, so a finding can move from one to the other.
+- **A `#[path]` in a macro,** by `unresolved: error`. Name its specifier in `ignoreUnresolved`, as `^crate::x$`.
+- **A file that does not parse** ([ADR 6](0006-a-file-that-does-not-parse.md)). The index reads what the module tree
+  reaches, also outside the roots of `check`, and it reaches more files. Mend the file.
+- **A path through `use super::*;`** to a name that a macro's module and a `use` beside it both have. It was one of the
+  parent, and is now one of the module's file. Allow that file, or name the `use`'s own path.
+- **A finding that stops:** an orphan, and a path `crate::$x` in a macro, where the module is the first of the crate with a
+  file of its own. Write the baseline again.
 
 ### 13. Where this differs from the xtask
 

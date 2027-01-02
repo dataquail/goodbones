@@ -1732,13 +1732,15 @@ fn an_orphan_goes_as_its_mod_is_typed_and_as_a_cargo_toml_makes_it_a_target() {
         assert_eq!(orphans(client), 1);
 
         let lib = Client::uri(&root, "a/src/lib.rs");
-        opened(client, &lib, "mod x;\n");
-        assert_eq!(orphans(client), 0);
-        client.notify(
-            "textDocument/didClose",
-            json!({ "textDocument": { "uri": lib } }),
-        );
-        assert_eq!(orphans(client), 1);
+        for declares in ["mod x;\n", "cfg_if! { if #[cfg(unix)] { mod x; } }\n"] {
+            opened(client, &lib, declares);
+            assert_eq!(orphans(client), 0, "{declares}");
+            client.notify(
+                "textDocument/didClose",
+                json!({ "textDocument": { "uri": lib } }),
+            );
+            assert_eq!(orphans(client), 1);
+        }
 
         let bin = "[[bin]]\nname = \"x\"\npath = \"src/x.rs\"\n";
         write(&root, "a/Cargo.toml", &format!("{package}{bin}"));

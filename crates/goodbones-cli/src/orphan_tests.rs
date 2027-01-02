@@ -59,11 +59,21 @@ fn a_plain_mod_declares_its_file_wherever_it_stands() {
         "#[cfg(unix)]\nmod x;",
         "#![cfg(test)]\nmod x;",
         "mod r#x;",
+        // In a macro that is handed it (#418).
+        "cfg_if::cfg_if! { if #[cfg(unix)] { mod x; } }",
+        "cfg_if! { if #[cfg(unix)] {} else { mod x; } }",
+        "cfg_select! { unix => { mod x; } _ => {} }",
+        "m! { #[cfg(test)] mod x; }",
+        "#[cfg(test)]\nmods![ mod x; ];",
     ] {
         let files = [("src/lib.rs", declares), ("src/x.rs", "")];
         assert_eq!(orphans("", &files), Vec::<String>::new(), "{declares}");
     }
-    for declares in ["mod m { mod x; }", "#[cfg(test)]\nmod m { mod x; }"] {
+    for declares in [
+        "mod m { mod x; }",
+        "#[cfg(test)]\nmod m { mod x; }",
+        "m! { mod m { mod x; } }",
+    ] {
         let files = [("src/lib.rs", declares), ("src/m/x.rs", "")];
         assert_eq!(orphans("", &files), Vec::<String>::new(), "{declares}");
     }
@@ -87,6 +97,12 @@ fn what_the_pack_does_not_follow_declares_nothing() {
         ("include!(\"x.rs\");", "src/x.rs"),
         ("macro_rules! m { () => { mod x; } }\nm!();", "src/x.rs"),
         ("mod x {}", "src/x.rs"),
+        ("m! { #[path = \"x.rs\"]\nmod y; }", "src/x.rs"),
+        ("m! { mod y; }", "src/x.rs"),
+        ("m! { mod x {} }", "src/x.rs"),
+        ("quote! { mod x; }", "src/x.rs"),
+        ("stringify!(mod x;);", "src/x.rs"),
+        ("m! { fn f() { mod x; } }", "src/x.rs"),
     ] {
         let files = [("src/lib.rs", declares), ("src/x.rs", "")];
         assert_eq!(orphans("", &files), [orphan], "{declares}");

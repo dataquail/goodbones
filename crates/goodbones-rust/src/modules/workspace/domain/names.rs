@@ -30,6 +30,10 @@ pub enum NameKind {
 /// How many `use`s a name is followed through.
 const MAX_STEPS: usize = 16;
 
+/// How many times a module is asked for a name, to tell whether that is one module in all that a glob leads to. One
+/// that is asked from two modules counts twice, since each may see another part of it.
+const MAX_ASKED: usize = 64;
+
 /// A module of one target's tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Module {
@@ -269,19 +273,34 @@ impl<'i> Search<'i> {
                 }
                 _ => {}
             }
-            if node.children.contains_key(first) {
+            // Of a module that a macro declares and a crate by one name, the crate is surely there.
+            let is_a_crate = node.names.by_macro.contains(first)
+                && !self
+                    .index
+                    .extern_prelude(Some(at.krate), Some(at.target), node.test, first)
+                    .is_empty();
+            let is_bound = node.names.by_macro.contains(first)
+                && node.names.uses.get(first).is_some_and(|held| {
+                    let above = self.path_of(at);
+                    !held.iter().all(|one| one.goes_through(first, &above))
+                });
+            if node.children.contains_key(first) && !is_a_crate && !is_bound {
                 return own(&chained(&self.path_of(at), path));
             }
             let spots = self.through_uses(at, path, steps, followed, false);
             if !spots.is_empty() {
                 return spots;
             }
-            if rest.is_empty()
+            if node.children.contains_key(first) && !is_a_crate {
+                return own(&chained(&self.path_of(at), path));
+            }
+            if !is_a_crate
+                && rest.is_empty()
                 && (node.names.types.contains_key(first) || node.names.values.contains(first))
             {
                 return vec![Spot::Name(at, first.clone())];
             }
-            if node.names.types.contains_key(first) {
+            if !is_a_crate && node.names.types.contains_key(first) {
                 return vec![Spot::Unknown];
             }
         }
@@ -382,19 +401,23 @@ impl<'i> Search<'i> {
         let same = at.krate == viewer.krate && at.target == viewer.target;
         let visible = |reach: &Reach| reach.covers(&path, same, &viewer.module);
         let declared = [&node.names.types, &node.names.modules];
-        if declared
+        let is_declared = declared
             .iter()
             .filter_map(|names| names.get(name))
             .flatten()
-            .any(visible)
-        {
+            .any(visible);
+        let by_macro = is_declared && node.names.by_macro.contains(name);
+        if is_declared && !by_macro {
             return NameKind::Type;
         }
         let macro_at_root = at.node == 0
             && self
                 .tree(at.krate, at.target)
                 .is_some_and(|tree| tree.exported_macros.contains(name));
-        let mut found = if node.names.values.contains(name) || macro_at_root {
+        // As a crate, it gives way to one that the target names by itself.
+        let mut found = if by_macro {
+            NameKind::Crate
+        } else if node.names.values.contains(name) || macro_at_root {
             NameKind::Value
         } else {
             NameKind::Absent
@@ -479,6 +502,66 @@ impl<'i> Search<'i> {
 }
 
 impl Search<'_> {
+    /// Whether the module `to` of the viewer's crate is all that a name of these modules is seen to be, by whatever
+    /// `use`s and globs. Past the bound it may be more.
+    fn is_only(&self, over: Vec<Spot>, name: &str, viewer: &Viewer, to: &[String]) -> bool {
+        let is_own = |at: Module| at.krate == viewer.krate && at.target == viewer.target;
+        let is_it = |at: Module| is_own(at) && self.path_of(at) == to;
+        let asked = |spots: Vec<Spot>, name: &str, from: &Viewer| {
+            let modules = spots.into_iter().filter_map(|spot| match spot {
+                Spot::Module(at) => Some((at, name.to_owned(), from.clone())),
+                Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => {
+                    None
+                }
+            });
+            modules.collect::<Vec<_>>()
+        };
+        let mut open = asked(over, name, viewer);
+        let mut seen = HashSet::new();
+        let mut is_found = false;
+        while let Some(step) = open.pop() {
+            let (at, name, from) = &step;
+            let Some(node) = self.node(*at).filter(|_| !seen.contains(&step)) else {
+                continue;
+            };
+            if seen.len() >= MAX_ASKED {
+                return false;
+            }
+            let here = self.viewer(*at);
+            let same = at.krate == from.krate && at.target == from.target;
+            let visible = |reach: &Reach| reach.covers(&here.module, same, &from.module);
+            let mut declared = [&node.names.types, &node.names.modules]
+                .into_iter()
+                .filter_map(|names| names.get(name))
+                .flatten();
+            if declared.any(visible) {
+                if chained(&here.module, std::slice::from_ref(name)) != to || !is_own(*at) {
+                    return false;
+                }
+                is_found = true;
+            }
+            let uses = node.names.uses.get(name).into_iter().flatten();
+            for one in uses.filter(|one| visible(&one.reach)) {
+                for spot in self.locate(*at, &one.path, one.absolute, 0, &[], true) {
+                    match spot {
+                        Spot::Module(at) if is_it(at) => is_found = true,
+                        Spot::Name(at, name) => open.push((at, name, here.clone())),
+                        Spot::Function => {}
+                        Spot::Module(_) | Spot::Crate | Spot::Shipped | Spot::Unknown => {
+                            return false;
+                        }
+                    }
+                }
+            }
+            for glob in node.names.globs.iter().filter(|one| visible(&one.reach)) {
+                let over = self.locate(*at, &glob.path, glob.absolute, 0, &[], false);
+                open.extend(asked(over, name, &here));
+            }
+            seen.insert(step);
+        }
+        is_found
+    }
+
     /// Whether a `use` written in `file` binds the name in the module `at`, or in one of the file
     /// that the module's globs are over, where `viewer` sees it.
     fn binds(
@@ -545,6 +628,20 @@ impl WorkspaceIndex {
             Spot::Module(at) => search.binds(at, name, viewer, file, &mut Vec::new()),
             Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Function | Spot::Unknown => false,
         })
+    }
+
+    /// Whether the module `to` of the viewer's own crate is all that a glob over a crate-absolute path is seen to
+    /// supply under a name.
+    pub fn glob_supplies_only(
+        &self,
+        viewer: &Viewer,
+        (of, path): (&CrateRef, &[String]),
+        name: &str,
+        to: &[String],
+    ) -> bool {
+        let search = Search::new(self);
+        let over = search.reach(viewer.krate, viewer.target, of, path, 0, &[]);
+        search.is_only(over, name, viewer, to)
     }
 
     /// The namespace of the name a crate-absolute path ends at.

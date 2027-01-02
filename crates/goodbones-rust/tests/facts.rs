@@ -889,7 +889,7 @@ fn pulled_on_disk(text: &str) -> (Vec<String>, Vec<String>) {
 
 /// The same, where the root holds `root` and the text is read as a file that nothing declares.
 fn pulled_undeclared(text: &str) -> (Vec<String>, Vec<String>) {
-    pulled_beside("feat! { mod o; }", text)
+    pulled_beside("macro_rules! feat { () => { mod o; } }\nfeat!();", text)
 }
 
 fn pulled_beside(root: &str, text: &str) -> (Vec<String>, Vec<String>) {
@@ -956,7 +956,7 @@ fn a_path_into_the_file_itself_is_what_the_use_it_lands_on_names() {
     }
 }
 
-/// A module that a macro may write is in no tree, and the file says all that it says in one.
+/// A module that a macro makes up is in no tree, and the file says all that it says in one.
 #[test]
 fn a_file_that_no_declaration_reaches_is_followed_through_its_own_uses() {
     for (text, expected) in [
@@ -977,7 +977,7 @@ fn a_file_that_no_declaration_reaches_is_followed_through_its_own_uses() {
         assert_eq!(edges, expected, "{text}");
         let (own, rest): (Vec<_>, Vec<_>) = limits
             .into_iter()
-            .partition(|one| one.contains("one that a macro writes is not seen"));
+            .partition(|one| one.contains("one that a macro makes up is not seen"));
         assert_eq!(own.len(), 1);
         assert!(
             rest.iter().all(|one| one.contains("`mod drop;`")),
